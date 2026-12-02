@@ -28,3 +28,37 @@ export function timelineProjection(tasks,window,{listId='',completed=false,perio
  return {rows,unscheduled,outside,total};
 }
 export const timelinePage=(rows,page)=>{const pages=Math.max(1,Math.ceil(rows.length/TIMELINE_PAGE_SIZE)),index=Math.max(0,Math.min(pages-1,page));return {index,pages,rows:rows.slice(index*TIMELINE_PAGE_SIZE,(index+1)*TIMELINE_PAGE_SIZE)}};
+
+// Keep calendar-day geometry even at coarser display scales. Weeks start
+// Monday and month headers reflect real month lengths, including partial ends.
+export const TIMELINE_PREFS_KEY='todo-project-timeline-v1';
+export const TIMELINE_SCALES={day:{days:28,width:44},week:{days:84,width:16},month:{days:180,width:8}};
+export function normalizeTimelinePreferences(raw){
+ return {scale:Object.hasOwn(TIMELINE_SCALES,raw?.scale)?raw.scale:'day',zoom:Number.isFinite(raw?.zoom)?Math.max(60,Math.min(160,Math.round(raw.zoom))):100};
+}
+export function readTimelinePreferences(storage){try{return normalizeTimelinePreferences(JSON.parse(storage.getItem(TIMELINE_PREFS_KEY)||'{}'))}catch{return normalizeTimelinePreferences(null)}}
+export function timelineDayWidth(p){const v=normalizeTimelinePreferences(p);return TIMELINE_SCALES[v.scale].width*v.zoom/100}
+export function timelineStartFor(date,scale){
+ if(!validDate(date))return null;
+ const days=TIMELINE_SCALES[scale]?.days;
+ if(!days)return null;
+ const last=shiftDay('9998-12-31',1-days);
+ return date>last?last:date;
+}
+export function timelineAnchor(window,scrollLeft,width){
+ const offset=Math.max(0,Math.min(window.days-1,Math.floor(Math.max(0,scrollLeft)/width)));
+ return {date:window.dates[offset],fraction:Math.max(0,Math.min(.999999,scrollLeft/width-offset))};
+}
+export function timelineScrollFor(window,anchor,width){
+ return Math.max(0,calendarDaysBetween(window.start,anchor.date)+anchor.fraction)*width;
+}
+export function timelineTicks(window,scale,today){
+ const rows=[];
+ for(const [offset,date] of window.dates.entries()){
+  const weekday=new Date(date+'T12:00:00').getDay(),key=scale==='month'?date.slice(0,7):scale==='week'?shiftDay(date,-((weekday+6)%7)):date;
+  const prev=rows.at(-1);
+  if(prev?.key===key){prev.length++;prev.end=date;prev.today||=date===today;continue}
+  rows.push({key,start:date,end:date,offset,length:1,today:date===today,weekend:scale==='day'&&(weekday===0||weekday===6)});
+ }
+ return rows;
+}

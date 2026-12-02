@@ -19,11 +19,11 @@
 .timeline-task-name span,.timeline-task-name small{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:calc(var(--timeline-name-width) - 22px)}
 .timeline-task-name small{color:var(--muted);font-size:var(--font-caption)}
 .timeline-row[data-selected=true] .timeline-name{background:var(--active)}
-.timeline-date{grid-row:1;align-self:stretch;display:grid;place-content:center;text-align:center;gap:2px;border-inline-end:1px solid var(--line);font-variant-numeric:tabular-nums}
+.timeline-date{min-width:0;overflow:hidden;white-space:nowrap;grid-row:1;align-self:stretch;display:grid;place-content:center;text-align:center;gap:2px;border-inline-end:1px solid var(--line);font-variant-numeric:tabular-nums}
 .timeline-date small{font-size:10px;color:var(--muted)}
 .timeline-date[data-today=true]{font-weight:650;color:var(--accent-text);background:var(--active)}
 .timeline-track{grid-column:2/-1;grid-row:1;align-self:stretch;display:grid;grid-template-columns:repeat(var(--timeline-days),minmax(0,1fr));pointer-events:none}
-.timeline-track>span{border-inline-end:1px solid var(--line)}
+.timeline-track>span{grid-row:1;border-inline-end:1px solid var(--line)}
 .timeline-track>span[data-weekend=true],.timeline-date[data-weekend=true]{background:var(--surface-subtle)}
 .timeline-track>span[data-today=true]{background:var(--active)}
 .timeline-bar{grid-row:1;position:relative;z-index:1;overflow:hidden;min-width:0;min-height:30px;margin:4px 3px;padding:3px 4px;border:1px solid var(--accent);border-radius:5px;background:var(--active);color:var(--text);text-align:center;font-size:var(--font-caption)}
@@ -40,4 +40,18 @@
 .timeline-unplanned-task{justify-content:space-between;text-align:start;gap:8px;min-width:0}
 .timeline-unplanned-task span{min-width:0;overflow-wrap:anywhere;white-space:normal}
 .timeline-unplanned-task small{color:var(--muted)}
-@media(max-width:860px),(pointer:coarse){.timeline-scroll{--timeline-name-width:126px;--timeline-day-width:42px;max-height:56vh}.timeline-toolbar .timeline-completed{margin-inline-start:0}.timeline-date-nav{gap:4px}.timeline-date-nav .date-control{width:184px;max-width:calc(100vw - 140px)}.timeline-bar{min-height:40px}.timeline-row{min-height:58px}.timeline-task-name{min-height:44px}.timeline-toolbar .icon-button{min-height:44px;min-width:40px}}
+@media(max-width:860px),(pointer:coarse){.timeline-scroll{--timeline-name-width:126px;max-height:56vh}.timeline-toolbar .timeline-completed{margin-inline-start:0}.timeline-date-nav{gap:4px}.timeline-date-nav .date-control{width:184px;max-width:calc(100vw - 140px)}.timeline-bar{min-height:40px}.timeline-row{min-height:58px}.timeline-task-name{min-height:44px}.timeline-toolbar .icon-button{min-height:44px;min-width:40px}}
+
+.timeline-scale-toolbar,.timeline-zoom{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0}
+.timeline-zoom{gap:4px}
+.timeline-zoom input[type=range]{width:120px;min-width:0;accent-color:var(--accent);padding:0;height:32px;cursor:pointer}
+.timeline-zoom-value{min-width:56px;font-variant-numeric:tabular-nums}
+.timeline-scroll[data-scale=week] .timeline-date,.timeline-scroll[data-scale=month] .timeline-date{font-size:var(--font-caption);display:flex;align-items:center;justify-content:center;padding-inline:3px}
+.timeline-date>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.timeline-today-marker{grid-row:1;z-index:1;background:var(--active);border-inline-start:1px solid var(--accent);pointer-events:none}
+.timeline-scroll[data-scale=week] .timeline-bar,.timeline-scroll[data-scale=month] .timeline-bar{margin-inline:0;min-width:0;padding-inline:1px}
+@media(max-width:860px),(pointer:coarse){.timeline-scale-toolbar{gap:8px}.timeline-zoom input[type=range]{height:44px;max-width:120px}.timeline-zoom .icon-button,.timeline-scale-toolbar .shared-segment button,.timeline-zoom-value{min-height:44px}}
+
+.timeline-bar[data-narrow=true]{padding-inline:0;margin-inline:0}
+.timeline-bar-plan[data-narrow=true]{background:var(--muted);border-color:var(--muted);min-height:15px}
+.timeline-date[title]{font-variant-numeric:tabular-nums}

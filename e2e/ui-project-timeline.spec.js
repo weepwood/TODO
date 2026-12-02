@@ -31,3 +31,38 @@ test('390px移动时间线内部滚动、任务名称固定及详情可达',asyn
  await page.screenshot({path:'test-results/project-timeline-mobile.png',animations:'disabled'});
  await name.click();await expect(page.getByRole('complementary',{name:'任务详情'})).toBeVisible();
 });
+test('尺度切换、连续缩放锚点及本机恢复',async({page})=>{
+ const s=seed();await page.addInitScript(d=>{if(!localStorage.getItem('todo-workbench-v1'))localStorage.setItem('todo-workbench-v1',JSON.stringify(d))},s);
+ await page.goto('/');const rail=page.locator('.rail');await rail.getByRole('button',{name:'项目时间线',exact:true}).click();
+ const view=page.locator('[data-workspace-module=timeline]'),scroll=view.getByRole('region',{name:'项目甘特时间线，可横向滚动'}),scale=view.getByRole('group',{name:'时间线尺度'}),zoom=view.getByRole('slider',{name:'时间线缩放'});
+ await expect(scroll).toHaveAttribute('data-scale','day');
+ await scroll.evaluate(el=>el.scrollLeft=176);
+ const anchor=async()=>scroll.evaluate(el=>({start:el.dataset.windowStart,offset:el.scrollLeft/Number(el.dataset.dayWidth)}));
+ const before=await anchor();expect(before.offset).toBeGreaterThan(2);
+ await zoom.press('End');await expect(zoom).toHaveValue('160');const after=await anchor();expect(Math.abs(after.offset-before.offset)).toBeLessThan(.1);
+ await expect(view.getByRole('button',{name:'放大时间线'})).toBeDisabled();
+ const date=shiftDay(before.start,Math.floor(before.offset));
+ await scale.getByRole('button',{name:'周',exact:true}).click();await expect(scroll).toHaveAttribute('data-window-start',date);await expect(scroll).toHaveAttribute('data-scale','week');await expect(view.locator('.timeline-summary')).toContainText('84 天');
+ await expect(view.locator('.timeline-header .timeline-date')).not.toHaveCount(84);
+ await scale.getByRole('button',{name:'月',exact:true}).click();await expect(scroll).toHaveAttribute('data-scale','month');await expect(view.locator('.timeline-summary')).toContainText('180 天');
+ await expect(view.locator('[data-timeline-task=c]')).toBeVisible();
+ await expect(view.locator('[data-timeline-bar=c]')).toHaveAttribute('data-narrow','true');await expect(view.locator('[data-timeline-bar=c] .timeline-bar-text')).toHaveCount(0);
+ await view.getByRole('button',{name:'今天',exact:true}).click();await expect(scroll).toHaveAttribute('data-window-start',dayKey());
+ await expect.poll(()=>scroll.evaluate(el=>el.scrollLeft)).toBe(0);
+ await view.getByRole('button',{name:'重置时间线缩放'}).click();await expect(zoom).toHaveValue('100');
+ await view.getByRole('button',{name:'缩小时间线'}).click();await expect(zoom).toHaveValue('90');
+ await page.screenshot({path:'test-results/project-timeline-month.png',animations:'disabled'});
+ await page.reload();await rail.getByRole('button',{name:'项目时间线',exact:true}).click();await expect(scroll).toHaveAttribute('data-scale','month');await expect(zoom).toHaveValue('90');
+ const actual=await page.evaluate(()=>JSON.parse(localStorage.getItem('todo-workbench-v1')).tasks);expect(actual.map(t=>[t.id,t.date,t.taskPeriod])).toEqual(s.tasks.map(t=>[t.id,t.date,t.taskPeriod]));
+});
+test('窄屏尺度切换及缩放不造成整页溢出',async({page})=>{
+ await page.setViewportSize({width:390,height:844});const s=seed();
+ await page.addInitScript(d=>{if(!localStorage.getItem('todo-workbench-v1'))localStorage.setItem('todo-workbench-v1',JSON.stringify(d))},s);
+ await page.goto('/');await page.locator('.mobile-nav').getByRole('button',{name:'更多',exact:true}).click();await page.getByRole('button',{name:'项目时间线',exact:true}).click();
+ const view=page.locator('[data-workspace-module=timeline]'),scroll=view.getByRole('region',{name:'项目甘特时间线，可横向滚动'}),scale=view.getByRole('group',{name:'时间线尺度'});
+ await scale.getByRole('button',{name:'周',exact:true}).click();await view.getByRole('button',{name:'今天',exact:true}).click();
+ await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+ await view.getByRole('slider',{name:'时间线缩放'}).press('Home');await expect(view.getByRole('slider',{name:'时间线缩放'})).toHaveValue('60');
+ await expect(view.getByRole('button',{name:'缩小时间线'})).toBeDisabled();await expect.poll(()=>scroll.evaluate(el=>el.scrollWidth>el.clientWidth)).toBe(true);
+ await page.screenshot({path:'test-results/project-timeline-week-mobile.png',animations:'disabled'});
+});
