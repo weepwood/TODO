@@ -42,3 +42,6 @@
 
 ## 命名看板预设与卡片属性
 参考 Layout、Settings、Pickers、Feedback、Modality、Accessibility、Typography、Color 以及桌面/移动平台差异。预设作为按需打开的短对话框；当前匹配采用勾选与按钮文字提示，重命名和删除明确作用对象，删除确认不涉及任务。卡片属性按清单选择，已选项可单独移除；不可用配置保留，界面提示。桌面截图及焦点恢复已核对，完整移动端、辅助技术和跨主题验收未执行。
+
+## 风险排序及专业四象限增量审查
+参考 Layout、Settings、Pickers、Feedback、Modality、Accessibility、Typography、Color、macOS/iOS平台差异。规则由短对话框集中配置，界面就近显示生效依据和只读原因；失效配置有提示，取消不写入。排序明确估计含义，遵循进度功能开关；桌面截图核对。嵌套选择器Escape优先级、移动端完整视觉、系统辅助技术和主题验收后移。

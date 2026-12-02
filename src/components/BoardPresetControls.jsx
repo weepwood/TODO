@@ -16,7 +16,7 @@ export function BoardPresetControls({prefs,presets,compact,onChange}){
  <button ref={trigger} className="secondary compact" type="button" aria-haspopup="dialog" aria-expanded={open} onClick={()=>setOpen(true)}>看板预设{matches.length===1?' · '+matches[0].name:''}</button>
  <Modal open={open} title="看板预设" className="task-period-dialog board-preset-dialog" sheet={compact} dismissOnOutside={false} onClose={close} onCloseAutoFocus={e=>{e.preventDefault();trigger.current?.focus()}}>
  <div className="custom-field-form">
- <p className="muted small">保存分组、清单、卡片字段和 WIP 设置。应用预设不会修改任务。</p>
+ <p className="muted small">保存分组、清单、排序、卡片字段和 WIP 设置。应用预设不会修改任务。</p>
  {presets.map(p=><div className="board-preset-row" key={p.id}>
  <button type="button" className="secondary board-preset-apply" aria-label={'应用看板 '+p.name} onClick={()=>{if(onChange(p.prefs,presets))close();else setError('应用失败，原配置未改变。')}}><span>{p.name}</span>{matches.some(m=>m.id===p.id)&&<Check size={15} aria-label="匹配当前配置"/>}</button>
  <button type="button" className="icon-button" aria-label={'重命名看板 '+p.name} onClick={()=>begin(p)}><Pencil size={15}/></button>

@@ -5,7 +5,7 @@ export const BOARD_PREFS_KEY='todo-board-preferences-v1';
 export const BOARD_GROUPS=[['status','任务状态'],['priority','优先级'],['list','所属清单'],['tag','标签'],['field','自定义属性']];
 export const BOARD_FIELDS=[['date','计划日期'],['list','所属清单'],['points','积分'],['deadline','截止期限'],['duration','预计工时'],['period','任务周期'],['progress','任务进度']];
 export function normalizeBoardPreferences(raw){
- return {statusList:typeof raw?.statusList==='string'?raw.statusList.slice(0,200):'',customColumns:normalizeBoardColumns(raw?.customColumns),wipLimit:Number.isInteger(raw?.wipLimit)&&raw.wipLimit>=0&&raw.wipLimit<=100?raw.wipLimit:0,fieldList:typeof raw?.fieldList==='string'?raw.fieldList.slice(0,200):'',fieldId:typeof raw?.fieldId==='string'?raw.fieldId.slice(0,100):'',group:BOARD_GROUPS.some(([k])=>k===raw?.group)?raw.group:'status',fields:Array.isArray(raw?.fields)?BOARD_FIELDS.map(([k])=>k).filter(k=>raw.fields.includes(k)):['date','list','points','progress']};
+ return {sort:['deadlineRisk','remainingEffort'].includes(raw?.sort)?raw.sort:'manual',statusList:typeof raw?.statusList==='string'?raw.statusList.slice(0,200):'',customColumns:normalizeBoardColumns(raw?.customColumns),wipLimit:Number.isInteger(raw?.wipLimit)&&raw.wipLimit>=0&&raw.wipLimit<=100?raw.wipLimit:0,fieldList:typeof raw?.fieldList==='string'?raw.fieldList.slice(0,200):'',fieldId:typeof raw?.fieldId==='string'?raw.fieldId.slice(0,100):'',group:BOARD_GROUPS.some(([k])=>k===raw?.group)?raw.group:'status',fields:Array.isArray(raw?.fields)?BOARD_FIELDS.map(([k])=>k).filter(k=>raw.fields.includes(k)):['date','list','points','progress']};
 }
 export function readBoardPreferences(storage){return readBoardState(storage).prefs}
 export function boardGroups(data,group){

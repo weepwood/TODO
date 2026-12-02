@@ -1,3 +1,4 @@
+import {RISK_SORTS,riskSortKey,sortRiskTasks} from './task-risk.js';
 // Local, list-scoped presentation state. Never part of a cloud preference profile.
 import {validFieldValue,fieldValueLabel} from './task-custom-fields.js';
 export const MAX_VIEW_FILTERS=6,MAX_VIEW_COLUMNS=3;
@@ -11,7 +12,7 @@ const operators={
  select:[['eq','等于']],multi:[['has','包含选项']],boolean:[['eq','等于']]
 };
 export const filterOperators=f=>[...(operators[f?.type]||[]),['set','已填写'],['unset','未填写']];
-export const builtinAdvancedSorts=[['duration','预计工时'],['deadline','截止期限'],['periodStart','周期开始'],['periodEnd','周期结束']];
+export const builtinAdvancedSorts=[['duration','预计工时'],['deadline','截止期限'],['periodStart','周期开始'],['periodEnd','周期结束'],...RISK_SORTS];
 export const defaultAdvancedView=listId=>({listId,filters:[],columns:[],sort:null});
 export function normalizeAdvancedView(raw){
  if(!raw||!id(raw.listId))return null;
@@ -27,13 +28,13 @@ export function validViewFilter(r,f){
  if(f.type==='multi')return f.options.includes(r.value);
  return validFieldValue(f.type,r.value,f.options);
 }
-export function effectiveAdvancedView(raw,list,{periods=true}={}){
+export function effectiveAdvancedView(raw,list,{periods=true,progress=true}={}){
  if(!list)return null;
  const p=normalizeAdvancedView(raw),base=defaultAdvancedView(list.id);
  if(!p||p.listId!==list.id)return {...base,ignored:0};
  const fields=(list.customFields||[]).filter(f=>!f.archived),byId=new Map(fields.map(f=>[f.id,f]));
  const filters=p.filters.filter(r=>validViewFilter(r,byId.get(r.fieldId))),columns=p.columns.filter(k=>byId.has(k));
- const sort=p.sort&&(byId.has(p.sort.key)||builtinAdvancedSorts.some(([k])=>k===p.sort.key&&(periods||!k.startsWith('period'))))?p.sort:null;
+ const sort=p.sort&&(byId.has(p.sort.key)||builtinAdvancedSorts.some(([k])=>k===p.sort.key&&(periods||!k.startsWith('period'))&&(progress||!riskSortKey(k))))?p.sort:null;
  return {...p,filters,columns,sort,ignored:p.filters.length-filters.length+p.columns.length-columns.length+Number(!!p.sort&&!sort)};
 }
 export const advancedActive=p=>!!p&&(p.filters.length>0||p.columns.length>0||!!p.sort);
@@ -64,6 +65,7 @@ function sortValue(t,p){
 }
 export function sortAdvancedTasks(tasks,p){
  if(!p?.sort)return tasks;
+ if(riskSortKey(p.sort.key))return sortRiskTasks(tasks,p.sort.key,p.sort.order);
  const dir=p.sort.order==='desc'?-1:1;
  return tasks.map((t,index)=>({t,index,value:sortValue(t,p)})).sort((a,b)=>{
  const x=a.value,y=b.value;if(x===undefined||y===undefined)return x===undefined?y===undefined?a.index-b.index:1:-1;

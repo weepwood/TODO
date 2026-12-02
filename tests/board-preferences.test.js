@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import {initialState,newTask} from '../src/core/domain.js';
 import {normalizeBoardPreferences,readBoardPreferences,boardGroups,boardGroupPatch,readOnlyBoardGroups,fieldGroupContext,boardWip,readBoardState,writeBoardState,saveBoardPreset,matchingBoardPresets,boardColumnValues} from '../src/core/board-preferences.js';
 test('看板设置兼容默认值并清除无效字段',()=>{
- assert.deepEqual(readBoardPreferences({getItem:()=>'{bad'}),{statusList:'',customColumns:[],wipLimit:0,fieldList:'',fieldId:'',group:'status',fields:['date','list','points','progress']});
- assert.deepEqual(normalizeBoardPreferences({group:'unknown',fields:['date','date','bad']}),{statusList:'',customColumns:[],wipLimit:0,fieldList:'',fieldId:'',group:'status',fields:['date']});
- assert.deepEqual(normalizeBoardPreferences({group:'priority',fields:[]}),{statusList:'',customColumns:[],wipLimit:0,fieldList:'',fieldId:'',group:'priority',fields:[]});
+ assert.deepEqual(readBoardPreferences({getItem:()=>'{bad'}),{sort:'manual',statusList:'',customColumns:[],wipLimit:0,fieldList:'',fieldId:'',group:'status',fields:['date','list','points','progress']});
+ assert.deepEqual(normalizeBoardPreferences({group:'unknown',fields:['date','date','bad']}),{sort:'manual',statusList:'',customColumns:[],wipLimit:0,fieldList:'',fieldId:'',group:'status',fields:['date']});
+ assert.deepEqual(normalizeBoardPreferences({group:'priority',fields:[]}),{sort:'manual',statusList:'',customColumns:[],wipLimit:0,fieldList:'',fieldId:'',group:'priority',fields:[]});
 });
 test('优先级及清单互斥分组，跨列更新只改变相应属性',()=>{
  const s=initialState(),t={...newTask('任务','work','','t'),priority:2,customStage:{listId:'work',id:'custom:a'}};

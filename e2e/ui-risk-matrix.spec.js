@@ -1,0 +1,42 @@
+import {test,expect} from '@playwright/test';
+import {initialState,newTask,dayKey,shiftDay} from '../src/domain.js';
+import {chooseOption} from './select-helper.js';
+test('看板风险和剩余工时排序、配置恢复',async({page})=>{
+ const today=dayKey(),s=initialState();s.tasks=[{...newTask('短任务','work',today,'a'),duration:30,deadline:shiftDay(today,2)},{...newTask('长任务','work',today,'b'),duration:240,deadline:shiftDay(today,2)},newTask('无期限','work',today,'c')];
+ await page.addInitScript(d=>{if(!localStorage.getItem('todo-workbench-v1'))localStorage.setItem('todo-workbench-v1',JSON.stringify(d))},s);
+ await page.goto('/');await page.locator('.rail').getByRole('button',{name:'看板',exact:true}).click();
+ const sort=page.getByRole('combobox',{name:'看板排序'}),rows=page.locator('[data-lane-key=todo] [data-board-task]');
+ await chooseOption(sort,'deadlineRisk');await expect.poll(()=>rows.evaluateAll(els=>els.map(e=>e.dataset.boardTask))).toEqual(['b','a','c']);
+ await chooseOption(sort,'remainingEffort');await expect.poll(()=>rows.evaluateAll(els=>els.map(e=>e.dataset.boardTask))).toEqual(['b','a','c']);
+ await page.reload();await page.locator('.rail').getByRole('button',{name:'看板',exact:true}).click();await expect.poll(()=>rows.evaluateAll(els=>els.map(e=>e.dataset.boardTask))).toEqual(['b','a','c']);
+});
+test('自定义四象限规则、取消、只读与默认移动恢复',async({page})=>{
+ const today=dayKey(),s=initialState();s.tags=[{id:'tag',name:'关键项目',color:'#6784da'}];
+ s.tasks=[{...newTask('关键任务','work','', 'a'),tags:['tag'],priority:0,deadline:shiftDay(today,2)},{...newTask('普通任务','work',today,'b'),priority:3}];
+ await page.addInitScript(d=>{if(!localStorage.getItem('todo-workbench-v1'))localStorage.setItem('todo-workbench-v1',JSON.stringify(d))},s);
+ await page.goto('/');await page.locator('.rail').getByRole('button',{name:'四象限',exact:true}).click();
+ const trigger=page.getByRole('button',{name:'象限规则',exact:true}),dialog=page.getByRole('dialog',{name:'四象限规则'});
+ await expect(page.locator('[data-lane-key=urgent] [data-board-task=b]')).toBeVisible();
+ await trigger.click();await chooseOption(dialog.getByRole('combobox',{name:'重要性依据'}),'tag');await expect(dialog.getByRole('button',{name:'应用规则'})).toBeDisabled();
+ await chooseOption(dialog.getByRole('combobox',{name:'重要标签'}),'tag');await chooseOption(dialog.getByRole('combobox',{name:'紧急性依据'}),'deadline');await chooseOption(dialog.getByRole('combobox',{name:'紧急时间范围'}),'3');
+ await dialog.getByRole('button',{name:'应用规则'}).click();await expect(page.locator('[data-lane-key=urgent] [data-board-task=a]')).toBeVisible();
+ await expect(page.locator('[data-lane-key=later] [data-board-task=b]')).toBeVisible();await expect(page.locator('[data-board-task=a]')).toHaveAttribute('draggable','false');
+ await expect(page.getByRole('combobox',{name:'象限 关键任务'})).toHaveCount(0);await page.screenshot({path:'test-results/matrix-custom-rules.png',animations:'disabled'});
+ await trigger.click();await dialog.getByRole('button',{name:'恢复默认'}).click();await dialog.getByRole('button',{name:'取消',exact:true}).click();await expect(trigger).toBeFocused();await expect(page.locator('[data-lane-key=urgent] [data-board-task=a]')).toBeVisible();
+ await page.reload();await page.locator('.rail').getByRole('button',{name:'四象限',exact:true}).click();await expect(page.locator('[data-lane-key=urgent] [data-board-task=a]')).toBeVisible();
+ await trigger.click();await dialog.getByRole('button',{name:'恢复默认'}).click();await dialog.getByRole('button',{name:'应用规则'}).click();await expect(page.locator('[data-lane-key=urgent] [data-board-task=b]')).toBeVisible();await expect(page.getByRole('combobox',{name:'象限 普通任务'})).toBeVisible();
+ const tasks=await page.evaluate(()=>JSON.parse(localStorage.getItem('todo-workbench-v1')).tasks);expect(tasks[0].priority).toBe(0);expect(tasks[0].tags).toEqual(['tag']);expect(tasks[0].date).toBe('');
+});
+test('清单高级视图风险排序及进度开关联动',async({page})=>{
+ test.skip(process.env.TODO_TASK_FIELDS_QA!=='1','隔离QA');
+ const today=dayKey(),s=initialState();s.tasks=[{...newTask('短任务','work',today,'a'),duration:30,deadline:shiftDay(today,2)},{...newTask('长任务','work',today,'b'),duration:240,deadline:shiftDay(today,2)}];
+ await page.addInitScript(d=>{if(!localStorage.getItem('todo-workbench-v1'))localStorage.setItem('todo-workbench-v1',JSON.stringify(d))},s);
+ await page.goto('/');await page.locator('[data-view-key=work]').click();
+ const trigger=page.getByRole('button',{name:'高级任务视图',exact:true}),dialog=page.getByRole('dialog',{name:'高级任务视图'}),rows=page.locator('[data-row-id]');
+ await trigger.click();await chooseOption(dialog.getByRole('combobox',{name:'高级排序依据'}),'deadlineRisk');await dialog.getByRole('button',{name:'应用视图'}).click();
+ await expect.poll(()=>rows.evaluateAll(els=>els.map(e=>e.dataset.rowId))).toEqual(['b','a']);
+ await trigger.click();await chooseOption(dialog.getByRole('combobox',{name:'高级排序依据'}),'remainingEffort');await dialog.getByRole('button',{name:'应用视图'}).click();await expect.poll(()=>rows.evaluateAll(els=>els.map(e=>e.dataset.rowId))).toEqual(['b','a']);
+ await page.reload();await page.locator('[data-view-key=work]').click();await expect.poll(()=>rows.evaluateAll(els=>els.map(e=>e.dataset.rowId))).toEqual(['b','a']);
+ await page.locator('.rail').getByRole('button',{name:'设置',exact:true}).click();await page.getByRole('navigation',{name:'设置分类'}).getByRole('button',{name:'功能管理'}).click();await page.getByRole('switch',{name:'显示任务进度'}).click();await page.keyboard.press('Escape');
+ await trigger.click();await dialog.getByRole('combobox',{name:'高级排序依据'}).click();await expect(page.getByRole('option',{name:'预计剩余工时',exact:true})).toHaveCount(0);await page.getByRole('option',{name:'沿用普通排序',exact:true}).click();await dialog.getByRole('button',{name:'取消',exact:true}).click();await expect(dialog).toHaveCount(0);
+});

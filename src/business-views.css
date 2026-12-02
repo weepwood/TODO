@@ -159,3 +159,5 @@
 .board-custom-value span,.board-custom-value strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .board-custom-value strong{font-weight:500;color:var(--text)}
 @media(max-width:860px),(pointer:coarse){.board-preset-row button{min-height:44px}}
+.matrix-rule-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-block:8px;min-width:0}
+.matrix-rule-bar>small{overflow-wrap:anywhere;min-width:0}
