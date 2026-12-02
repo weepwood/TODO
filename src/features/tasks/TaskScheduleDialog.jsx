@@ -12,8 +12,8 @@ export function TaskScheduleDialog({task,onClose,onSave,seriesLocked=false}){
  const staged={...original,...draft};
  const patch=fields=>{setDraft(d=>({...d,...fields}));setError('')};
  function save(next=draft){const result=scheduleChanges(original,task,next,{locked:seriesLocked,preserveDraftAnchor:true});if(result.error){setError(result.error);return}if(Object.keys(result.fields).length)onSave(result.fields);onClose()}
- const clear=()=>{if(original.repeat!=='none'||draft.repeat!=='none')return;if((draft.time||draft.reminderAt||draft.extraReminders.length)&&!confirm('同时清除日期、计划时间及全部提醒？'))return;save({...draft,date:'',time:'',anchor:null,reminderAt:'',extraReminders:[]})};
- const count=Number(!!draft.reminderAt)+draft.extraReminders.length;
+ const clear=()=>{if(original.repeat!=='none'||draft.repeat!=='none')return;if((draft.time||draft.reminderAt||draft.extraReminders.length||draft.relativeReminders?.length)&&!confirm('同时清除日期、计划时间及全部提醒？'))return;save({...draft,date:'',time:'',anchor:null,reminderAt:'',extraReminders:[],...(draft.relativeReminders?{relativeReminders:[]}:{} )})};
+ const count=Number(!!draft.reminderAt)+draft.extraReminders.length+(draft.relativeReminders?.length||0);
  const sections=[
   {key:'time',title:'计划时间',icon:Clock,label:'时间',value:draft.time||'未设置',active:!!draft.time,content:<><Field label="时间"><TimeControl inline label="计划时间" value={draft.time} onChange={time=>patch({time})}/></Field><p className="muted small">设置时间不会自动改变已有独立提醒。</p></>},
   {key:'reminder',title:'提醒设置',icon:Bell,label:'提醒',value:count?count+' 项':'未设置',active:!!count,content:<><div className="schedule-reminder-presets">{[0,1,5,15,60].map(m=><button type="button" className="secondary compact" key={m} disabled={!reminderBefore(draft.date,draft.time,m)} onClick={()=>patch({reminderAt:reminderBefore(draft.date,draft.time,m)})}>{m?'提前 '+m+' 分钟':'准时'}</button>)}</div><p className="muted small">快捷提醒按当前计划日期和时间换算为独立提醒；之后修改计划不会自动移动提醒。</p><ReminderFields task={staged} patch={patch}/></>},

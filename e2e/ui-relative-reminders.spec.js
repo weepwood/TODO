@@ -1,0 +1,38 @@
+import {test,expect} from '@playwright/test';
+import {initialState,newTask,dayKey,shiftDay} from '../src/domain.js';
+import {chooseOption} from './select-helper.js';
+const qa=process.env.TODO_RELATIVE_REMINDERS_QA==='1';
+test('相对提醒入口、独立提醒保留及改期联动',async({page})=>{
+ const date=shiftDay(dayKey(),2),next=shiftDay(date,1),state=initialState();
+ state.tasks=[{...newTask('相对提醒验收','inbox',date),time:'10:00',deadline:date+'T18:00',reminderAt:date+'T08:00',duration:60}];
+ await page.addInitScript(d=>{if(!localStorage.getItem('todo-workbench-v1'))localStorage.setItem('todo-workbench-v1',JSON.stringify(d))},state);
+ await page.goto('/');
+ await page.getByRole('button',{name:/^收集箱 \d+$/}).click();
+ await page.locator('.task-body').filter({hasText:'相对提醒验收'}).click();
+ const trigger=page.locator('[data-detail-section=plan]').getByRole('button',{name:'提醒',exact:true});
+ await trigger.click();const dialog=page.getByRole('dialog',{name:'提醒设置'});
+ const add=dialog.getByRole('button',{name:'添加相对提醒',exact:true});
+ if(!qa){await expect(add).toHaveCount(0);return}
+ await add.click();await expect(dialog.getByText(date+' 09:45',{exact:true})).toBeVisible();
+ await add.click();await chooseOption(dialog.getByRole('combobox',{name:'相对提醒基准 2'}),'end');
+ await expect(dialog.getByText(date+' 10:45',{exact:true})).toBeVisible();
+ await add.click();await chooseOption(dialog.getByRole('combobox',{name:'相对提醒基准 3'}),'deadline');
+ await expect(dialog.getByText(date+' 17:45',{exact:true})).toBeVisible();
+ await dialog.getByRole('button',{name:'确定',exact:true}).click();
+ const snapshot=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('todo-workbench-v1')).tasks[0]);
+ await expect.poll(async()=>(await snapshot()).relativeReminders?.length).toBe(3);
+ await page.reload();await page.getByRole('button',{name:/^收集箱 \d+$/}).click();await page.locator('.task-body').filter({hasText:'相对提醒验收'}).click();
+ const plan=page.locator('[data-detail-section=plan]');
+ await plan.locator('.date-trigger').first().click();
+ const picker=page.getByRole('dialog',{name:'计划日期选择器',exact:true});
+ await picker.getByText('手动输入日期',{exact:true}).click();
+ await picker.getByRole('textbox',{name:/直接输入/}).fill(next);
+ await picker.getByRole('button',{name:'应用',exact:true}).click();
+ await picker.getByRole('button',{name:'确定',exact:true}).click();
+ await expect.poll(async()=>(await snapshot()).date).toBe(next);
+ await trigger.click();await expect(dialog.getByText(next+' 09:45',{exact:true})).toBeVisible();
+ await expect(dialog.getByText(next+' 10:45',{exact:true})).toBeVisible();
+ await expect(dialog.getByText(date+' 17:45',{exact:true})).toBeVisible();
+ expect((await snapshot()).reminderAt).toBe(date+'T08:00');
+ await page.screenshot({path:'test-results/relative-reminders.png',animations:'disabled'});
+});

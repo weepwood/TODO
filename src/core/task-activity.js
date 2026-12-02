@@ -1,3 +1,4 @@
+import {relativeAnchorLabels} from './relative-reminders.js';
 import {monthlyRuleLabel} from './monthly-recurrence.js';
 // Bounded task-owned activity metadata. Never store note bodies, URLs or file names.
 // IDs and timestamps are supplied by the caller, not generated inside a reducer.
@@ -12,12 +13,12 @@ const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const short=v=>String(v??'未设置').slice(0,160);
 const fields=[
  ['title','修改任务名称','property'],['priority','修改优先级','property'],['stage','修改状态','property'],['listId','移动清单','property'],['sectionId','修改分组','property'],
- ['date','调整计划日期','schedule'],['deadline','调整截止期限','schedule'],['time','调整计划时间','schedule'],['duration','修改预计时长','schedule'],['planMinutes','修改规划占位','schedule'],['planSegments','修改补充时间段','schedule'],['planLocked','修改时间块锁定','schedule'],['points','修改任务积分','property'],['reminderAt','修改提醒','schedule'],['extraReminders','修改额外提醒','schedule'],
+ ['date','调整计划日期','schedule'],['deadline','调整截止期限','schedule'],['time','调整计划时间','schedule'],['duration','修改预计时长','schedule'],['planMinutes','修改规划占位','schedule'],['planSegments','修改补充时间段','schedule'],['planLocked','修改时间块锁定','schedule'],['points','修改任务积分','property'],['reminderAt','修改提醒','schedule'],['extraReminders','修改额外提醒','schedule'],['relativeReminders','修改相对提醒','schedule'],
  ['repeat','修改重复规则','schedule'],['monthlyRule','修改复杂月度规则','schedule'],['interval','修改重复间隔','schedule'],['weekdays','修改重复星期','schedule'],['repeatUntil','修改重复截止','schedule'],['repeatCount','修改重复次数','schedule'],['miss','修改过期处理','schedule'],['reset','修改重置时间','schedule'],['seriesHold','修改系列暂停状态','schedule'],
  ['tags','修改标签','content'],['notes','修改备注','content'],['checklist','修改检查清单','content'],['links','修改关联链接','content'],['parentId','修改父任务','relation'],['dependsOn','修改前置任务','relation']
 ];
 const names={none:'不重复',daily:'每天',weekly:'每周',monthly:'每月','monthly-rule':'复杂月度',workdays:'工作日',weekdays:'指定星期',completion:'完成后按天',todo:'待处理',doing:'进行中',done:'已完成',keep:'保留',skip:'跳过'};
-const norm=(k,v)=>k==='points'?(v||0):k==='extraReminders'?(v||[]).map(r=>({id:r.id,at:r.at})):['tags','dependsOn','links','checklist','weekdays','planSegments'].includes(k)?v||[]:v??'';
+const norm=(k,v)=>k==='points'?(v||0):k==='relativeReminders'?(v||[]).map(({id,anchor,minutes})=>({id,anchor,minutes})):k==='extraReminders'?(v||[]).map(r=>({id:r.id,at:r.at})):['tags','dependsOn','links','checklist','weekdays','planSegments'].includes(k)?v||[]:v??'';
 function describe(k,v,state,task){
  if(k==='priority')return ['无优先级','低优先级','中优先级','高优先级'][v]||'未设置';
  if(k==='listId')return short(state.lists.find(l=>l.id===v)?.name||v);
@@ -26,6 +27,7 @@ function describe(k,v,state,task){
  if(k==='notes')return v?'备注 '+v.length+' 字符':'无备注';
  if(k==='links')return short(v.length+' 个链接'+(v.some(l=>l.name)?' · '+v.map(l=>l.name||'未命名').join('、'):''));
  if(k==='checklist')return short(v.map(c=>(c.done?'✓ ':'○ ')+c.text).join('；')||'无检查项');
+ if(k==='relativeReminders')return short(v.map(r=>relativeAnchorLabels[r.anchor]+' 前 '+r.minutes+' 分钟').join('、')||'无');
  if(k==='extraReminders')return short(v.map(r=>r.at.replace('T',' ')).join('、')||'无');
  if(k==='parentId')return short(state.tasks.find(t=>t.id===v)?.title||'无');
  if(k==='dependsOn')return short(v.map(id=>state.tasks.find(t=>t.id===id)?.title||id).join('、')||'无');
