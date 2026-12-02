@@ -1,0 +1,42 @@
+import {validDate,shiftDay} from './domain.js';
+
+const weekdays=[0,1,2,3,4,5,6];
+const weekday=d=>new Date(d+'T12:00:00').getDay();
+export const monday=d=>shiftDay(d,-((weekday(d)+6)%7));
+export const validRhythm=h=>h.rhythm===undefined||Array.isArray(h.rhythm)&&h.rhythm.length>=1&&h.rhythm.length<=366&&h.rhythm.every((r,i)=>r&&Object.keys(r).length===3&&validDate(r.from)&&(!h.quantity||r.from>=h.quantity.startedOn)&&Array.isArray(r.days)&&r.days.length>=1&&r.days.length<=7&&new Set(r.days).size===r.days.length&&r.days.every(d=>weekdays.includes(d))&&Number.isInteger(r.goal)&&r.goal>=1&&r.goal<=r.days.length&&(!i||r.from>h.rhythm[i-1].from&&weekday(r.from)===1));
+export function rhythmAt(h,date){return h.rhythm?.findLast(r=>r.from<=date)||null}
+export function isHabitRest(h,date){const r=rhythmAt(h,date);return !!r&&!r.days.includes(weekday(date))}
+export function hasHabitRhythm(state){return Array.isArray(state?.habits)&&state.habits.some(h=>h?.rhythm!==undefined)}
+// First activation starts today (no invented historical schedule). Subsequent
+// changes start next Monday, so completed weeks retain their original rules.
+export function changeHabitRhythm(data,id,{days,goal,today,expected}){
+ const h=data.habits.find(h=>h.id===id);
+ if(!h||!validDate(today)||(h.quantity&&today<h.quantity.startedOn)||JSON.stringify(h.rhythm??null)!==JSON.stringify(expected??null))return data;
+ const from=h.rhythm?shiftDay(monday(today),7):today;
+ if(!validDate(from)||h.rhythm?.at(-1)?.from>from)return data;
+ const rows=[...(h.rhythm||[]).filter(r=>r.from!==from),{from,days:Array.isArray(days)?[...days]:days,goal}],next={...h,rhythm:rows};
+ if(!validRhythm(next))return data;
+ return {...data,habits:data.habits.map(x=>x===h?next:x)};
+}
+export function habitRhythmStats(h,today){
+ if(!validDate(today)||!h.rhythm?.length)return null;
+ const first=h.rhythm[0].from,checked=new Set(h.days),current=rhythmAt(h,today);
+ if(!current)return null;
+ let streak=0;
+ // Today can still be completed. Non-scheduled days never break the streak.
+ for(let d=today;d>=first;d=shiftDay(d,-1)){
+  const r=rhythmAt(h,d);if(!r||!r.days.includes(weekday(d)))continue;
+  if(checked.has(d))streak++;else if(d!==today)break;
+ }
+ const start=monday(today),weekDates=Array.from({length:7},(_,i)=>shiftDay(start,i));
+ const count=dates=>dates.filter(d=>d<=today&&rhythmAt(h,d)?.days.includes(weekday(d))&&checked.has(d)).length;
+ const weekCompleted=count(weekDates),fullWeek=start>=first;
+ let weeks=0;
+ // A current incomplete week is still open; only count it once achieved.
+ if(fullWeek&&weekCompleted>=current.goal)weeks++;
+ for(let w=shiftDay(start,-7);w>=first;w=shiftDay(w,-7)){
+  const r=rhythmAt(h,w);if(!r||count(Array.from({length:7},(_,i)=>shiftDay(w,i)))<r.goal)break;
+  weeks++;
+ }
+ return {streak,weeks,weekCompleted,goal:current.goal,fullWeek};
+}

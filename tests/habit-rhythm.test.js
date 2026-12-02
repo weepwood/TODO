@@ -1,0 +1,51 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {initialState,migrateState} from '../src/core/domain.js';
+import {appendHabit,changeHabitLog,changeHabitTarget,habitTargetAt,validQuantityHabit} from '../src/core/habit-quantity.js';
+import {changeHabitRhythm,habitRhythmStats,isHabitRest,rhythmAt,validRhythm} from '../src/core/habit-rhythm.js';
+import {assertCloudCapacity} from '../src/services/sync-durability.js';
+const base=()=>({...initialState(),habits:[{id:'h',name:'阅读',weeklyGoal:5,days:['2027-01-04','2027-01-06','2027-01-08','2027-01-11','2027-01-13','2027-01-15','2027-01-16']}]});
+const change=(s,today,days=[1,3,5],goal=3)=>changeHabitRhythm(s,'h',{today,days,goal,expected:s.habits[0].rhythm??null});
+test('休息日不打断连续计划日，额外打卡不计计划周，当前未完成日不提前判失败',()=>{
+ const h=change(base(),'2027-01-04').habits[0];
+ assert.equal(isHabitRest(h,'2027-01-16'),true);
+ assert.deepEqual(habitRhythmStats(h,'2027-01-17'),{streak:6,weeks:2,weekCompleted:3,goal:3,fullWeek:true});
+ assert.equal(habitRhythmStats(h,'2027-01-18').streak,6);
+ assert.equal(habitRhythmStats(h,'2027-01-19').streak,0);
+ assert.equal(habitRhythmStats(h,'2027-01-19').weeks,2);
+ const missing={...h,days:h.days.filter(d=>d!=='2027-01-13')};
+ // The current Sunday remains open; the missed week breaks the streak on Monday.
+ assert.equal(habitRhythmStats(missing,'2027-01-17').weeks,1);
+ assert.equal(habitRhythmStats(missing,'2027-01-18').weeks,0);
+ assert.equal(habitRhythmStats(missing,'2027-01-17').streak,1);
+});
+test('首周不完整不计连续周，周期修改从下周一生效且保留历史',()=>{
+ const a=change(base(),'2027-01-06'),b=change(a,'2027-01-08',[1,2],2);
+ const h=b.habits[0];
+ assert.equal(rhythmAt(h,'2027-01-05'),null);
+ assert.equal(rhythmAt(h,'2027-01-10').goal,3);
+ assert.equal(rhythmAt(h,'2027-01-11').goal,2);
+ assert.equal(habitRhythmStats(h,'2027-01-10').weeks,0);
+ assert.equal(habitRhythmStats(h,'2027-01-10').fullWeek,false);
+ assert.equal(changeHabitRhythm(b,'h',{days:[1],goal:1,today:'2027-01-08',expected:a.habits[0].rhythm}),b);
+ assert.equal(change(b,'2027-01-08',[1],2),b);
+ assert.equal(validRhythm({...h,rhythm:[...h.rhythm,{from:'2027-01-12',days:[1],goal:1}]}),false);
+ assert.throws(()=>migrateState(b),/定量习惯实验/);
+ assert.throws(()=>assertCloudCapacity(b),/禁止上传/);
+ assert.deepEqual(migrateState(b,{allowQuantityHabits:true}).habits,b.habits);
+});
+test('定量目标次日生效，历史与当日达标不被重算，补记按当日目标',()=>{
+ const a=appendHabit(initialState(),{id:'h',name:'阅读',weeklyGoal:7,today:'2027-01-01',quantity:{target:30,step:10,unit:'分钟'}});
+ const add=(s,id,date,amount,today)=>changeHabitLog(s,'h',{action:'add',id,date,amount,today});
+ const b=add(a,'r','2027-01-02',30,'2027-01-02');
+ const c=changeHabitTarget(b,'h',{target:50,today:'2027-01-02',expected:null});
+ assert.equal(habitTargetAt(c.habits[0],'2027-01-02'),30);
+ assert.equal(habitTargetAt(c.habits[0],'2027-01-03'),50);
+ assert.deepEqual(c.habits[0].days,['2027-01-02']);
+ const d=add(add(c,'s','2027-01-03',30,'2027-01-03'),'p','2027-01-01',30,'2027-01-03');
+ assert.deepEqual(d.habits[0].days,['2027-01-01','2027-01-02']);
+ assert.deepEqual(add(d,'t','2027-01-03',20,'2027-01-03').habits[0].days,['2027-01-01','2027-01-02','2027-01-03']);
+ assert.equal(changeHabitTarget(c,'h',{target:1,today:'2027-01-02',expected:null}),c);
+ assert.equal(validQuantityHabit(d.habits[0]),true);
+ assert.equal(validQuantityHabit({...d.habits[0],quantity:{...d.habits[0].quantity,targetVersions:[{from:'2027-01-01',target:1}]}}),false);
+});

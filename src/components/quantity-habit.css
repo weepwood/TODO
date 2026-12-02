@@ -23,3 +23,10 @@
 .quantity-log-list .record-row{justify-content:space-between;flex-wrap:wrap}
 .habit-create-quantity .number-control{width:100%}
 @media(max-width:860px){.habits-view .habit-row>.quantity-habit{grid-column:1/-1;grid-row:2}}
+.quantity-month-grid button[data-level=rest]{border-style:dashed;color:var(--muted)}
+.habit-rhythm,.habit-target-history{display:grid;gap:6px;min-width:0}
+.habit-rhythm small,.habit-target-history small{display:block}
+.habit-rhythm .text-link{justify-self:start}
+.habit-days>.text-link{grid-column:1/-1;justify-self:start;width:auto!important;min-height:28px!important}
+.habit-target-history{margin-block:8px}
+.habit-target-history summary{cursor:pointer}
