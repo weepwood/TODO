@@ -24,3 +24,19 @@ test('提前提醒跨日换算与无效输入拒绝',()=>{
  assert.equal(reminderBefore('2027-02-30','10:00',5),'');
  assert.equal(reminderBefore('2027-01-15','',5),'');
 });
+test('月度锚点沿用旧字段，不重排当前实例并保护锁定规则',()=>{
+ const t={...newTask('月末','inbox','2027-01-15'),repeat:'monthly'};
+ const draft={...scheduleSnapshot(t),anchor:31};
+ assert.deepEqual(scheduleChanges(t,t,draft).fields,{anchor:31});
+ assert.ok(scheduleChanges(t,t,{...draft,anchor:32}).error);
+ assert.ok(scheduleChanges(t,t,draft,{locked:true}).error);
+ assert.ok(scheduleChanges({...t,planLocked:true},{...t,planLocked:true},draft).error);
+ assert.equal(scheduleChanges(t,t,{...draft,date:'2027-02-20'},{preserveDraftAnchor:true}).fields.anchor,31);
+});
+
+test('日期草稿重新显式选择原月末锚点时不被自动覆盖',()=>{
+ const t={...newTask('月末','inbox','2027-01-31'),repeat:'monthly'};
+ const draft={...scheduleSnapshot(t),date:'2027-02-15',anchor:31};
+ assert.deepEqual(scheduleChanges(t,t,draft,{preserveDraftAnchor:true}).fields,{date:'2027-02-15'});
+ assert.equal(scheduleChanges(t,t,draft).fields.anchor,15);
+});

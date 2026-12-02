@@ -1,0 +1,21 @@
+.calendar-productivity-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+.calendar-productivity-controls .calendar-filter{min-width:108px;max-width:100%;flex:0 1 auto}
+.calendar-productivity-controls .calendar-filter button{max-width:100%}
+.calendar-year{min-width:0}
+.calendar-year-header{display:flex;align-items:center;justify-content:center;gap:12px}
+.calendar-year-header h3{margin:0;font-variant-numeric:tabular-nums}
+.calendar-year-months{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px}
+.calendar-year-month{border:1px solid var(--line);border-radius:var(--radius-surface);padding:10px;min-width:0}
+.calendar-year-month h4{margin:0 0 8px}
+.calendar-year-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;text-align:center;align-items:center}
+.calendar-year-grid button{padding:0;min-width:0;min-height:28px;border-radius:5px;font-size:12px;font-variant-numeric:tabular-nums;color:var(--text);border:1px solid transparent}
+.calendar-year-grid button[aria-current=date],.calendar-year-grid button[aria-pressed=true]{border-color:var(--accent)}
+.calendar-year-grid button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.calendar-year [data-density="0"]{background:var(--panel)}
+.calendar-year [data-density="1"]{background:color-mix(in srgb,var(--accent) 16%,var(--panel))}
+.calendar-year [data-density="2"]{background:color-mix(in srgb,var(--accent) 32%,var(--panel))}
+.calendar-year [data-density="3"]{background:color-mix(in srgb,var(--accent) 48%,var(--panel))}
+.calendar-year-legend{display:inline-flex;gap:3px;vertical-align:middle;margin-inline:6px}
+.calendar-year-legend i{width:12px;height:12px;border:1px solid var(--line);border-radius:3px}
+.calendar-main .workspace-event-forecast{border-style:dashed;opacity:.78}
+@media(max-width:860px){.calendar-year-grid button{min-height:36px}.calendar-productivity-controls{gap:6px}.calendar-productivity-controls .calendar-filter{flex:1 1 96px}}

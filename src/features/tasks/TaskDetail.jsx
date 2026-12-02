@@ -15,7 +15,7 @@ import {EditableProperty,PropertyGrid,PropertyPopover,EditableText} from '../../
 import {InlineFocus} from './InlineFocus.jsx';
 import {ScheduleProperty} from './ScheduleProperty.jsx';
 import {ListIcon} from '../../components/ListIcon.jsx';
-import {scheduleChanges,scheduleSnapshot} from '../../core/task-schedule.js';
+import {scheduleChanges,scheduleSnapshot,repeatLabel,yearlyRepeat} from '../../core/task-schedule.js';
 import {seriesSafetyKeys} from '../../core/series-control.js';
 import {DetailSection} from "../../components/DetailSection.jsx";
 import {DetailNavigation} from "../../components/DetailNavigation.jsx";
@@ -56,7 +56,6 @@ export function TaskDetail({compactLayout,scope,storage,task,data,updateFocus,on
  const property=(label,value,editor)=><EditableProperty label={label} value={value} readOnly={locked}>{editor}</EditableProperty>;
  const reminderDates=[task.reminderAt,...(task.extraReminders||[]).map(r=>r.at)].filter(Boolean);
  const reminderGroups=[...new Map(reminderDates.slice().sort().map(v=>[v,reminderDates.filter(x=>x===v).length])).entries()];
- const recurrenceLabels={none:'不重复',daily:'每天',weekly:'每周',monthly:'每月',weekdays:'指定星期',workdays:'工作日',completion:'完成后按天'};
  const chosenTags=data.tags.filter(t=>task.tags.includes(t.id)),children=descendants(data.tasks,task.id).filter(t=>!t.deletedAt);
  const historyItems=activityTimeline(task),filteredActivity=historyItems.filter(e=>activityMatches(e,activityFilter)),hasSeries=!!(task.seriesId||task.repeat!=='none'||data.tasks.some(t=>t.previousId===task.id));
  const seriesItems=useMemo(()=>hasSeries?seriesTimeline(data.tasks,task):[],[data.tasks,task.id,task.seriesId,hasSeries]);
@@ -82,14 +81,14 @@ export function TaskDetail({compactLayout,scope,storage,task,data,updateFocus,on
  {property('计划时间',task.time||'未设置',task.planLocked?<span>{task.time||'未设置'} · 已锁定</span>:<TimeControl commitOnBlur label="计划时间" value={task.time} onChange={time=>patch({time})}/>)}
  {property('截止期限',task.deadline?.replace('T',' ')||'未设置',<DeadlineProperty task={task} patch={patch} locked={locked}/>)}
  {property('提醒',reminderDates.length?reminderDates.length+' 项':'未设置',<ScheduleProperty kind="reminder" task={task} patch={patch} seriesLocked={seriesLocked} value={reminderDates.length?reminderDates.length+' 项':'未设置'}/>)}
- {property('重复',recurrenceLabels[task.repeat]||'不重复',<ScheduleProperty kind="repeat" task={task} patch={patch} seriesLocked={seriesLocked} value={recurrenceLabels[task.repeat]||'不重复'}/>)}
+ {property('重复',repeatLabel(task),<ScheduleProperty kind="repeat" task={task} patch={patch} seriesLocked={seriesLocked} value={repeatLabel(task)}/>)}
  {property('预计时长',task.duration+' 分钟',<NumberField label="预计分钟" unit="分钟" min={1} max={1440} value={task.duration} onCommit={duration=>patch({duration})}/>)}
  {property('规划占位',blockMinutes(task)+' 分钟',task.planLocked?<span>{blockMinutes(task)} 分钟 · 已锁定</span>:<NumberField label="规划占位分钟" unit="分钟" min={1} max={1440} value={blockMinutes(task)} onCommit={planMinutes=>patch({planMinutes})}/>)}
  {property('时间块锁定',task.planLocked?'已锁定':'未锁定',<button type="button" className="secondary compact" aria-pressed={!!task.planLocked} onClick={()=>patch({planLocked:!task.planLocked})}>{task.planLocked?'解除锁定':'锁定时间块'}</button>)}
  {property('任务积分',taskPoints(task)+' 分',<NumberField label="任务积分" unit="分" min={-MAX_POINTS} max={MAX_POINTS} value={taskPoints(task)} onCommit={points=>patch({points})}/>)}
 
 
-  </PropertyGrid><PlanSegments key={task.id} task={task} patch={patch} locked={locked}/>{reminderGroups.length>0&&<div className="detail-reminder-summary">{reminderGroups.map(([v,n])=><div className="inspector-reminder-row" key={v}><Clock size={13}/><span>{v.replace('T',' ')}</span>{n>1&&<small title="同一时间有多个独立提醒">×{n}</small>}</div>)}</div>}{task.repeat!=='none'&&(task.repeat!=='workdays'||task.repeatUntil||task.repeatCount>0)&&<div className="inspector-repeat-summary"><Repeat size={13}/><span>{task.repeat==='workdays'?'工作日':('间隔 '+(task.interval||1))}{task.repeatUntil?' · 截止 '+task.repeatUntil:''}{task.repeatCount?' · 最多 '+task.repeatCount+' 次':''}</span></div>}{focusDetails}</>),
+  </PropertyGrid><PlanSegments key={task.id} task={task} patch={patch} locked={locked}/>{reminderGroups.length>0&&<div className="detail-reminder-summary">{reminderGroups.map(([v,n])=><div className="inspector-reminder-row" key={v}><Clock size={13}/><span>{v.replace('T',' ')}</span>{n>1&&<small title="同一时间有多个独立提醒">×{n}</small>}</div>)}</div>}{task.repeat!=='none'&&(task.repeat!=='workdays'||task.repeatUntil||task.repeatCount>0)&&<div className="inspector-repeat-summary"><Repeat size={13}/><span>{task.repeat==='workdays'?'工作日':(yearlyRepeat(task)?'间隔 '+task.interval/12+' 年':'间隔 '+(task.interval||1))}{task.repeatUntil?' · 截止 '+task.repeatUntil:''}{task.repeatCount?' · 最多 '+task.repeatCount+' 次':''}</span></div>}{focusDetails}</>),
  section("organization","组织与状态",Layers,<><PropertyGrid>
  {property('优先级',priorityValue(task.priority),<SmartSelect aria-label="优先级" value={task.priority} onValueChange={value=>patch({priority:+value})}>{priorityNames.map((n,i)=><SelectOption key={i} value={i}>{priorityValue(i)}</SelectOption>)}</SmartSelect>)}
  {property('清单',listValue(list),<SearchSelect aria-label="清单" value={task.listId} onValueChange={value=>patch({listId:value,sectionId:null})}>{data.lists.map(l=><SelectOption key={l.id} value={l.id} searchText={l.name}>{listValue(l)}</SelectOption>)}</SearchSelect>)}
