@@ -147,3 +147,19 @@
 @media(max-width:860px),(pointer:coarse){.timeline-cpm-metrics{gap:4px}.timeline-cpm-metrics>div{padding:6px}.timeline-cpm-metrics strong{font-size:14px}.timeline-cpm button{min-height:44px}}
 .timeline-cpm-issues button{text-align:start;justify-self:start}
 .timeline-cpm-issues>div{border-top:1px solid var(--line);padding-block:5px}
+.timeline-risk-panel{display:grid;gap:8px;min-width:0;border:1px solid var(--line);border-radius:var(--radius-control);padding:10px;overflow-wrap:anywhere}
+.timeline-risk-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.timeline-risk-metrics>div{display:grid;gap:4px;padding:8px;background:var(--surface-subtle);border-radius:5px}
+.timeline-risk-metrics small{color:var(--muted);font-size:var(--font-caption)}
+.timeline-risk-metrics strong{font-size:16px;font-variant-numeric:tabular-nums}
+.timeline-risk-metrics [data-risk-count=high] strong,.timeline-risk-item[data-level=high]>div>small{color:var(--danger,#b54a45)}
+.timeline-risk-details{min-width:0;font-size:var(--font-caption)}
+.timeline-risk-details summary{cursor:pointer;font-weight:500;margin-bottom:8px}
+.timeline-risk-rows{display:grid;gap:6px;margin-top:8px;max-height:300px;overflow:auto}
+.timeline-risk-item{display:grid;gap:4px;border-top:1px solid var(--line);padding-block:6px;min-width:0}
+.timeline-risk-item>div{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.timeline-risk-item button{text-align:start;white-space:normal;overflow-wrap:anywhere}
+.timeline-risk-item ul{margin:0;padding-inline-start:18px;color:var(--muted)}
+.timeline-row[data-risk-level=high] .timeline-task-name small{color:var(--danger,#b54a45);font-weight:650}
+.timeline-row[data-risk-level=watch] .timeline-task-name small{font-weight:650}
+@media(max-width:860px),(pointer:coarse){.timeline-risk-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}.timeline-risk-item button{min-height:44px}}

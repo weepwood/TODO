@@ -63,3 +63,6 @@
 
 ## 关键路径 CPM
 参考 Charts、Charting data、Layout、Accessibility、Typography、Color、Feedback、macOS/iOS及跨平台指导。模型假设与数据不足反馈靠近结果；摘要在图前，明细在图后折叠，关键任务同时采用文字/边框、关键边线宽，保持原计划几何。桌面图表及390px问题列表截图检查，修复摘要与明细组件同key造成的编辑残留，回归通过。完整辅助技术、密集图布局、大数据性能及原生未验收。
+
+## 时间线延期风险
+参考 Charts、Charting data、Layout、Accessibility、Typography、Color、Feedback、macOS/iOS及跨平台指导。摘要保留缺少日期与未触发风险的差别，风险原因渐进呈现、可筛选及打开任务；颜色搭配明确文字，窄屏指标2列。实际桌面甘特图及390px风险列表截图核对。未全面验证组合密集布局、所有主题、系统辅助技术和原生设备。
