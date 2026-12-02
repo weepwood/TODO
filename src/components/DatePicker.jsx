@@ -21,11 +21,11 @@ export function DatePicker({value,onChange,label='计划日期',required=false,i
  if(inline)return <div className="date-popover date-picker-inline" aria-label={label+"选择器"}>{content}</div>;
  return <Popover.Root open={open} onOpenChange={v=>{setOpen(v);if(v){original.current=value;setCommitError('');setDraft(value||'');setPicked(value||'');setError(false);setMonth(asDate(value)||asDate(today))}}}><Popover.Trigger asChild><button {...feedback} type="button" className="date-trigger" aria-label={label}><CalendarDays size={15}/>{value||'设置日期'}<ChevronDown size={13}/></button></Popover.Trigger><Popover.Portal><Popover.Content className="date-popover" aria-label={label+"选择器"} {...popoverGeometry}>{content}</Popover.Content></Popover.Portal></Popover.Root>
 }
-export function DateControl({value,onChange,label}){
+export function DateControl({value,onChange,label,draftMode=false}){
  const feedback=useFieldControl();
  const [draft,setDraft]=useState(value);
  useEffect(()=>setDraft(value),[value]);
  const invalid=!validDate(draft);
- const change=text=>{setDraft(text);if(validDate(text)&&text!==value)onChange(text)};
- return <div className="date-control" data-invalid={invalid||undefined}><input type="text" aria-label={label} id={feedback.id} aria-describedby={feedback['aria-describedby']} aria-invalid={invalid||feedback['aria-invalid']||undefined} placeholder="YYYY-MM-DD" autoComplete="off" spellCheck={false} maxLength={10} value={draft} onChange={e=>change(e.target.value)} onBlur={()=>{if(invalid)setDraft(value)}} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();if(!invalid)e.currentTarget.blur()}else if(e.key==='Escape'&&invalid){e.stopPropagation();setDraft(value)}}}/><FieldControlBoundary><DatePicker label={label.replace('日期','')+'日历选择器'} required value={value} onChange={onChange}/></FieldControlBoundary></div>
+ const change=text=>{setDraft(text);if((draftMode||validDate(text))&&text!==value)onChange(text)};
+ return <div className="date-control" data-invalid={invalid||undefined}><input type="text" aria-label={label} id={feedback.id} aria-describedby={feedback['aria-describedby']} aria-invalid={invalid||feedback['aria-invalid']||undefined} placeholder="YYYY-MM-DD" autoComplete="off" spellCheck={false} maxLength={10} value={draft} onChange={e=>change(e.target.value)} onBlur={()=>{if(invalid&&!draftMode)setDraft(value)}} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();if(!invalid)e.currentTarget.blur()}else if(e.key==='Escape'&&invalid&&!draftMode){e.stopPropagation();setDraft(value)}}}/><FieldControlBoundary><DatePicker label={label.replace('日期','')+'日历选择器'} required value={validDate(value)?value:''} onChange={onChange}/></FieldControlBoundary></div>
 }

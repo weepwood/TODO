@@ -21,3 +21,6 @@ export function applyModulePreset(p,key){
  const preset=MODULE_PRESETS.find(r=>r[0]===key);
  return preset?normalizeModulePreferences({...p,hidden:OPTIONAL_MODULES.filter(k=>!preset[2].includes(k))}):p;
 }
+
+// Derive selection from actual visible modules; no duplicate preset state.
+export function currentModulePreset(p){return MODULE_PRESETS.find(([, ,keys])=>OPTIONAL_MODULES.every(k=>moduleVisible(p,k)===keys.includes(k)))?.[0]??null}

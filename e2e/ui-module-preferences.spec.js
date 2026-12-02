@@ -15,7 +15,10 @@ test('设置开关、预设、当前页回退、持久化与正在运行的计�
  await page.goto('/');const rail=page.locator('.rail');
  await rail.getByRole('button',{name:'专注',exact:true}).click();
  const section=await settings(page);
+ await expect(section.getByRole('button',{name:'专业模式',exact:true})).toHaveAttribute('aria-pressed','true');
+ await page.screenshot({path:'test-results/apple-module-settings.png',animations:'disabled'});
  await section.getByRole('button',{name:'极简模式',exact:true}).click();
+ await expect(section.getByRole('button',{name:'极简模式',exact:true})).toHaveAttribute('aria-pressed','true');await expect(section.getByText('当前：极简模式')).toBeVisible();
  await expect(section.getByRole('switch',{name:'显示专注'})).toHaveAttribute('aria-checked','false');
  await expect(section.getByText('计时仍在运行')).toBeVisible();
  await page.keyboard.press('Escape');
@@ -25,7 +28,7 @@ test('设置开关、预设、当前页回退、持久化与正在运行的计�
  const snapshot=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('todo-workbench-v1')));
  expect((await snapshot()).timer.createdAt).toBe(state.timer.createdAt);
  await page.reload();await expect(rail.getByRole('button',{name:'日历',exact:true})).toHaveCount(0);
- const restored=await settings(page);await restored.getByRole('switch',{name:'显示日历'}).click();
+ const restored=await settings(page);await restored.locator('label.module-preference-label').filter({hasText:/^日历$/}).click();await expect(restored.getByRole('switch',{name:'显示日历'})).toHaveAttribute('aria-checked','true');await expect(restored.getByText('当前：自定义组合')).toBeVisible();
  await page.keyboard.press('Escape');await rail.getByRole('button',{name:'日历',exact:true}).click();
  await expect(page.getByRole('button',{name:'查看每日规划'})).toHaveCount(0);
  expect((await snapshot()).tasks[0].title).toBe(base.tasks[0].title);

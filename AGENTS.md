@@ -7,7 +7,7 @@
 - 保留现有功能和数据，低频能力渐进呈现，不擅自删除或破坏可发现性；复杂目标、自动化编排、独立知识库、Agent 平台、通用优化引擎暂停扩张。
 - 默认一个正式实现。Web 现有稳定存储、原生 SQLite 原子快照、Supabase CAS/RLS 与既有冲突保护不变；R1–R6、Web 分片试验冻结，禁止真实迁移。CLI First、MCP Optional、Cloud Optional；不恢复 AI/CLI 远程 OAuth 扩张；产品账号 OAuth 专项按当前任务池实施。
 - 云端隐私复用 Supabase Auth、RLS、HTTPS 和平台静态加密；不是 E2EE。暂不开发自研密码学、密钥服务器、额外认证/同步服务、通用后端适配器或自托管平台。保留现有环境变量配置、SQL 迁移及可恢复备份。
-- 遵循 DESIGN.md 与 docs/FEATURES.md；按需读 docs/OPEN-SOURCE.md 和 .agents/skills/todo-development、todo-domain-rules、todo-ui-integration。全局复用入口 /Volumes/data/AI-Development/reuse/README.md。优先原有 Radix、dnd-kit、FullCalendar 与领域代码；不机械拆分或另造框架。
+- 遵循 DESIGN.md 与 docs/FEATURES.md；按需读 docs/OPEN-SOURCE.md 和 .agents/skills/todo-development、todo-domain-rules、todo-ui-integration。全局复用入口 /Volumes/data/AI-Development/reuse/README.md。优先原有 Radix、dnd-kit、FullCalendar 与领域代码；不机械拆分或另造框架。 涉及页面设计审查、导航、交互与动效时，按需阅读 .agents/skills/apple-design/SKILL.md，保留现有主题、领域契约及跨平台差异。
 - 计划日期、截止、提醒、重复实例、积分、专注、历史及锁定语义独立；编辑复用共享事务与撤销。保留作用域、旧字段、原值检查、冲突备份、明确恢复与失败不覆盖。不得以性能为由减少完整校验。
 - 不读取或修改正式个人数据，不自动登录/绑定 CLI，不使用正式凭据做试验，不将 secret/service_role、密码、令牌写入仓库，不扩大云权限或费用。
 

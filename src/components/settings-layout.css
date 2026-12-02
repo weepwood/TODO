@@ -87,3 +87,13 @@
 .module-preference-row>span{min-width:0;overflow-wrap:anywhere}
 .module-preference-row small{display:block;margin-top:4px}
 .module-preference-row .shared-switch{flex:none}
+
+/* Actual preset selection, not a second mutable source of state. */
+.module-preset-summary{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:6px;font-weight:500}
+.settings-section-body .module-preset-grid>.module-preset{align-items:stretch;justify-content:flex-start;flex-direction:column;text-align:start;gap:4px;padding:10px 12px;min-height:58px}
+.module-preset-title{display:flex;justify-content:space-between;gap:6px;align-items:center;font-weight:500}
+.module-preset[aria-pressed=true]{background:var(--active);border-color:var(--accent);color:var(--accent-text)}
+.module-preset small{font-size:var(--font-caption);line-height:1.45;white-space:normal}
+.module-preference-label{flex:1;min-width:0;display:block;cursor:pointer;overflow-wrap:anywhere;line-height:1.5;padding-block:4px}
+.module-preference-label small{font-size:var(--font-caption);line-height:1.5}
+@media(max-width:860px),(pointer:coarse){.module-preference-row{min-height:48px;padding-block:4px}.module-preference-label{min-height:44px;align-content:center}}

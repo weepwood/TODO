@@ -1,0 +1,26 @@
+# Apple Design · TODO 首批交互审查
+
+基线 d9e0935，Skill 上游 ab027f02f51572fcf494cbc182dd26b888a1d2bd。平台：Tauri/Web 桌面及 Android/PWA；目标是高频任务管理，不移植 Apple 专属系统行为。检查真实源码、上一批日历截图、隔离浏览器行为。上游许可及引用边界见 .agents/skills/apple-design/SOURCE.md。
+
+## 已处理
+
+| 发现 | 参考（HIG 页面 › 章节） | 实施 |
+| --- | --- | --- |
+| 功能组合按钮没有当前选择反馈，独立开关后无法区分预设与自定义 | [Toggles](https://developer.apple.com/design/human-interface-guidelines/toggles) › Best practices；[Feedback](https://developer.apple.com/design/human-interface-guidelines/feedback) › Best practices | 由实际可见模块推导预设，文字、勾选标识及 aria-pressed；显示启用数量，后台设置不参与匹配 |
+| 开关只有小控件可点击，说明和控制语义未关联 | [Accessibility](https://developer.apple.com/design/human-interface-guidelines/accessibility) › Mobility；[Toggles](https://developer.apple.com/design/human-interface-guidelines/toggles) › Best practices | label 关联原有 Switch、aria-describedby，扩大可点击标签与触摸行 |
+| 周期编辑在临时浮层内显式保存，点击外部可能丢弃草稿；无效输入在 DateControl 内未传递到保存校验 | [Popovers](https://developer.apple.com/design/human-interface-guidelines/popovers) › Best practices、Platform considerations；[Modality](https://developer.apple.com/design/human-interface-guidelines/modality) › Best practices | 复用 Radix Modal，桌面短对话框、窄屏 sheet，明确取消/保存，外部指针不关闭，关闭后恢复触发器焦点；DateControl 可选 draftMode 将无效草稿传给编辑器，阻止错误保存 |
+
+同时查阅 layout、typography、color、designing-for-macos、designing-for-ios、settings、motion 及 cross-platform。使用语义 Token、现有 Lucide/Radix；不引入额外设计依赖、玻璃材质或全局重绘。不改业务数据格式、同步及原有 QA 围栏（仅增加本机4341预览来源）。
+
+## 后续优先级（候选，尚未全部验证或实施）
+
+1. 高频任务详情：渐进呈现低频参数、窄屏属性可读性、保持键盘路径；区分立即生效和显式提交的编辑器。
+2. 全局导航与搜索：当前页、返回及焦点恢复，避免布局变化破坏操作位置。
+3. 看板、四象限和甘特时间线：拖拽替代操作、精确状态反馈、可控滚动。
+4. 日期与提醒：重复、截止、相对提醒的规则表达及无效输入反馈。
+5. 动效及材质：优先共享交互状态、短时可中断反馈与 reduced-motion；仅在明确导航层需要时探索半透明材质。完整真机、屏幕阅读器、缩放、主题对比和跨平台验收后移。
+
+不声称 Apple 官方认证，不将参考文档当作应用安装/运行依赖。
+
+## 定向验证
+6 项单元测试通过；累计 5 项隔离浏览器冒烟通过。截图发现底部面板在390px下仍使用居中定位，已修正为安全区域内完整底部布局、日期字段纵排，补充视口矩形断言，2 项周期用例重新通过；再次人工检查截图。普通构建成功，周期入口关闭用例通过，实验移动用例按条件跳过。全量、真机、深色与系统辅助技术验收未执行，入口分包警告仍在。

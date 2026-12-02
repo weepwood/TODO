@@ -1,6 +1,6 @@
 // Progress describes work, not the task lifecycle. Reaching 100% never
 // bypasses completion, dependency checks, repeat generation or points.
-export const taskProgressQA=import.meta.env?.VITE_TODO_TASK_PROGRESS_QA==='1'&&import.meta.env?.VITE_SUPABASE_URL==='https://example.invalid'&&import.meta.env?.VITE_TODO_EXTERNAL_API==='0'&&typeof location!=='undefined'&&['127.0.0.1','localhost'].includes(location.hostname)&&['4178','4338','4339','4340'].includes(location.port)&&!globalThis.__TAURI_INTERNALS__;
+export const taskProgressQA=import.meta.env?.VITE_TODO_TASK_PROGRESS_QA==='1'&&import.meta.env?.VITE_SUPABASE_URL==='https://example.invalid'&&import.meta.env?.VITE_TODO_EXTERNAL_API==='0'&&typeof location!=='undefined'&&['127.0.0.1','localhost'].includes(location.hostname)&&['4178','4338','4339','4340','4341'].includes(location.port)&&!globalThis.__TAURI_INTERNALS__;
 export const validManualProgress=n=>n===undefined||Number.isInteger(n)&&n>=0&&n<=100;
 export const hasManualProgress=state=>state?.tasks?.some(t=>t?.manualProgress!==undefined)||state?.templates?.some(t=>t?.task?.manualProgress!==undefined)||false;
 export function taskProgress(t){

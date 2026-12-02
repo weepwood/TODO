@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {normalizeModulePreferences,readModulePreferences,moduleVisible,setModuleVisible,applyModulePreset,OPTIONAL_MODULES} from '../src/core/module-preferences.js';
+import {normalizeModulePreferences,readModulePreferences,moduleVisible,setModuleVisible,applyModulePreset,currentModulePreset,OPTIONAL_MODULES} from '../src/core/module-preferences.js';
 test('旧用户默认保留全部入口，损坏或未知设置安全降级',()=>{
  const p=readModulePreferences({getItem:()=>'{invalid'});
  assert.equal(p.autoCalendarRefresh,true);assert.ok(OPTIONAL_MODULES.every(k=>moduleVisible(p,k)));
@@ -16,4 +16,11 @@ test('功能预设仅修改导航，不变更后台选项',()=>{
  assert.deepEqual(applyModulePreset(minimal,'professional'),p);
  assert.equal(applyModulePreset(p,'invalid'),p);
  assert.equal(moduleVisible(setModuleVisible(minimal,'board',true),'board'),true);
+});
+
+test('预设选择从实际导航推导，单独开关后显示自定义，后台选项不影响选择',()=>{
+ const p=normalizeModulePreferences(null);assert.equal(currentModulePreset(p),'professional');
+ const minimal=applyModulePreset(p,'minimal');assert.equal(currentModulePreset(minimal),'minimal');
+ assert.equal(currentModulePreset({...minimal,autoCalendarRefresh:false}),'minimal');
+ assert.equal(currentModulePreset(setModuleVisible(minimal,'board',true)),null);
 });

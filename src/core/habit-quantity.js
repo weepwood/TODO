@@ -2,7 +2,7 @@ import {habitActive} from './habit-lifecycle.js';
 // Quantitative habits retain the legacy days projection for reports and planner.
 // New records are authoritative; never convert old boolean records to amounts.
 import {validDate,shiftDay} from './domain.js';
-export const habitQuantityQA=import.meta.env?.VITE_TODO_HABIT_QUANTITY_QA==='1'&&import.meta.env?.VITE_SUPABASE_URL==='https://example.invalid'&&import.meta.env?.VITE_TODO_EXTERNAL_API==='0'&&typeof location!=='undefined'&&['localhost','127.0.0.1'].includes(location.hostname)&&['4178','4333','4334','4335','4336','4337','4338','4339','4340'].includes(location.port)&&!globalThis.__TAURI_INTERNALS__;
+export const habitQuantityQA=import.meta.env?.VITE_TODO_HABIT_QUANTITY_QA==='1'&&import.meta.env?.VITE_SUPABASE_URL==='https://example.invalid'&&import.meta.env?.VITE_TODO_EXTERNAL_API==='0'&&typeof location!=='undefined'&&['localhost','127.0.0.1'].includes(location.hostname)&&['4178','4333','4334','4335','4336','4337','4338','4339','4340','4341'].includes(location.port)&&!globalThis.__TAURI_INTERNALS__;
 export const MAX_HABIT_LOGS=10000,MAX_HABIT_AMOUNT=1000000;
 const amountValid=n=>Number.isInteger(n)&&n>=1&&n<=MAX_HABIT_AMOUNT;
 const keyValid=s=>typeof s==='string'&&s.length>0&&s.length<=100;

@@ -11,8 +11,10 @@ test('周期编辑、独立计划、跨日历显示及关闭恢复',async({page}
  if(!qa){await expect(editor).toHaveCount(0);return}
  await editor.click();
  const endInput=page.getByRole('textbox',{name:'周期结束日期',exact:true});
+ await endInput.fill('2026-02-30');await expect(page.getByRole('button',{name:'保存周期'})).toBeDisabled();
  await endInput.fill(shiftDay(today,-1));await expect(page.getByRole('button',{name:'保存周期'})).toBeDisabled();
- await endInput.fill(end);await expect(page.getByText('执行周期：4 个自然日')).toBeVisible();
+ await endInput.fill(end);await page.getByRole('button',{name:'取消',exact:true}).click();await expect(editor).toBeFocused();await editor.click();
+ await expect(page.getByRole('textbox',{name:'周期结束日期',exact:true})).toHaveValue(today);await page.getByRole('textbox',{name:'周期结束日期',exact:true}).fill(end);await expect(page.getByText('执行周期：4 个自然日')).toBeVisible();
  await page.getByRole('button',{name:'保存周期'}).click();
  const snapshot=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('todo-workbench-v1')));
  await expect.poll(async()=>(await snapshot()).tasks[0].taskPeriod).toEqual({start:today,end});
@@ -33,4 +35,25 @@ test('周期编辑、独立计划、跨日历显示及关闭恢复',async({page}
  await page.getByRole('switch',{name:'显示任务周期'}).click();await page.keyboard.press('Escape');
  await expect(bars.first()).toBeVisible();
  await page.reload();await page.locator('.rail').getByRole('button',{name:'日历',exact:true}).click();await expect(bars.first()).toBeVisible();
+});
+
+test('窄屏周期编辑使用底部面板且保留无效日期草稿',async({page})=>{
+ test.skip(!qa,'仅隔离 QA 提供周期编辑');
+ await page.setViewportSize({width:390,height:844});
+ const s=initialState();s.tasks=[newTask('移动周期','inbox',dayKey(),'mobile-period')];
+ await page.addInitScript(d=>{if(!localStorage.getItem('todo-workbench-v1'))localStorage.setItem('todo-workbench-v1',JSON.stringify(d))},s);
+ await page.goto('/');
+ await page.locator('[data-row-id=mobile-period] .task-body').click();
+ await page.getByRole('button',{name:'任务周期',exact:true}).click();
+ const dialog=page.getByRole('dialog',{name:'任务周期',exact:true});
+ await expect(dialog).toHaveAttribute('data-sheet','true');
+ const input=dialog.getByRole('textbox',{name:'周期结束日期',exact:true});
+ await input.fill('2026-02-30');await dialog.getByText('请输入有效日期',{exact:false}).click();
+ await expect(input).toHaveValue('2026-02-30');await expect(dialog.getByRole('button',{name:'保存周期'})).toBeDisabled();
+ await input.fill(shiftDay(dayKey(),2));
+ await expect(dialog.getByRole('button',{name:'保存周期'})).toBeEnabled();
+ await expect.poll(()=>dialog.evaluate(el=>{const r=el.getBoundingClientRect();return el.scrollWidth<=el.clientWidth+1&&r.left>=-1&&r.right<=innerWidth+1&&r.top>=-1&&r.bottom<=innerHeight+1})).toBe(true);
+ await page.screenshot({path:'test-results/apple-period-mobile.png',animations:'disabled'});
+ await dialog.getByRole('button',{name:'取消',exact:true}).click();
+ await expect(dialog).toHaveCount(0);
 });
