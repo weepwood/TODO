@@ -295,3 +295,11 @@ button.custom-field-value{padding:6px 8px;border:var(--control-border);border-ra
 .merge-issues{max-height:24vh;overflow:auto;border:1px solid var(--line);border-radius:var(--radius-control);padding:10px;overflow-wrap:anywhere}
 .merge-issues p{margin:6px 0 0;font-size:var(--font-caption)}
 @media(max-width:860px){.task-merge-dialog.task-period-dialog.dialog[data-sheet=true]{width:auto;max-width:none}}
+
+.v2 .sidebar[data-selection-track=sidebar][data-selection-moving=true]{isolation:isolate}
+.v2:not(.compact-mobile) .sidebar[data-selection-track=sidebar][data-selection-moving=true]{position:relative}
+.v2 .sidebar[data-selection-track=sidebar][data-selection-moving=true] .nav-row[data-view-key]{position:relative;z-index:1;background:transparent!important;box-shadow:none!important}
+.v2 .sidebar[data-selection-track=sidebar] .nav-row[data-view-key]::before{transition:none!important}
+.v2 .sidebar[data-selection-track=sidebar][data-selection-moving=true] .nav-row[data-view-key]::before{opacity:0!important}
+.v2 .sidebar[data-selection-track=sidebar] .nav-row[data-view-key]{transition:color var(--motion-fast)}
+@media(prefers-reduced-motion:reduce){.v2 .sidebar[data-selection-track=sidebar] .nav-row[data-view-key]{transition:none}}

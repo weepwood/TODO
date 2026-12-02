@@ -262,3 +262,18 @@ html[data-focus-mode=enhanced] .shared-search:focus-within{box-shadow:0 0 0 2px 
 
 @media(max-width:860px),(pointer:coarse){.shared-switch{width:44px;height:44px;background:transparent;padding:5px;isolation:isolate}.shared-switch::before{content:"";position:absolute;inset:10px 2px;border-radius:999px;background:var(--muted);z-index:-1}.shared-switch[aria-checked=true]{background:transparent}.shared-switch[aria-checked=true]::before{background:var(--accent)}.shared-switch[aria-checked=true]>span{transform:translateX(16px)}}
 @media(forced-colors:active) and (max-width:860px){.shared-switch::before{background:ButtonFace;border:1px solid ButtonText}.shared-switch[aria-checked=true]::before{background:Highlight}}
+
+/* Selection overlay is out of flow and never receives input. Resting styles
+   (including theme-specific fills, shadows and markers) remain untouched. */
+[data-selection-track=segment][data-selection-moving=true],[data-selection-track=rail][data-selection-moving=true]{position:relative;isolation:isolate}
+[data-selection-track]>.selection-motion-indicator{display:none;position:absolute;pointer-events:none;transform-origin:0 0;z-index:0}
+[data-selection-moving=true]>.selection-motion-indicator{display:block}
+[data-selection-track=mobile]>.mobile-nav-indicator{transform-origin:0 0;transition:none!important}
+[data-selection-track=segment]>button,[data-selection-track=rail]>button[aria-pressed]{transition:color var(--motion-fast),scale var(--motion-fast),transform var(--motion-fast)!important}
+[data-selection-track=segment][data-selection-moving=true]>button,[data-selection-track=rail][data-selection-moving=true]>button[aria-pressed]{position:relative;z-index:1;background:transparent!important;box-shadow:none!important;transform:none!important;scale:none!important}
+[data-selection-track=segment]>button::after{transition:none!important}
+[data-selection-track=segment][data-selection-moving=true]>button::after{opacity:0!important}
+[data-selection-track]>.selection-motion-indicator>i{position:absolute;pointer-events:none;display:block}
+[data-selection-track]>.selection-motion-indicator>i[hidden]{display:none}
+@media(forced-colors:active){[data-selection-moving=true]>.selection-motion-indicator{outline:2px solid Highlight;outline-offset:-2px}}
+@media(prefers-reduced-motion:reduce){[data-selection-track=segment]>button,[data-selection-track=rail]>button[aria-pressed]{transition:none!important}}
