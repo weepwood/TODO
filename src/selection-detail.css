@@ -289,3 +289,9 @@ button.custom-field-value{padding:6px 8px;border:var(--control-border);border-ra
 .advanced-filter-row>input,.advanced-filter-row>.date-control,.advanced-filter-row>:last-child:nth-child(4){grid-column:1/-1}
 .v2 .task-row-meta>.advanced-column-value{font-size:var(--font-caption);max-width:120px;min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--muted);white-space:nowrap}
 @media(max-width:860px){.advanced-view-dialog.task-period-dialog.dialog[data-sheet=true]{width:auto;max-width:none}.advanced-view-trigger{min-height:36px}.advanced-view-summary{font-size:12px}}
+.task-merge-dialog.dialog{width:min(460px,calc(100vw - 24px))}
+.merge-source-list{display:grid;gap:6px;max-height:18vh;overflow:auto;overflow-wrap:anywhere;padding:8px;background:var(--surface-subtle);border-radius:var(--radius-control)}
+.merge-count{margin-inline-start:auto;font-variant-numeric:tabular-nums}
+.merge-issues{max-height:24vh;overflow:auto;border:1px solid var(--line);border-radius:var(--radius-control);padding:10px;overflow-wrap:anywhere}
+.merge-issues p{margin:6px 0 0;font-size:var(--font-caption)}
+@media(max-width:860px){.task-merge-dialog.task-period-dialog.dialog[data-sheet=true]{width:auto;max-width:none}}

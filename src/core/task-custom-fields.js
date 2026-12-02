@@ -1,7 +1,7 @@
 // List-scoped definitions and self-contained task values. Detached or archived
 // values stay readable; moving a task never guesses a mapping by field name.
 import {validDate} from './domain.js';
-export const taskFieldsQA=import.meta.env?.VITE_TODO_TASK_FIELDS_QA==='1'&&import.meta.env?.VITE_SUPABASE_URL==='https://example.invalid'&&import.meta.env?.VITE_TODO_EXTERNAL_API==='0'&&typeof location!=='undefined'&&['127.0.0.1','localhost'].includes(location.hostname)&&['4178','4342','4343'].includes(location.port)&&!globalThis.__TAURI_INTERNALS__;
+export const taskFieldsQA=import.meta.env?.VITE_TODO_TASK_FIELDS_QA==='1'&&import.meta.env?.VITE_SUPABASE_URL==='https://example.invalid'&&import.meta.env?.VITE_TODO_EXTERNAL_API==='0'&&typeof location!=='undefined'&&['127.0.0.1','localhost'].includes(location.hostname)&&['4178','4342','4343','4344'].includes(location.port)&&!globalThis.__TAURI_INTERNALS__;
 export const FIELD_TYPES=[['text','文本'],['number','数字'],['select','单选'],['multi','多选'],['date','日期'],['boolean','复选框'],['url','链接']];
 export const MAX_FIELDS=24,MAX_VALUES=48;
 const text=(s,n)=>typeof s==='string'&&s.trim()===s&&s.length>0&&s.length<=n;
