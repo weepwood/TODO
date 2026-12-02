@@ -84,3 +84,6 @@
 
 ## 产品收敛03：任务详情轻量化
 参考 Disclosure controls、Layout、Accessibility、Typography、Color、Feedback、Text fields、macOS/iOS与跨平台指导。按实际内容渐进展示高级属性、低频空分区与历史，折叠状态保留文字摘要、既有编辑及用户偏好；不重建基础控件。1440px与390px截图核对后压缩单列组织属性标签和值的排列，保留触摸尺寸。真实本机附件增删、草稿和计时折叠、排序、提醒取消回归通过；完整辅助技术与原生未验收。
+
+## 产品收敛04：任务视图整合
+参考 Segmented controls、Menus、Drag and drop、Layout、Accessibility、Typography、Color 与 macOS/iOS 指导。复用现有分段控件、看板组件及选择器，保留清单上下文与选中详情、清晰视图状态、窄屏触摸尺寸。全局看板仍独立，清单内不出现跨清单分组；仅状态分组展示完成记录开关。检查实际1440px/390px截图及拖拽和跨范围拒绝，未进行原生与完整辅助技术验收。
