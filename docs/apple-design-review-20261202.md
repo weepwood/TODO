@@ -51,3 +51,6 @@
 
 ## 时间线尺度与缩放
 结合 Scroll views、Sliders、Layout、Accessibility、Typography、Color、Feedback、Pickers 及跨平台指导，采用有界缩放、原生滚动与键盘输入、倍率反馈及日期定位锚点；沿用现有分段控件和主题Token。周/月刻度压缩但保留真实日期几何；检查桌面月视图及390px周视图截图，修复截断标签和窄条文字。未验证双指缩放、完整系统辅助技术、原生及所有主题。
+
+## 时间线直接编辑
+参考 Drag and drop › Best practices / Providing feedback、Gestures、Feedback、Modality、Accessibility、Layout、Typography、Color、macOS/iOS 与跨平台指导。独立编辑模式提供可见手柄与实时草稿反馈，保留原条并显示预览，取消不写入；复用日期面板作为键盘及移动替代路径，保存、取消、失效反馈和焦点恢复。桌面和390px移动截图核查，修正撤销后残留提示。未验证原生触摸拖拽、完整辅助技术和所有主题。
