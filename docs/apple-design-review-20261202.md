@@ -54,3 +54,6 @@
 
 ## 时间线直接编辑
 参考 Drag and drop › Best practices / Providing feedback、Gestures、Feedback、Modality、Accessibility、Layout、Typography、Color、macOS/iOS 与跨平台指导。独立编辑模式提供可见手柄与实时草稿反馈，保留原条并显示预览，取消不写入；复用日期面板作为键盘及移动替代路径，保存、取消、失效反馈和焦点恢复。桌面和390px移动截图核查，修正撤销后残留提示。未验证原生触摸拖拽、完整辅助技术和所有主题。
+
+## 时间线依赖关系
+参考 Charts、Layout、Accessibility、Typography、Color、Scroll views、Feedback、macOS/iOS与跨平台原则；连接线按需显示，不依赖颜色区分日期冲突（虚线及文字），以直接关联聚焦减少干扰，窄屏保留文字详情及打开任务的替代路径。实际桌面、390px截图检查及刷新恢复回归完成。完整辅助技术、密集连线可读性、全部主题和原生设备未验收。

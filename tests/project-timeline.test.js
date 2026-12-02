@@ -41,8 +41,8 @@ test('缩放保留左侧可见日期及日内位置，尺度切换锚点及配�
  assert.equal(timelineScrollFor(w,a,66),66*4.25);
  const month=timelineWindow(timelineStartFor(a.date,'month'),TIMELINE_SCALES.month.days);
  assert.equal(month.start,'2028-02-29');assert.equal(timelineScrollFor(month,a,8),2);
- assert.deepEqual(normalizeTimelinePreferences({scale:'bad',zoom:999}),{scale:'day',zoom:160});
- assert.deepEqual(readTimelinePreferences({getItem:()=>'{bad'}),{scale:'day',zoom:100});
- assert.deepEqual(normalizeTimelinePreferences({scale:'week',zoom:20}),{scale:'week',zoom:60});
+ assert.deepEqual(normalizeTimelinePreferences({scale:'bad',zoom:999}),{dependencies:false,scale:'day',zoom:160});
+ assert.deepEqual(readTimelinePreferences({getItem:()=>'{bad'}),{dependencies:false,scale:'day',zoom:100});
+ assert.deepEqual(normalizeTimelinePreferences({scale:'week',zoom:20}),{dependencies:false,scale:'week',zoom:60});
  assert.equal(timelineDayWidth({scale:'week',zoom:125}),20);
 });

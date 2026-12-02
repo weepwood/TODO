@@ -34,7 +34,7 @@ export const timelinePage=(rows,page)=>{const pages=Math.max(1,Math.ceil(rows.le
 export const TIMELINE_PREFS_KEY='todo-project-timeline-v1';
 export const TIMELINE_SCALES={day:{days:28,width:44},week:{days:84,width:16},month:{days:180,width:8}};
 export function normalizeTimelinePreferences(raw){
- return {scale:Object.hasOwn(TIMELINE_SCALES,raw?.scale)?raw.scale:'day',zoom:Number.isFinite(raw?.zoom)?Math.max(60,Math.min(160,Math.round(raw.zoom))):100};
+ return {dependencies:raw?.dependencies===true,scale:Object.hasOwn(TIMELINE_SCALES,raw?.scale)?raw.scale:'day',zoom:Number.isFinite(raw?.zoom)?Math.max(60,Math.min(160,Math.round(raw.zoom))):100};
 }
 export function readTimelinePreferences(storage){try{return normalizeTimelinePreferences(JSON.parse(storage.getItem(TIMELINE_PREFS_KEY)||'{}'))}catch{return normalizeTimelinePreferences(null)}}
 export function timelineDayWidth(p){const v=normalizeTimelinePreferences(p);return TIMELINE_SCALES[v.scale].width*v.zoom/100}

@@ -1,5 +1,7 @@
+import {timelineDependencies,timelineEdgeSelection} from '../core/timeline-dependencies.js';
+import {TimelineDependencyLines,TimelineRelationDetails} from './TimelineDependencies.jsx';
 import React,{useMemo,useState,useRef,useLayoutEffect,useEffect} from 'react';
-import {ChevronLeft,ChevronRight,CalendarDays,ZoomIn,ZoomOut,Pencil} from 'lucide-react';
+import {ChevronLeft,ChevronRight,CalendarDays,ZoomIn,ZoomOut,Pencil,Link2} from 'lucide-react';
 import {SmartSelect,SelectOption} from './SmartSelect.jsx';
 import {DateControl} from './DatePicker.jsx';
 import {CheckInput,Segmented} from '../design-system/Controls.jsx';
@@ -19,6 +21,7 @@ export default function ProjectTimeline({data,today,select,selected,showPeriods,
  const [prefs,setPrefs]=useState(()=>readTimelinePreferences(storage)),[prefsError,setPrefsError]=useState(false);
  const [start,setStart]=useState(()=>timelineStartFor(shiftDay(today,-7),prefs.scale)||today),[listId,setListId]=useState(''),[completed,setCompleted]=useState(false),[page,setPage]=useState(0),[unPage,setUnPage]=useState(0);
  const [editing,setEditing]=useState(false),[draft,setDraft]=useState(null),[receipt,setReceipt]=useState(null),[notice,setNotice]=useState('');
+ const [relationFocus,setRelationFocus]=useState(null);
  const scroll=useRef(null),restoreAnchor=useRef(null),editToggle=useRef(null),focusTask=useRef(null),lastSaved=useRef(null),scope=data.lists.some(l=>l.id===listId)?listId:'';
  const days=TIMELINE_SCALES[prefs.scale].days,width=timelineDayWidth(prefs);
  const window=useMemo(()=>timelineWindow(timelineStartFor(start,prefs.scale),days),[start,prefs.scale,days]);
@@ -32,11 +35,19 @@ export default function ProjectTimeline({data,today,select,selected,showPeriods,
  const ticks=useMemo(()=>timelineTicks(window,prefs.scale,today),[window,prefs.scale,today]);
  useLayoutEffect(()=>{const anchor=restoreAnchor.current;restoreAnchor.current=null;if(anchor&&scroll.current)scroll.current.scrollLeft=timelineScrollFor(window,anchor,width)},[window,width]);
  const result=useMemo(()=>timelineProjection(data.tasks,window,{listId:scope,completed,periods:showPeriods,progress:showProgress}),[data.tasks,window,scope,completed,showPeriods,showProgress]);
- const visible=timelinePage(result.rows,page),unscheduled=timelinePage(result.unscheduled,unPage),lists=new Map(data.lists.map(l=>[l.id,l]));
+ const visible=useMemo(()=>timelinePage(result.rows,page),[result.rows,page]),unscheduled=timelinePage(result.unscheduled,unPage),lists=new Map(data.lists.map(l=>[l.id,l]));
+ const showRelations=prefs.dependencies&&!canEdit;
+ const graph=useMemo(()=>showRelations?timelineDependencies(data.tasks,result.rows,visible.rows,{periods:showPeriods}):null,[showRelations,data.tasks,result.rows,visible.rows,showPeriods]);
+ const hasIncident=id=>{const row=graph?.incidents.get(id);return !!(row&&(row.incoming.length||row.outgoing.length))};
+ const focusId=hasIncident(relationFocus)?relationFocus:hasIncident(selected)?selected:null;
+ const clearRelations=()=>setRelationFocus('all');
+ const actualFocus=relationFocus==='all'?null:focusId;
+ const relationTask=actualFocus?visible.rows.find(r=>r.task.id===actualFocus)?.task:null;
+ const actualEdges=useMemo(()=>graph?timelineEdgeSelection(graph,actualFocus):null,[graph,actualFocus]);
  const changeStart=v=>{if(!timelineWindow(v,days))return;drag.cancel();restoreAnchor.current=null;setStart(v);setPage(0);if(scroll.current)scroll.current.scrollLeft=0};
  const changePreferences=patch=>{
   const next=normalizeTimelinePreferences({...prefs,...patch});
-  if(next.scale===prefs.scale&&next.zoom===prefs.zoom)return;drag.cancel();
+  if(next.scale===prefs.scale&&next.zoom===prefs.zoom&&next.dependencies===prefs.dependencies)return;drag.cancel();
   const anchor=timelineAnchor(window,scroll.current?.scrollLeft||0,width);
   try{storage.setItem(TIMELINE_PREFS_KEY,JSON.stringify(next));setPrefsError(false)}catch{setPrefsError(true);return}
   restoreAnchor.current=anchor;
@@ -54,16 +65,18 @@ export default function ProjectTimeline({data,today,select,selected,showPeriods,
  <div className="timeline-scale-toolbar">
  <Segmented label="时间线尺度" options={[{value:'day',label:'日'},{value:'week',label:'周'},{value:'month',label:'月'}]} value={prefs.scale} onValueChange={scale=>changePreferences({scale})}/>
  <div className="timeline-zoom"><button className="icon-button" type="button" aria-label="缩小时间线" disabled={prefs.zoom<=60} onClick={()=>changePreferences({zoom:prefs.zoom-10})}><ZoomOut size={16}/></button><input type="range" min="60" max="160" step="1" value={prefs.zoom} aria-label="时间线缩放" aria-valuetext={prefs.zoom+'%'} onChange={e=>changePreferences({zoom:Number(e.target.value)})}/><button className="icon-button" type="button" aria-label="放大时间线" disabled={prefs.zoom>=160} onClick={()=>changePreferences({zoom:prefs.zoom+10})}><ZoomIn size={16}/></button><button type="button" className="secondary compact timeline-zoom-value" aria-label="重置时间线缩放" onClick={()=>changePreferences({zoom:100})}>{prefs.zoom}%</button></div>
- {showPeriods&&<button type="button" ref={editToggle} className="secondary compact timeline-edit-toggle" aria-pressed={canEdit} disabled={blocked} onClick={()=>{drag.cancel();setEditing(v=>!v);setNotice('')}}><Pencil size={15}/>{canEdit?'退出周期编辑':'编辑周期'}</button>}{prefsError&&<small role="alert">显示设置保存失败，原配置未改变</small>}
+ {showPeriods&&<button type="button" ref={editToggle} className="secondary compact timeline-edit-toggle" aria-pressed={canEdit} disabled={blocked} onClick={()=>{drag.cancel();setEditing(v=>!v);setNotice('')}}><Pencil size={15}/>{canEdit?'退出周期编辑':'编辑周期'}</button>}<label className="custom-field-choice timeline-dependency-toggle"><CheckInput checked={prefs.dependencies} onChange={e=>{setRelationFocus(null);changePreferences({dependencies:e.target.checked})}}/>显示依赖</label>{prefsError&&<small role="alert">显示设置保存失败，原配置未改变</small>}
  </div>
  {canEdit&&<p className={drag.preview?'timeline-drag-status':'muted small timeline-edit-hint'} role="status">{drag.preview?(drag.preview.period?drag.preview.period.start+' → '+drag.preview.period.end+' · '+periodDays(drag.preview.period)+' 天':'周期超出有效范围'):'拖动已有周期条或两端，松开后确认日期；也可点击任务旁的编辑按钮。单日计划不直接拖动。'}</p>}{notice&&<p role="status" className="muted small">{notice}</p>}
  <div className="timeline-summary" role="status"><span>{window.start} — {window.end} · {days} 天</span><span>{result.rows.length} 项在范围内 · {result.outside} 项在范围外 · {result.unscheduled.length} 项未安排</span></div>
  <div className="timeline-legend">{showPeriods&&<span><i className="timeline-legend-period"/>任务周期</span>}<span><i className="timeline-legend-plan"/>计划日期</span>{showProgress&&<span><i className="timeline-legend-progress"/>已记录进度</span>}<small className="muted">{showPeriods?'优先显示任务周期；未设置时显示计划日期。':'当前仅显示计划日期；周期功能未启用。'} 截止期限不作为执行周期。{prefs.scale==='week'?' 周刻度显示每段起始日。':''}</small></div>
+ {prefs.dependencies&&canEdit&&<small className="muted">周期编辑期间暂停依赖连线，退出编辑后恢复。</small>}
+ {actualEdges&&<div className="timeline-dependency-summary" role="status"><span>{actualFocus?'直接关联':'当前页'} · {actualEdges.total} 条可连线 · {actualEdges.hidden} 条关联在当前页外{actualEdges.omitted?' · 另有 '+actualEdges.omitted+' 条连线未绘制':''}</span><span>实线：依赖 · 虚线：计划日期冲突</span>{actualFocus&&<button type="button" className="secondary compact" onClick={clearRelations}>显示全部</button>}</div>}
  <div className="timeline-scroll" ref={scroll} data-scale={prefs.scale} data-window-start={window.start} data-day-width={width} style={{'--timeline-day-width':width+'px'}} tabIndex={0} role="region" aria-label="项目甘特时间线，可横向滚动">
- <div className="timeline-grid" style={{'--timeline-days':window.days}}>
+ <div className="timeline-grid" data-dependencies={showRelations||undefined} style={{'--timeline-days':window.days}}>
  <div className="timeline-row timeline-header"><div className="timeline-name timeline-header-name">任务</div>{ticks.map(t=><div key={t.key} className="timeline-date" data-today={t.today||undefined} data-weekend={t.weekend||undefined} style={{gridColumn:(t.offset+2)+' / span '+t.length}} aria-label={t.start+' 至 '+t.end} title={t.start+' — '+t.end}>{prefs.scale==='day'?<><small>{t.start.slice(5,7)}月</small><span>{Number(t.start.slice(8))}</span></>:prefs.scale==='week'?<span>{Number(t.start.slice(5,7))}/{Number(t.start.slice(8))}</span>:<span>{t.length*width>=90?t.start.slice(0,4)+'年':''}{Number(t.start.slice(5,7))}月</span>}</div>)}</div>
- {visible.rows.map(r=>{const editable=canEdit&&timelinePeriodEditable(r.task),movable=editable&&r.kind==='period'&&r.length*width>=28,resize=movable&&r.length*width>=80;const ghost=drag.preview?.id===r.task.id&&drag.preview.period;const gs=ghost&&calendarDaysBetween(window.start,ghost.start<window.start?window.start:ghost.start),ge=ghost&&calendarDaysBetween(window.start,ghost.end>window.end?window.end:ghost.end);return <div key={r.task.id} className="timeline-row" data-timeline-task={r.task.id} data-selected={selected===r.task.id||undefined} data-drag-preview={drag.preview?.id===r.task.id||undefined}>
- <div className="timeline-name" data-editable={editable||undefined}><button className="timeline-task-name" type="button" aria-label={'查看任务 '+r.task.title} onClick={()=>select(r.task.id)}><span>{r.task.title}</span><small>{lists.get(r.task.listId)?.name||'未归属清单'}{r.length*width<34&&r.progress!==null?' · '+r.progress+'%':''}</small></button>{editable&&<button type="button" className="icon-button timeline-edit-button" data-timeline-edit={r.task.id} aria-label={'编辑周期 '+r.task.title} onClick={()=>openPeriod(r.task)}><Pencil size={14}/></button>}</div>
+ {visible.rows.map(r=>{const incident=graph?.incidents.get(r.task.id),hasRelations=!!(incident&&(incident.incoming.length||incident.outgoing.length));const editable=canEdit&&timelinePeriodEditable(r.task),movable=editable&&r.kind==='period'&&r.length*width>=28,resize=movable&&r.length*width>=80;const ghost=drag.preview?.id===r.task.id&&drag.preview.period;const gs=ghost&&calendarDaysBetween(window.start,ghost.start<window.start?window.start:ghost.start),ge=ghost&&calendarDaysBetween(window.start,ghost.end>window.end?window.end:ghost.end);return <div key={r.task.id} className="timeline-row" data-timeline-task={r.task.id} data-selected={selected===r.task.id||undefined} data-drag-preview={drag.preview?.id===r.task.id||undefined} data-relation-focus={actualFocus===r.task.id||undefined} data-dependency-blocked={!!incident?.blocked||undefined}>
+ <div className="timeline-name" data-editable={editable||hasRelations||undefined}><button className="timeline-task-name" type="button" aria-label={'查看任务 '+r.task.title} onClick={()=>select(r.task.id)}><span>{r.task.title}</span><small>{lists.get(r.task.listId)?.name||'未归属清单'}{r.length*width<34&&r.progress!==null?' · '+r.progress+'%':''}</small></button>{hasRelations&&<button type="button" className="icon-button timeline-relation-button" aria-label={'查看依赖 '+r.task.title} aria-description={incident.blocked?'等待 '+incident.blocked+' 项前置任务'+(incident.conflicts?'，'+incident.conflicts+' 项日期冲突':''):incident.hidden?incident.hidden+' 项页外关联':undefined} aria-pressed={actualFocus===r.task.id} title={(incident.blocked?'等待 '+incident.blocked+' 项前置 · ':'')+(incident.conflicts?incident.conflicts+' 项日期冲突 · ':'')+(incident.hidden?incident.hidden+' 项页外关联 · ':'')+'查看直接依赖'} onClick={()=>setRelationFocus(actualFocus===r.task.id?'all':r.task.id)}><Link2 size={15}/>{!!(incident.blocked||incident.conflicts)&&<span aria-label={incident.conflicts?'日期冲突':'前置未完成'}>!</span>}</button>}{editable&&<button type="button" className="icon-button timeline-edit-button" data-timeline-edit={r.task.id} aria-label={'编辑周期 '+r.task.title} onClick={()=>openPeriod(r.task)}><Pencil size={14}/></button>}</div>
  <div className="timeline-track" aria-hidden="true">{ticks.map(t=><span key={t.key} style={{gridColumn:(t.offset+1)+' / span '+t.length}} data-weekend={t.weekend||undefined}/>)}{window.dates.includes(today)&&<i className="timeline-today-marker" style={{gridColumn:(window.dates.indexOf(today)+1)}}/>}</div>
  <button type="button" className={'timeline-bar timeline-bar-'+r.kind} data-timeline-bar={r.task.id} data-movable={movable||undefined} {...drag.handlers(r.task,'move',movable)} data-narrow={r.length*width<34||undefined} data-clipped-start={r.clippedStart||undefined} data-clipped-end={r.clippedEnd||undefined} style={{gridColumn:(r.offset+2)+' / span '+r.length}} aria-label={r.task.title+' · '+r.start+(r.end===r.start?'':' 至 '+r.end)+(r.progress===null?'':' · 进度 '+r.progress+'%')} title={r.task.title+' · '+r.start+' — '+r.end+(r.progress===null?'':' · '+r.progress+'%')} onClick={e=>{if(drag.consumeClick(e))return;if(editable)openPeriod(r.task);else select(r.task.id)}}>
  {r.progress!==null&&<span className="timeline-progress-fill" style={{width:r.progress+'%'}}/>}{r.length*width>=34&&<span className="timeline-bar-text">{r.progress!==null?r.progress+'%':r.kind==='plan'?'计划':'周期'}</span>}
@@ -73,7 +86,9 @@ export default function ProjectTimeline({data,today,select,selected,showPeriods,
  {ghost&&ge>=gs&&<div aria-hidden="true" className="timeline-ghost" style={{gridColumn:(gs+2)+' / span '+(ge-gs+1)}}/>}
  </div>})}
  {!visible.rows.length&&<div className="timeline-empty"><CalendarDays size={22}/><span>当前时间段没有任务</span><small>切换清单或日期范围，未安排任务见下方。</small></div>}
+ {actualEdges&&<TimelineDependencyLines lines={actualEdges.lines} geometry={window.start+'|'+width+'|'+visible.index}/>}
  </div></div>
+ {actualFocus&&<TimelineRelationDetails task={relationTask} incident={graph.incidents.get(actualFocus)} select={select} onClear={clearRelations}/>}
  <Pager page={visible} onChange={setPage} label="时间线任务"/>
  {result.unscheduled.length>0&&<details className="timeline-unscheduled"><summary>未安排任务 · {result.unscheduled.length} 项</summary><div>{unscheduled.rows.map(t=><button type="button" key={t.id} className="secondary timeline-unplanned-task" onClick={()=>select(t.id)}><span>{t.title}</span><small>{lists.get(t.listId)?.name||'未归属清单'}</small></button>)}</div><Pager page={unscheduled} onChange={setUnPage} label="未安排任务"/></details>}
  {draft&&<TimelinePeriodDialog key={draft.id} draft={draft} task={data.tasks.find(t=>t.id===draft.id)} blocked={!canEdit} compact={compact} onClose={()=>setDraft(null)} onApply={savePeriod} onRestoreFocus={restoreFocus}/>}
