@@ -212,5 +212,8 @@ export function moveTaskToList(state,tid,listId,sectionId=null){
  const list=state.lists.find(l=>l.id===listId),task=state.tasks.find(t=>t.id===tid);
  if(!list||!task||task.deletedAt||task.status!=='pending'||(sectionId!==null&&!list.sections.some(s=>s.id===sectionId)))return state;
  if(task.listId===listId&&task.sectionId===sectionId)return state;
- return {...state,tasks:state.tasks.map(t=>t.id===tid?{...t,listId,sectionId,...(t.listId!==listId?{customStage:undefined}:{})}:t)};
+ const next={...task,listId,sectionId};
+ // A custom stage belongs to its source list, not to the task globally.
+ if(task.listId!==listId)delete next.customStage;
+ return {...state,tasks:state.tasks.map(t=>t.id===tid?next:t)};
 }

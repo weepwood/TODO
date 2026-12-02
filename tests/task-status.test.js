@@ -22,7 +22,7 @@ test('默认待处理、显式状态、完成契约及重复实例独立',()=>{
 });
 test('跨清单、删除和修改类别回退基础阶段，陈旧配置拒绝',()=>{
  const a=change(saveStatusConfig(base(),'work',config,null),'custom:review');
- const moved=moveTaskToList(a,'t','personal');assert.equal(moved.tasks[0].customStage,undefined);assert.equal(moved.tasks[0].stage,'doing');
+ const moved=moveTaskToList(a,'t','personal');assert.equal(moved.tasks[0].customStage,undefined);assert.equal(Object.hasOwn(moved.tasks[0],'customStage'),false);assert.equal(moved.tasks[0].stage,'doing');
  const direct=reconcileCustomStatuses({...a,tasks:[{...a.tasks[0],listId:'personal'}]});assert.equal(direct.tasks[0].customStage,undefined);
  const removed=saveStatusConfig(a,'work',{rows:[config.rows[0]],defaultId:config.defaultId},config);
  assert.equal(removed.tasks[0].customStage,undefined);assert.equal(removed.tasks[0].stage,'doing');
@@ -42,4 +42,30 @@ test('配置结构与隔离保护',()=>{
  assert.throws(()=>assertCloudCapacity(a),/禁止上传/);
  assert.equal(migrateState(a,{allowTaskStatus:true}).tasks[0].customStage.id,'custom:review');
  assert.throws(()=>migrateState({...a,tasks:[{...a.tasks[0],customStage:{listId:'personal',id:'custom:review'}}]},{allowTaskStatus:true}),/任务自定义状态无效/);
+});
+
+test('同清单分组保留自定义状态，跨清单只清理绑定且不修改源任务',()=>{
+ const a=change(saveStatusConfig(base(),'work',config,null),'custom:review');
+ const work=list(a);a.lists=a.lists.map(l=>l===work?{...l,sections:[{id:'s',name:'开发'}]}:l);
+ const other=newTask('其他任务','work','2027-01-01','other');
+ const task={...a.tasks[0],notes:'原备注',reminderAt:'2027-01-01T08:30',manualProgress:30};
+ a.tasks=[task,other];
+ const grouped=moveTaskToList(a,'t','work','s');
+ assert.deepEqual(grouped.tasks[0],{...task,sectionId:'s'});
+ assert.equal(grouped.tasks[1],other);
+ assert.equal(moveTaskToList(grouped,'t','work','s'),grouped);
+ assert.equal(moveTaskToList(grouped,'t','personal','missing'),grouped);
+ const moved=moveTaskToList(grouped,'t','personal');
+ const {customStage,...content}=grouped.tasks[0];
+ assert.deepEqual(moved.tasks[0],{...content,listId:'personal',sectionId:null});
+ assert.equal(Object.hasOwn(moved.tasks[0],'customStage'),false);
+ assert.equal(moved.tasks[1],other);
+ assert.deepEqual(grouped.tasks[0].customStage,customStage);
+ const returned=moveTaskToList(moved,'t','work');
+ assert.equal(Object.hasOwn(returned.tasks[0],'customStage'),false);
+ assert.equal(effectiveStatus(returned.tasks[0],list(returned)).id,'doing');
+ for(const patch of [{status:'completed'},{deletedAt:'2027-01-01'}]){
+  const invalid={...a,tasks:[{...task,...patch},other]};
+  assert.equal(moveTaskToList(invalid,'t','personal'),invalid);
+ }
 });
