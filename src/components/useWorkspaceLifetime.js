@@ -1,4 +1,6 @@
-import {canRetryTaskNotice} from '../core/reminder-delivery.js';
+import {requireMobileNotificationPermission} from '../platform/android/notifications.js';
+import {invoke} from '@tauri-apps/api/core';
+import {canRetryTaskNotice,recentRetryNotices} from '../core/reminder-delivery.js';
 import {sweepFollowups} from '../core/reminder-followups.js';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {dayKey,reconcile,dueReminderEvents,markReminderEvents} from '../core/domain.js';
@@ -20,10 +22,10 @@ export function useCaptureHandlers(quickDraft,setQuickDraft,setDialog){
  const receiveCapture=useCallback(text=>{if(text){if(quickDraftRef.current.trim()&&quickDraftRef.current!==text)setIncomingCapture(old=>old.includes(text)?old:[...old,text]);else{quickDraftRef.current=text;setQuickDraft(text)}}setDialog('quick-add')},[]);
  return {quickAdd,incomingCapture,setIncomingCapture,quickDraftRef,receiveCapture};
 }
-export function useWorkspaceClock(data,setSystemData,setToday,uid,setToast){
+export function useWorkspaceClock(data,setSystemData,setToday,uid,setToast,storage){
  const committedData=useRef(data);useEffect(()=>{committedData.current=data},[data]);
  useWorkspaceTick(committedData,setSystemData,setToday);
- useWorkspaceNotices(data.notifications,uid,setToast,committedData);
+ useWorkspaceNotices(data.notifications,uid,setToast,committedData,storage);
 }
 function useWorkspaceTick(committedData,setSystemData,setToday){
  useEffect(()=>{let lastTasks=null,lastFollowups=null,lastMinute=null;const tick=()=>{const date=new Date(),at=date.getTime(),minute=Math.floor(at/60000),sweep=committedData.current.tasks!==lastTasks||committedData.current.reminderFollowUps!==lastFollowups||minute!==lastMinute||committedData.current.reminderFollowUps?.some(r=>Date.parse(r.nextAt)<=at);lastTasks=committedData.current.tasks;lastFollowups=committedData.current.reminderFollowUps;lastMinute=minute;if(sweep)setToday(dayKey(date));if(!sweep&&!focusDue(committedData.current.timer,at))return;setSystemData(d=>{
@@ -33,14 +35,26 @@ function useWorkspaceTick(committedData,setSystemData,setToday){
   const next=tasks===d.tasks&&notifications===d.notifications?d:{...d,tasks,notifications};return settleFocus(sweepFollowups(next,date.getTime()),date.getTime())},'system')};
  const handle=setInterval(tick,1000),wake=()=>{lastMinute=null;tick()};window.addEventListener('focus',wake);document.addEventListener('visibilitychange',wake);tick();return()=>{clearInterval(handle);window.removeEventListener('focus',wake);document.removeEventListener('visibilitychange',wake)}},[]);
 }
-function useWorkspaceNotices(notifications,uid,setToast,committedData){
+function useWorkspaceNotices(notifications,uid,setToast,committedData,storage){
  const lastNotice=useRef(new Set(notifications.map(n=>n.id))),nativeQueue=useRef(new Map()),noticeAlive=useRef(true);
  const deliverNative=useCallback(async(n)=>{
-  const queue=nativeQueue.current,entry=queue.get(n.id);if(!entry||entry.running)return;if(!canRetryTaskNotice(committedData.current.tasks,n)){queue.delete(n.id);return}entry.running=true;entry.attempts++;
-  try{if(androidNative&&hasScheduledReminder(uid||"guest",n.taskId||n.id,n.reminderAt||n.at)){queue.delete(n.id);return}await nativeNotify(uid,{taskId:n.taskId||n.id,at:n.reminderAt||n.at,title:n.title});queue.delete(n.id)}
-  catch{entry.running=false;if(entry.attempts>=3){queue.delete(n.id);if(noticeAlive.current)setToast('系统提醒未能发送，请检查通知权限。提醒仍保留在应用内。')}}
- },[uid,committedData]);
- useEffect(()=>{noticeAlive.current=true;if(!native)return;const handle=setInterval(()=>{for(const entry of nativeQueue.current.values())deliverNative(entry.notice)},30000);return()=>{noticeAlive.current=false;clearInterval(handle);nativeQueue.current.clear()}},[deliverNative]);
+  const queue=nativeQueue.current,entry=queue.get(n.id);if(!entry||entry.running)return;const remove=()=>{if(queue.get(n.id)===entry)queue.delete(n.id)};if(!canRetryTaskNotice(committedData.current.tasks,n)){remove();return}entry.running=true;entry.attempts++;
+  try{
+   if(storage?.flush&&!await storage.flush())throw Error('本机保存失败');
+   if(!noticeAlive.current||queue.get(n.id)!==entry||!canRetryTaskNotice(committedData.current.tasks,n)){remove();return}
+   if(androidNative&&hasScheduledReminder(uid||"guest",n.taskId||n.id,n.reminderAt||n.at)){
+    await requireMobileNotificationPermission(invoke);remove();return
+   }
+   await nativeNotify(uid,{taskId:n.taskId||n.id,at:n.reminderAt||n.at,title:n.title});remove()
+  }
+  catch{if(queue.get(n.id)!==entry)return;entry.running=false;if(entry.attempts>=3){remove();if(noticeAlive.current)setToast('系统提醒未能发送，请检查通知权限。提醒仍保留在应用内。')}}
+ },[uid,committedData,storage]);
+ useEffect(()=>{noticeAlive.current=true;if(!native)return;
+  const queue=nativeQueue.current;
+  for(const notice of recentRetryNotices(committedData.current.tasks,committedData.current.notifications)){
+   queue.set(notice.id,{notice,attempts:0,running:false});deliverNative(notice);
+  }
+  const handle=setInterval(()=>{for(const entry of nativeQueue.current.values())deliverNative(entry.notice)},30000);return()=>{noticeAlive.current=false;clearInterval(handle);nativeQueue.current.clear()}},[deliverNative]);
  useEffect(()=>{const recent=notifications.filter(n=>!lastNotice.current.has(n.id));lastNotice.current=new Set(notifications.map(n=>n.id));for(const n of recent){setToast('提醒：'+n.title);if(native){const queue=nativeQueue.current;if(queue.size>=100)queue.delete(queue.keys().next().value);queue.set(n.id,{notice:n,attempts:0,running:false});deliverNative(n)}else if(typeof Notification!=='undefined'&&Notification.permission==='granted')try{new Notification('TODO',{body:n.title})}catch{setToast('系统提醒发送失败，请检查浏览器通知权限。')}}},[notifications,deliverNative]);
 }
 export function useWorkspaceKeyboard({shortcuts,dialog,quickAdd,undo,redo,setQuery,setChecked,setSelectionMode,selectionAnchor,setDialog}){

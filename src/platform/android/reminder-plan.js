@@ -26,3 +26,13 @@ export function alarmNotification(id,epoch){
  const request={id,title:'TODO · 任务提醒',body:'有计划任务到期，请打开 TODO 查看。',actionTypeId:REMINDER_ACTION_TYPE,schedule:{at:{date:new Date(epoch).toISOString(),repeating:false,allowWhileIdle:true}}};
  return {...request,sourceJson:JSON.stringify(request)};
 }
+
+// Pending requests are evidence of OS registration, not delivery. If a
+// future request disappears from the system registry, invalidate its receipt
+// before rescheduling; a past request may already have fired or be delayed.
+export function refreshAlarmAcceptance(rows,pending,now){
+ return rows.map(r=>{
+  const accepted=pending.has(r.id)||(r.epoch<=now&&r.accepted);
+  return accepted===r.accepted?r:{...r,accepted};
+ });
+}

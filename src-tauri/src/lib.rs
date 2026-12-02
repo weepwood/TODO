@@ -201,8 +201,13 @@ fn native_notify(scope:String,task_id:String,at:String,title:String,db:tauri::St
  let guard=active.0.lock().map_err(|e|e.to_string())?;
  if guard.as_deref()!=Some(scope.as_str()){return Err("workspace is no longer active".into())}
  let c=db.0.lock().map_err(|e|e.to_string())?;
+ // The caller's title and time are not authoritative. Resolve against the
+ // committed snapshot under the same scope and database locks as delivery.
+ let _=title;
+ let now=Local::now();
+ let title=committed_reminder_title(&c,&scope,&task_id,&at,now.clone())?.ok_or("reminder no longer valid")?;
  let key=format!("{}:{}",task_id,at);
- match deliver_reminder(&c,&scope,&key,Local::now().timestamp(),||app.notification().builder().title("TODO").body(&title).action_type_id("todo-reminder-navigation-v1").show().map_err(|e|e.to_string()))?{true=>Ok(()),false=>Err("notification retry scheduled".into())}
+ match deliver_reminder(&c,&scope,&key,now.timestamp(),||app.notification().builder().title("TODO").body(&title).action_type_id("todo-reminder-navigation-v1").show().map_err(|e|e.to_string()))?{true=>Ok(()),false=>Err("notification retry scheduled".into())}
 
 }
 #[tauri::command]
@@ -230,7 +235,8 @@ fn deliver_reminder(c:&Connection,scope:&str,key:&str,now:i64,send:impl FnOnce()
 // Recover a recently recorded reminder whose system delivery failed before shutdown.
 fn reminder_candidates(state:&serde_json::Value,now:chrono::DateTime<Local>)->Vec<(String,String,String)>{
  let mut out=Vec::new();let Some(tasks)=state["tasks"].as_array() else{return out};
- let now_key=now.format("%Y-%m-%dT%H:%M").to_string();
+ let now_key=now.naive_local();
+ let mut seen=std::collections::HashSet::new();
  let recent=|id:&str,at:&str|state["notifications"].as_array().is_some_and(|ns|ns.iter().any(|n|{
   n["taskId"].as_str()==Some(id)&&n["reminderAt"].as_str()==Some(at)&&
   n["at"].as_str().and_then(|v|chrono::DateTime::parse_from_rfc3339(v).ok()).is_some_and(|v|{let age=now.signed_duration_since(v);age>=chrono::Duration::zero()&&age<=chrono::Duration::hours(24)})
@@ -238,11 +244,17 @@ fn reminder_candidates(state:&serde_json::Value,now:chrono::DateTime<Local>)->Ve
  for t in tasks{if t["status"]!="pending"||!t["deletedAt"].is_null(){continue}
   let Some(id)=t["id"].as_str() else{continue};if id.is_empty(){continue}
   let title=t["title"].as_str().unwrap_or("任务提醒");
-  let mut add=|at:&str,sent:bool|{if !at.is_empty()&&at<=now_key.as_str()&&(!sent||recent(id,at)){out.push((id.to_owned(),at.to_owned(),title.to_owned()))}};
+  let mut add=|at:&str,sent:bool|{if at.len()==16&&chrono::NaiveDateTime::parse_from_str(at,"%Y-%m-%dT%H:%M").is_ok_and(|d|d<=now_key)&&(!sent||recent(id,at))&&seen.insert((id.to_owned(),at.to_owned())){out.push((id.to_owned(),at.to_owned(),title.to_owned()))}};
   if let Some(at)=t["reminderAt"].as_str(){add(at,!t["remindedAt"].is_null())}
   if let Some(extra)=t["extraReminders"].as_array(){for r in extra{if let Some(at)=r["at"].as_str(){add(at,!r["sentAt"].is_null())}}}
  }
  out
+}
+fn committed_reminder_title(c:&Connection,scope:&str,task_id:&str,at:&str,now:chrono::DateTime<Local>)->Result<Option<String>,String>{
+ let body:Option<String>=c.query_row("SELECT body FROM snapshots WHERE scope=?1",[scope],|r|r.get(0)).optional().map_err(|e|e.to_string())?;
+ let Some(body)=body else{return Ok(None)};
+ let state:serde_json::Value=serde_json::from_str(&body).map_err(|e|e.to_string())?;
+ Ok(reminder_candidates(&state,now).into_iter().find(|(id,time,_)|id==task_id&&time==at).map(|(_,_,title)|title))
 }
 #[cfg(desktop)]
 fn schedule(app:tauri::AppHandle){
@@ -352,6 +364,25 @@ pub fn run(){
   state["tasks"][0]["remindedAt"]=serde_json::Value::Null;
   assert_eq!(reminder_candidates(&state,now).len(),1);
   state["tasks"][0]["status"]=serde_json::json!("completed");assert!(reminder_candidates(&state,now).is_empty());
+ }
+
+ #[test]fn committed_reminder_checks_current_scope_time_and_task_status(){
+  let c=Connection::open_in_memory().unwrap();schema(&c).unwrap();
+  let now=Local::now();let at=(now-chrono::Duration::minutes(5)).format("%Y-%m-%dT%H:%M").to_string();
+  let future=(now+chrono::Duration::hours(1)).format("%Y-%m-%dT%H:%M").to_string();
+  let mut state=serde_json::json!({"tasks":[{"id":"t","title":"current","status":"pending","deletedAt":null,"reminderAt":at,"extraReminders":[{"at":at},{"at":"0000-invalid"},{"at":future}]}],"notifications":[]});
+  let save=|v:&serde_json::Value|{c.execute("INSERT INTO snapshots VALUES('guest',?1,0) ON CONFLICT(scope) DO UPDATE SET body=excluded.body",[v.to_string()]).unwrap();};
+  save(&state);
+  assert_eq!(reminder_candidates(&state,now.clone()).len(),1);
+  assert_eq!(committed_reminder_title(&c,"guest","t",&at,now.clone()).unwrap(),Some("current".into()));
+  assert_eq!(committed_reminder_title(&c,"other","t",&at,now.clone()).unwrap(),None);
+  assert_eq!(committed_reminder_title(&c,"guest","t",&future,now.clone()).unwrap(),None);
+  state["tasks"][0]["reminderAt"]=serde_json::json!(future);state["tasks"][0]["extraReminders"]=serde_json::json!([]);save(&state);
+  assert_eq!(committed_reminder_title(&c,"guest","t",&at,now.clone()).unwrap(),None);
+  state["tasks"][0]["reminderAt"]=serde_json::json!(at);state["tasks"][0]["status"]=serde_json::json!("completed");save(&state);
+  assert_eq!(committed_reminder_title(&c,"guest","t",&at,now.clone()).unwrap(),None);
+  state["tasks"][0]["status"]=serde_json::json!("pending");state["tasks"][0]["deletedAt"]=serde_json::json!("deleted");save(&state);
+  assert_eq!(committed_reminder_title(&c,"guest","t",&at,now).unwrap(),None);
  }
 
  #[test]fn v15_backup_restore_keeps_account_and_extended_data(){

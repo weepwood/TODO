@@ -140,7 +140,31 @@ try{
  await invoke(page,'plugin:notification|cancel',{notifications:[id]});
  await retry(async()=>assert.ok(!(await invoke(page,'plugin:notification|get_pending')).some(r=>r.id===id)));
  pass('native notification schedule accepted, pending list and cancellation');
- writeFileSync(out+'/result.json',JSON.stringify({status:'pass',reports,limitations:['x86_64 emulator, not ARM64 physical device','no authenticated cloud or WorkManager network test','alarm delivery, reboot and Doze not tested']},null,2));
+ // Native IPC must not accept an obsolete or fabricated reminder even within
+ // the active guest scope. Use the actual task from the committed QA database.
+ const task=(await store(page)).tasks.find(t=>t.title===title);
+ assert.ok(task);
+ await assert.rejects(invoke(page,'native_notify',{scope:'guest',taskId:task.id,at:'2000-01-01T00:00',title:'stale QA reminder'}),/reminder no longer valid/);
+ pass('native notification IPC rejects stale reminder from committed SQLite task');
+ // This tests actual OS delivery while the Activity is in the background,
+ // not force-stop, reboot, Doze, or a physical device. Use a fresh alarm ID.
+ const fireId=1000000043;
+ const fireAt=Date.now()+30000;
+ const fireAccepted=await invoke(page,'plugin:notification|batch',{notifications:[alarmNotification(fireId,fireAt)]});
+ assert.ok(Array.isArray(fireAccepted)&&fireAccepted.includes(fireId));
+ await retry(async()=>assert.ok((await invoke(page,'plugin:notification|get_pending')).some(r=>r.id===fireId)));
+ adb('shell','input','keyevent','3');
+ await retry(()=>{const focus=adb('shell','dumpsys','window').split('\n').find(line=>line.includes('mCurrentFocus='))||'';assert.ok(focus&&!focus.includes(pkg+'/'),'TODO did not move to background')},10000);
+ assert.ok(Date.now()<fireAt,'background transition exceeded alarm deadline');
+ await retry(()=>{
+  const dump=adb('shell','dumpsys','notification');
+  const record=dump.split('\n').find(line=>line.includes('NotificationRecord(')&&line.includes(pkg)&&new RegExp('\\bid='+fireId+'\\b').test(line));
+  assert.ok(record,'scheduled alarm not present in Android system notification records');
+  writeFileSync(out+'/scheduled-notification.txt',record.trim()+'\n');
+ },90000);
+ pass('scheduled notification actually appears in OS records while Activity is backgrounded');
+ launch();await waitForAppFocus();
+ writeFileSync(out+'/result.json',JSON.stringify({status:'pass',reports,limitations:['x86_64 emulator, not ARM64 physical device','no authenticated cloud or WorkManager network test','reboot, force-stop alarm behavior and Doze not tested']},null,2));
 }catch(e){
  writeFileSync(out+'/result.json',JSON.stringify({status:'fail',reports,error:String(e)},null,2));
  try{screenshot('failure')}catch{}

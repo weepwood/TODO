@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {initialState,newTask,migrateState,completeTask} from '../src/core/domain.js';
 import {scheduleFollowup,cancelFollowup,sweepFollowups,pruneFollowups,validFollowups,MAX_DELIVERIES,MAX_FOLLOWUPS} from '../src/core/reminder-followups.js';
 import {assertCloudCapacity} from '../src/services/sync-durability.js';
-import {canRetryTaskNotice} from '../src/core/reminder-delivery.js';
+import {canRetryTaskNotice,recentRetryNotices} from '../src/core/reminder-delivery.js';
 const now=Date.parse('2027-01-15T10:00:00Z'),minute=60000;
 const fixture=()=>{
  const t={...newTask('测试','inbox','2027-01-15'),reminderAt:'2027-01-15T09:00',remindedAt:new Date(now).toISOString()};
@@ -66,4 +66,11 @@ test('原生重试跳过已完成、删除、改期及已移除的提醒',()=>{
  assert.equal(canRetryTaskNotice([{...t,reminderAt:'2027-01-16T09:00'}],n),false);
  assert.equal(canRetryTaskNotice([{...t,reminderAt:'',extraReminders:[{at:n.reminderAt}]}],n),true);
  assert.equal(canRetryTaskNotice([],n),false);
+});
+
+test('原生重启恢复只选近期有效的固定提醒，按任务及时间去重',()=>{
+ const d=fixture(),n=d.notifications[0],t=d.tasks[0];
+ const notices=[{...n,id:'old',at:new Date(now-86400001).toISOString()},{...n,id:'future',at:new Date(now+1).toISOString()},n,{...n,id:'latest'},{...n,id:'removed',reminderAt:'2027-01-12T09:00'}];
+ assert.deepEqual(recentRetryNotices([t],notices,now).map(x=>x.id),['latest']);
+ assert.deepEqual(recentRetryNotices([{...t,status:'completed'}],notices,now),[]);
 });

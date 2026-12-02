@@ -56,3 +56,17 @@ test('PKCE transient flow slots remain in memory without expanding native vault 
  await assert.rejects(adapter.setItem(ANDROID_SESSION_KEY+'-flow-../bad-code-verifier','x'),/无效/);
  await adapter.getItem(ANDROID_SESSION_KEY);assert.deepEqual(calls,[['plugin:todo-mobile|session_read',ANDROID_SESSION_KEY]]);
 });
+
+import {refreshAlarmAcceptance} from '../src/platform/android/reminder-plan.js';
+test('未来闹钟从系统丢失时清除接收标记，保留已到期的不确定回执',()=>{
+ const rows=[
+  {id:1000000001,epoch:now+10000,accepted:true},
+  {id:1000000002,epoch:now+10000,accepted:false},
+  {id:1000000003,epoch:now-10000,accepted:true},
+  {id:1000000004,epoch:now-10000,accepted:false}
+ ];
+ const result=refreshAlarmAcceptance(rows,new Set([1000000002]),now);
+ assert.deepEqual(result.map(r=>r.accepted),[false,true,true,false]);
+ assert.deepEqual(rows.map(r=>r.accepted),[true,false,true,false]);
+ assert.equal(result[2],rows[2]);
+});

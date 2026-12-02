@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import {invoke} from '@tauri-apps/api/core';
-import {planAlarms,reminderKey,MAX_ALARMS,alarmNotification} from './reminder-plan.js';
+import {planAlarms,reminderKey,MAX_ALARMS,alarmNotification,refreshAlarmAcceptance} from './reminder-plan.js';
 import {requireMobileNotificationPermission} from './notifications.js';
 const KEY='todo-android-alarm-registry-v1',ENABLED='todo-android-alarms-enabled';
 const MIN=1000000000,MAX=1999999999;
@@ -47,17 +47,18 @@ export function reconcileMobileAlarms(scope,tasks,{now=Date.now,alive=()=>true}=
   await cancel([...new Set([...obsolete.map(r=>r.id),...[...pending].filter(id=>!known.has(id))])]);
   for(const r of obsolete){old.delete(r.key);pending.delete(r.id)}
   v.rows=desired.map(d=>{const existing=old.get(d.key);if(existing)return existing;if(v.next>=MAX)throw Error('提醒编号耗尽');return {...d,id:v.next++,accepted:false}});
+  v.rows=refreshAlarmAcceptance(v.rows,pending,time);
   write(v);if(!v.rows.length||!alive()||pausedScope===scope)return 0;
   // Only schedule future alarms. Past accepted alarms may still be delayed by Doze.
   await requireMobileNotificationPermission(invoke);
-  for(const r of v.rows)if(pending.has(r.id))r.accepted=true;
-  write(v);
   const additions=v.rows.filter(r=>r.epoch>now()&&!pending.has(r.id));
   if(!additions.length||!alive()||pausedScope===scope)return v.rows.filter(r=>r.accepted).length;
   const ids=await invoke('plugin:notification|batch',{notifications:additions.map(r=>alarmNotification(r.id,r.epoch))});
-  if(!Array.isArray(ids)||additions.some(r=>!ids.includes(r.id)))throw Error('系统未确认全部定时提醒');
-  for(const r of additions)r.accepted=true;
-  write(v);return v.rows.filter(r=>r.accepted).length;
+  if(!Array.isArray(ids))throw Error('系统未确认定时提醒');
+  const confirmed=new Set(ids);
+  for(const r of additions)if(confirmed.has(r.id))r.accepted=true;
+  write(v);
+  if(additions.some(r=>!r.accepted))throw Error('系统未确认全部定时提醒');return v.rows.filter(r=>r.accepted).length;
  })
 }
 export function useMobileAlarms({enabled,scope,tasks,storage,blocked}){

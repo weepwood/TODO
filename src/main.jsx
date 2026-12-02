@@ -214,7 +214,7 @@ function App({session,hydration}){
  const {quickAdd,incomingCapture,setIncomingCapture,quickDraftRef,receiveCapture}=useCaptureHandlers(quickDraft,setQuickDraft,setDialog);
  useNativeShortcut(uid,receiveCapture);useDirectCapture({uid,storage:hydration.storage,data,blocked:blocked||!!storageError||!!nativeError||hydration.pending,edit:setData,onSaved:()=>setToast("独立录入已保存到本机")});const shortcutStatus=useNativeShortcutStatus();
  useEffect(()=>{document.documentElement.dataset.theme=data.theme},[data.theme]);
- useWorkspaceClock(data,setSystemData,setToday,uid,setToast);
+ useWorkspaceClock(data,setSystemData,setToday,uid,setToast,hydration.storage);
  useWorkspaceKeyboard({shortcuts,dialog,quickAdd,undo:historyState.undo,redo:historyState.redo,setQuery,setChecked,setSelectionMode,selectionAnchor,setDialog});
  const conflicts=useMemo(()=>taskConflicts([...data.tasks,...calendarBusy(data.calendarEvents)]),[data.tasks,data.calendarEvents]);const tasks=data.tasks,currentList=data.lists.find(l=>l.id===view);
  const title=module==='tasks'?(currentList?.name||[...views,...history].find(v=>v[0]===view)?.[1]||data.tags.find(t=>'tag:'+t.id===view)?.name||smartLists.find(f=>'smart:'+f.id===view)?.name||'任务'):({workflow:'自动化工作台',report:'回顾报告',goals:'目标管理'}[module]||modules.find(m=>m[0]===module)?.[1]);
