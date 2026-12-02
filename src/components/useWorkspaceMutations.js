@@ -1,3 +1,4 @@
+import {pruneFollowups} from '../core/reminder-followups.js';
 import {useMemo,useRef,useEffect} from 'react';
 import {id,dayKey,saveState} from '../core/domain.js';
 import {protectLockedTasks} from '../core/plan-block.js';
@@ -11,14 +12,14 @@ export function createWorkspaceEditor(rawEdit,{session,allowAutomation,rules}){
  return (value,source='manual',typingSession)=>{
   const meta={id:id(),at:new Date().toISOString(),trigger:'event',source,session:typingSession||session};
   rawEdit(d=>{
-   const next=protectLockedTasks(d,typeof value==='function'?value(d):value);
+   const next=pruneFollowups(protectLockedTasks(d,typeof value==='function'?value(d):value));
    const recorded=recordTaskChanges(d,next,meta);
    if(!allowAutomation||typeof value!=='function')return recorded;
    const automated=eventRules(d,next,rules,dayKey(new Date(meta.at)),{id:meta.id,at:meta.at,trigger:meta.trigger});
    if(automated===next)return recorded;
    const byId=new Map(recorded.tasks.map(t=>[t.id,t]));
    const result={...automated,tasks:automated.tasks.map(t=>{const r=byId.get(t.id);return r?.activity?{...t,activity:r.activity}:t})};
-   return recordTaskChanges(recorded,result,{...meta,id:meta.id+':auto',source:'automation'});
+   return recordTaskChanges(recorded,pruneFollowups(result),{...meta,id:meta.id+':auto',source:'automation'});
   },source,false);
  };
 }

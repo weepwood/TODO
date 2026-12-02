@@ -1,0 +1,41 @@
+import {test,expect} from '@playwright/test';
+import {initialState,newTask,dayKey} from '../src/domain.js';
+const qa=process.env.TODO_REMINDER_FOLLOWUP_QA==='1';
+test('通知记录稍后、持续、取消、刷新恢复与完成停止',async({page})=>{
+ const now=new Date(),state=initialState(),t=newTask('跟进提醒验收','inbox',dayKey());
+ state.tasks=[t];state.notifications=[{id:'qa-notice',taskId:t.id,title:t.title,at:now.toISOString(),reminderAt:now.toISOString()}];
+ await page.addInitScript(d=>{if(!localStorage.getItem('todo-workbench-v1'))localStorage.setItem('todo-workbench-v1',JSON.stringify(d))},state);
+ await page.goto('/');
+ const open=()=>page.locator('.rail').getByRole('button',{name:'提醒',exact:true}).click();
+ const dialog=page.getByRole('dialog',{name:'提醒记录'});
+ const snapshot=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('todo-workbench-v1')));
+ await open();await expect(dialog).toBeVisible();
+ if(!qa){await expect(dialog.getByRole('button',{name:'稍后 5 分钟',exact:true})).toHaveCount(0);return}
+ await dialog.getByRole('button',{name:'稍后 5 分钟',exact:true}).click();
+ await expect.poll(async()=>(await snapshot()).reminderFollowUps?.[0]?.remaining).toBe(1);
+ await expect(dialog.getByRole('region',{name:'待触发提醒'})).toBeVisible();
+ await dialog.getByRole('button',{name:'取消待触发提醒'}).click();
+ await expect.poll(async()=>(await snapshot()).reminderFollowUps?.length).toBe(0);
+ await dialog.getByRole('button',{name:'持续提醒（最多 10 次）'}).click();
+ await expect.poll(async()=>(await snapshot()).reminderFollowUps?.[0]?.remaining).toBe(10);
+ await page.reload();await open();
+ await expect(dialog.getByRole('region',{name:'待触发提醒'})).toBeVisible();
+ await dialog.getByRole('button',{name:'完成任务',exact:true}).click();
+ await expect.poll(async()=>(await snapshot()).tasks[0].status).toBe('completed');
+ await expect.poll(async()=>(await snapshot()).reminderFollowUps.length).toBe(0);
+ await expect(dialog.getByRole('button',{name:'持续提醒（最多 10 次）'})).toHaveCount(0);
+});
+test('重启恢复过期队列仅补一次并更新下一次时间',async({page})=>{
+ test.skip(!qa,'隔离构建才接受实验队列');
+ const state=initialState(),t=newTask('离线恢复提醒','inbox',dayKey());
+ state.tasks=[t];state.reminderFollowUps=[{id:'offline',taskId:t.id,nextAt:new Date(Date.now()-86400000).toISOString(),interval:5,remaining:10}];
+ await page.addInitScript(d=>{if(!localStorage.getItem('todo-workbench-v1'))localStorage.setItem('todo-workbench-v1',JSON.stringify(d))},state);
+ await page.goto('/');
+ const snapshot=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('todo-workbench-v1')));
+ await expect.poll(async()=>(await snapshot()).notifications.length).toBe(1);
+ await expect.poll(async()=>(await snapshot()).reminderFollowUps[0].remaining).toBe(9);
+ await page.reload();await expect.poll(async()=>(await snapshot()).notifications.length).toBe(1);
+ await page.locator('.rail').getByRole('button',{name:'提醒',exact:true}).click();
+ await expect(page.getByRole('dialog',{name:'提醒记录'}).getByRole('region',{name:'待触发提醒'})).toBeVisible();
+ await page.screenshot({path:'test-results/reminder-followups.png',animations:'disabled'});
+});

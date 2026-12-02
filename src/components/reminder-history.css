@@ -1,0 +1,5 @@
+.reminder-followup-actions{padding:0 0 12px 22px;border-bottom:1px solid var(--line);margin-bottom:8px}
+.reminder-followup-buttons{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.reminder-followup-buttons .field{min-width:0;max-width:160px;margin:0}
+.reminder-followup-queue{margin:0 0 12px}
+.reminder-followup-queue .record-row{flex-wrap:wrap}

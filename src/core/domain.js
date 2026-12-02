@@ -1,3 +1,4 @@
+import {followupQA,validFollowups} from './reminder-followups.js';
 import {relativeRemindersQA,validRelativeReminders,hasRelativeReminders,relativeReminderEvents,markRelativeReminders} from './relative-reminders.js';
 import {COMPLEX_MONTHLY,complexRecurrenceQA,validMonthlyRule,nextComplexMonth,hasComplexRecurrence} from './monthly-recurrence.js';
 import {validImportRuns} from './import-receipt-validation.js';
@@ -117,9 +118,10 @@ const obj=x=>!!x&&typeof x==='object'&&!Array.isArray(x);
 const unique=items=>new Set(items.map(x=>x.id)).size===items.length;
 function check(condition,message){if(!condition)throw new Error(message)}
 function records(a,name){check(Array.isArray(a)&&a.length<=100000&&a.every(x=>obj(x)&&str(x.id)&&x.id.length>0)&&unique(a),name+' 数据无效');return a}
-export function migrateState(input,{allowComplexRecurrence=complexRecurrenceQA,allowRelativeReminders=relativeRemindersQA}={}){
+export function migrateState(input,{allowComplexRecurrence=complexRecurrenceQA,allowRelativeReminders=relativeRemindersQA,allowFollowups=followupQA}={}){
  check(obj(input)&&[1,2].includes(input.version),'不支持的数据版本');
  const base=initialState(),v={...base,...input,version:2};
+ check((allowFollowups||v.reminderFollowUps===undefined)&&validFollowups(v.reminderFollowUps),'稍后与持续提醒实验数据仅可在隔离 QA 构建读取，且必须有效');
  check(allowRelativeReminders||!hasRelativeReminders(v),'相对提醒实验数据仅可在隔离 QA 构建读取');
  check(allowComplexRecurrence||!hasComplexRecurrence(v),'复杂月度实验数据仅可在隔离 QA 构建读取，请勿覆盖原备份');
  if(v.queueHistory!==undefined)check(validQueueHistory(v.queueHistory),'连续会话历史无效');
