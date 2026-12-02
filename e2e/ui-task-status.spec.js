@@ -1,0 +1,42 @@
+import {test,expect} from '@playwright/test';
+import {initialState,newTask,dayKey} from '../src/domain.js';
+import {chooseOption} from './select-helper.js';
+const qa=process.env.TODO_TASK_STATUS_QA==='1';
+test('配置清单状态、选择默认、看板变更与关闭恢复',async({page})=>{
+ const s=initialState();s.tasks=[newTask('状态任务','work',dayKey(),'status-task'),newTask('其他任务','personal',dayKey(),'other-task')];
+ await page.addInitScript(d=>{if(!localStorage.getItem('todo-workbench-v1'))localStorage.setItem('todo-workbench-v1',JSON.stringify(d))},s);
+ await page.goto('/');
+ const settings=async name=>{await page.locator('.rail').getByRole('button',{name:'设置',exact:true}).click();await page.getByRole('navigation',{name:'设置分类'}).getByRole('button',{name}).click()};
+ await settings('任务与清单');
+ const editor=page.getByRole('button',{name:'编辑清单状态'});
+ if(!qa){await expect(editor).toHaveCount(0);return}
+ await chooseOption(page.getByRole('combobox',{name:'状态配置清单'}),'work');
+ await editor.click();const dialog=page.getByRole('dialog',{name:'工作 · 自定义状态'});
+ await dialog.getByRole('button',{name:'添加状态'}).click();await dialog.getByRole('textbox',{name:'状态名称 1'}).fill('需求分析');
+ await chooseOption(dialog.getByRole('combobox',{name:'状态类别 1'}),'todo');
+ await dialog.getByRole('button',{name:'添加状态'}).click();await dialog.getByRole('textbox',{name:'状态名称 2'}).fill('待审查');
+ // Select by visible label; IDs are generated at creation.
+ await dialog.getByRole('combobox',{name:'默认待处理状态'}).click();await page.getByRole('option',{name:'需求分析',exact:true}).click();
+ await dialog.getByRole('button',{name:'保存状态配置'}).click();await page.keyboard.press('Escape');
+ const snapshot=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('todo-workbench-v1')));
+ await expect.poll(async()=>(await snapshot()).lists.find(l=>l.id==='work').statusConfig?.rows.length).toBe(2);
+ await page.locator('[data-view-key=work]').click();
+ const row=page.locator('[data-row-id=status-task]');await expect(row.getByText('需求分析',{exact:true})).toBeVisible();await row.locator('.task-body').click();
+ const detail=page.getByRole('complementary',{name:'任务详情'});
+ await detail.getByRole('combobox',{name:'状态',exact:true}).click();await page.getByRole('option',{name:'待审查',exact:true}).click();
+ await expect.poll(async()=>(await snapshot()).tasks[0].stage).toBe('doing');expect((await snapshot()).tasks[0].status).toBe('pending');
+ await page.locator('.rail').getByRole('button',{name:'看板',exact:true}).click();
+ await chooseOption(page.getByRole('combobox',{name:'看板清单'}),'work');
+ const card=page.locator('[data-board-task=status-task]');
+ await expect(card).toBeVisible();await expect(page.locator('.board-column').first().getByRole('heading')).toContainText('需求分析');await expect(page.locator('[data-board-task=other-task]')).toHaveCount(0);
+ await expect(card.locator('..')).toBeVisible();
+ await card.getByRole('combobox',{name:'状态 状态任务'}).click();await page.getByRole('option',{name:'需求分析',exact:true}).click();
+ await expect.poll(async()=>(await snapshot()).tasks[0].stage).toBe('todo');
+ await expect(card.locator('xpath=ancestor::section[1]')).toContainText('需求分析');
+ await page.screenshot({path:'test-results/task-status-board.png',animations:'disabled'});
+ await settings('功能管理');await page.getByRole('switch',{name:'显示自定义状态'}).click();await page.keyboard.press('Escape');
+ await expect(page.getByRole('combobox',{name:'看板清单'})).toHaveCount(0);
+ expect((await snapshot()).tasks[0].customStage).toBeDefined();
+ await settings('功能管理');await page.getByRole('switch',{name:'显示自定义状态'}).click();await page.keyboard.press('Escape');
+ await expect(page.getByRole('combobox',{name:'看板清单'})).toBeVisible();
+});

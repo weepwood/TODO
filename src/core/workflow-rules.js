@@ -26,6 +26,7 @@ export function previewRules(data,rules,today,ids=null,diagnostics=null){
   const patch={},used=[],claimed={};
   for(const r of matches){let next={};if(r.action==='high'||r.action==='low')next={priority:r.action==='high'?3:1};else if(r.action==='doing'||r.action==='todo')next={stage:r.action};else if(r.action==='clear-date')next={date:'',anchor:null};else if(r.action!=='closeout'||validDate(t.date)&&t.date<=today){const date=r.action==='today'?today:shiftDay(today,1);if(validDate(date))next={date,anchor:Number(date.slice(-2))}}
    const field=Object.keys(next)[0];if(!field)continue;
+   if(field==='stage'&&t.customStage){diagnostics?.push({id:r.id,taskId:t.id,title:t.title,reason:'自定义状态由用户管理'});continue}
    if(field==='date'&&t.planLocked){diagnostics?.push({id:r.id,taskId:t.id,title:t.title,reason:'时间块已锁定'});continue}
    if(Object.hasOwn(claimed,field)){if(claimed[field].value!==next[field])diagnostics?.push({id:r.id,taskId:t.id,title:t.title,reason:'与优先规则 '+claimed[field].name+' 冲突'});continue}
    claimed[field]={value:next[field],name:r.name};if(t[field]!==next[field]){Object.assign(patch,next);used.push(r.name)}}

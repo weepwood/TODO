@@ -1,3 +1,4 @@
+import {hasCustomStatuses} from '../core/task-status.js';
 import {hasManualProgress} from '../core/task-progress.js';
 import {hasHabitFocus} from '../core/habit-focus.js';
 import {hasHabitLifecycle} from '../core/habit-lifecycle.js';
@@ -8,6 +9,7 @@ import {hasComplexRecurrence} from '../core/monthly-recurrence.js';
 import {STORAGE_KEY} from '../core/domain.js';
 export const CLOUD_WORKSPACE_MAX_BYTES=3500000;
 export function assertCloudCapacity(state){
+ if(hasCustomStatuses(state))throw Error("自定义状态实验数据禁止上传云端");
  if(hasManualProgress(state))throw Error('手动任务进度实验数据禁止上传云端');
  if(hasQuantityHabits(state)||hasHabitRhythm(state)||hasHabitLifecycle(state)||hasHabitFocus(state))throw Error("定量习惯实验数据禁止上传云端");
  if(state.reminderFollowUps!==undefined)throw Error('稍后与持续提醒实验数据禁止上传云端');

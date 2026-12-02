@@ -1,3 +1,4 @@
+import {taskStatusQA,hasCustomStatuses,validStatusConfig,validCustomStage} from './task-status.js';
 import {taskProgressQA,hasManualProgress,validManualProgress,resetProgress} from './task-progress.js';
 import {validHabitBinding,hasHabitFocus,validFocusCredits} from './habit-focus.js';
 import {validLifecycle,validHabitReminder,hasHabitLifecycle} from './habit-lifecycle.js';
@@ -47,7 +48,7 @@ export function nextOccurrence(task,key){
 }
 export function addOccurrence(tasks,task,date,index=(task.occurrenceIndex||1)+1){
  if(task.seriesHold||!validDate(date)||(task.repeatUntil&&date>task.repeatUntil)||(task.repeatCount>0&&index>task.repeatCount)||tasks.some(t=>series(t)===series(task)&&t.date===date&&(task.repeat!=='completion'||t.status==='pending'||t.previousId===task.id)))return tasks;
- const {activity,...content}=task;
+ const {activity,customStage,...content}=task;
  return [...tasks,{...content,...resetProgress(task),...(task.relativeReminders?{relativeReminders:task.relativeReminders.map(r=>({...r,sentFor:null}))}:{}),id:id(),seriesId:series(task),seriesStart:task.seriesStart||task.date,occurrenceIndex:index,previousId:task.id,date,...(task.planLocked!==undefined?{planLocked:false}:{}),...(task.planMinutes!==undefined?{planMinutes:null}:{}),...(task.planSegments!==undefined?{planSegments:[]}:{}),...(task.deadline!==undefined?{deadline:repeatDeadline(task,date)}:{}),status:'pending',stage:'todo',deletedAt:null,createdAt:new Date().toISOString(),completedAt:null,remindedAt:null,reminderAt:offsetDate(task.reminderAt,task.date,date),extraReminders:(task.extraReminders||[]).map(r=>({id:id(),at:offsetDate(r.at,task.date,date),sentAt:null})),checklist:task.checklist.map(c=>({...c,id:id(),done:false}))}]
 }
 // Fast-forward fixed daily/weekly series without iterating over years of missed dates.
@@ -101,7 +102,7 @@ export function reopenTask(tasks,taskId){
  const t=tasks.find(x=>x.id===taskId);
  if(!t||t.deletedAt||t.status==='pending')return tasks;
  if(tasks.some(x=>series(x)===series(t)&&x.id!==t.id&&!x.deletedAt&&(x.date>t.date||x.previousId===t.id||(x.occurrenceIndex||1)>(t.occurrenceIndex||1))))return tasks;
- return tasks.map(x=>x.id===taskId?{...x,status:'pending',stage:'todo',completedAt:null,repeat:'none',...(x.monthlyRule?{monthlyRule:null}:{}),...(x.seriesHold?{seriesHold:null}:{})}:x)
+ return tasks.map(x=>x.id===taskId?{...x,status:'pending',stage:'todo',customStage:undefined,completedAt:null,repeat:'none',...(x.monthlyRule?{monthlyRule:null}:{}),...(x.seriesHold?{seriesHold:null}:{})}:x)
 }
 export function matches(t,view,today=dayKey()){
  if(view==='trash')return !!t.deletedAt;
@@ -123,9 +124,10 @@ const obj=x=>!!x&&typeof x==='object'&&!Array.isArray(x);
 const unique=items=>new Set(items.map(x=>x.id)).size===items.length;
 function check(condition,message){if(!condition)throw new Error(message)}
 function records(a,name){check(Array.isArray(a)&&a.length<=100000&&a.every(x=>obj(x)&&str(x.id)&&x.id.length>0)&&unique(a),name+' 数据无效');return a}
-export function migrateState(input,{allowComplexRecurrence=complexRecurrenceQA,allowRelativeReminders=relativeRemindersQA,allowFollowups=followupQA,allowQuantityHabits=habitQuantityQA,allowTaskProgress=taskProgressQA}={}){
+export function migrateState(input,{allowComplexRecurrence=complexRecurrenceQA,allowRelativeReminders=relativeRemindersQA,allowFollowups=followupQA,allowQuantityHabits=habitQuantityQA,allowTaskProgress=taskProgressQA,allowTaskStatus=taskStatusQA}={}){
  check(obj(input)&&[1,2].includes(input.version),'不支持的数据版本');
  const base=initialState(),v={...base,...input,version:2};
+ check(allowTaskStatus||!hasCustomStatuses(v),'自定义状态实验数据仅可在隔离 QA 构建读取');
  check(allowTaskProgress||!hasManualProgress(v),'手动任务进度实验数据仅可在隔离 QA 构建读取');
  check(allowQuantityHabits||(!hasQuantityHabits(v)&&!hasHabitRhythm(v)&&!hasHabitLifecycle(v)&&!hasHabitFocus(v)),'定量习惯实验数据仅可在隔离 QA 构建读取');
  check((allowFollowups||v.reminderFollowUps===undefined)&&validFollowups(v.reminderFollowUps),'稍后与持续提醒实验数据仅可在隔离 QA 构建读取，且必须有效');
@@ -141,6 +143,7 @@ export function migrateState(input,{allowComplexRecurrence=complexRecurrenceQA,a
  for(const item of [...v.folders,...v.tags,...v.lists])check(str(item.name)&&item.name.trim(),'分类名称无效');
  check(v.lists.some(l=>l.id==='inbox'),'缺少收集箱');
  v.lists=v.lists.map(l=>({...l,folderId:v.folders.some(f=>f.id===l.folderId)?l.folderId:null,sections:records(l.sections??[],'分组')}));
+ for(const l of v.lists)check(validStatusConfig(l.statusConfig),'清单状态配置无效');
  for(const l of v.lists)for(const s of l.sections)check(str(s.name)&&s.name.trim(),'分组名称无效');
  v.tasks=records(v.tasks,'任务').map(t=>{
   check(str(t.title)&&str(t.notes)&&str(t.createdAt)&&['pending','completed','skipped'].includes(t.status)&&(!t.date||validDate(t.date))&&['none','daily','weekly','monthly','completion','workdays','weekdays',COMPLEX_MONTHLY].includes(t.repeat)&&['keep','skip'].includes(t.miss)&&Number.isInteger(t.priority)&&t.priority>=0&&t.priority<=3,'任务字段无效');
@@ -152,6 +155,7 @@ export function migrateState(input,{allowComplexRecurrence=complexRecurrenceQA,a
   check(validRelativeReminders(n.relativeReminders),'相对提醒规则无效');
   check(validBlock(n),'规划占位无效');
   if(n.planLocked&&n.planMinutes==null)n.planMinutes=Math.round(n.duration);
+  check(validCustomStage(n,list),'任务自定义状态无效');
   check(validManualProgress(n.manualProgress),'任务进度无效');
   check(validDeadline(n.deadline),'任务截止时间无效');
   check(n.points===undefined||validPoints(n.points),'任务积分无效');check(n.anchor===null||Number.isInteger(n.anchor)&&n.anchor>=1&&n.anchor<=31,'重复日期锚点无效');check(n.deletedAt===null||str(n.deletedAt),'回收站状态无效');check(n.seriesId===null||str(n.seriesId),'系列标识无效');check(Array.isArray(n.weekdays)&&n.weekdays.every(x=>Number.isInteger(x)&&x>=0&&x<=6)&&(!n.repeatUntil||validDate(n.repeatUntil))&&(!n.seriesStart||validDate(n.seriesStart))&&Number.isInteger(n.repeatCount)&&n.repeatCount>=0&&n.repeatCount<=100000&&Number.isInteger(n.occurrenceIndex)&&n.occurrenceIndex>=1,'扩展周期无效');
@@ -170,6 +174,7 @@ export function migrateState(input,{allowComplexRecurrence=complexRecurrenceQA,a
  check(v.focusConfig.planStrategy===undefined||PLAN_STRATEGIES.includes(v.focusConfig.planStrategy),'番茄拆分策略无效');
  v.focusConfig={...v.focusConfig,ignoreShortSessions:v.focusConfig.ignoreShortSessions!==false,...planningConfig(v.focusConfig)};
  v.templates=records(v.templates,'模板');for(const t of v.templates)check(str(t.name)&&obj(t.task)&&str(t.task.title)&&str(t.task.notes)&&(t.task.points===undefined||validPoints(t.task.points))&&Array.isArray(t.task.checklist)&&t.task.checklist.every(c=>obj(c)&&str(c.text)),'模板无效');
+ for(const t of v.templates)check(t.task.customStage===undefined,'模板不得绑定清单状态');
  for(const t of v.templates)check(validManualProgress(t.task.manualProgress),'模板任务进度无效');
  for(const t of v.templates)check(validRelativeReminders(t.task.relativeReminders),'模板相对提醒规则无效');
  for(const t of v.templates)check(t.task.repeat===COMPLEX_MONTHLY?allowComplexRecurrence&&validMonthlyRule(t.task.monthlyRule):t.task.monthlyRule==null,'模板复杂月度规则无效');
@@ -198,5 +203,5 @@ export function moveTaskToList(state,tid,listId,sectionId=null){
  const list=state.lists.find(l=>l.id===listId),task=state.tasks.find(t=>t.id===tid);
  if(!list||!task||task.deletedAt||task.status!=='pending'||(sectionId!==null&&!list.sections.some(s=>s.id===sectionId)))return state;
  if(task.listId===listId&&task.sectionId===sectionId)return state;
- return {...state,tasks:state.tasks.map(t=>t.id===tid?{...t,listId,sectionId}:t)};
+ return {...state,tasks:state.tasks.map(t=>t.id===tid?{...t,listId,sectionId,...(t.listId!==listId?{customStage:undefined}:{})}:t)};
 }

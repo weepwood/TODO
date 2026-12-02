@@ -12,7 +12,7 @@ const stamp=v=>str(v,40)&&Number.isFinite(Date.parse(v));
 const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const short=v=>String(v??'未设置').slice(0,160);
 const fields=[
- ['title','修改任务名称','property'],['priority','修改优先级','property'],['stage','修改状态','property'],['manualProgress','修改任务进度','property'],['listId','移动清单','property'],['sectionId','修改分组','property'],
+ ['title','修改任务名称','property'],['priority','修改优先级','property'],['stage','修改状态','property'],['customStage','修改自定义状态','property'],['manualProgress','修改任务进度','property'],['listId','移动清单','property'],['sectionId','修改分组','property'],
  ['date','调整计划日期','schedule'],['deadline','调整截止期限','schedule'],['time','调整计划时间','schedule'],['duration','修改预计时长','schedule'],['planMinutes','修改规划占位','schedule'],['planSegments','修改补充时间段','schedule'],['planLocked','修改时间块锁定','schedule'],['points','修改任务积分','property'],['reminderAt','修改提醒','schedule'],['extraReminders','修改额外提醒','schedule'],['relativeReminders','修改相对提醒','schedule'],
  ['repeat','修改重复规则','schedule'],['monthlyRule','修改复杂月度规则','schedule'],['interval','修改重复间隔','schedule'],['weekdays','修改重复星期','schedule'],['repeatUntil','修改重复截止','schedule'],['repeatCount','修改重复次数','schedule'],['miss','修改过期处理','schedule'],['reset','修改重置时间','schedule'],['seriesHold','修改系列暂停状态','schedule'],
  ['tags','修改标签','content'],['notes','修改备注','content'],['checklist','修改检查清单','content'],['links','修改关联链接','content'],['parentId','修改父任务','relation'],['dependsOn','修改前置任务','relation']
@@ -20,6 +20,7 @@ const fields=[
 const names={none:'不重复',daily:'每天',weekly:'每周',monthly:'每月','monthly-rule':'复杂月度',workdays:'工作日',weekdays:'指定星期',completion:'完成后按天',todo:'待处理',doing:'进行中',done:'已完成',keep:'保留',skip:'跳过'};
 const norm=(k,v)=>k==='points'?(v||0):k==='relativeReminders'?(v||[]).map(({id,anchor,minutes})=>({id,anchor,minutes})):k==='extraReminders'?(v||[]).map(r=>({id:r.id,at:r.at})):['tags','dependsOn','links','checklist','weekdays','planSegments'].includes(k)?v||[]:v??'';
 function describe(k,v,state,task){
+ if(k==='customStage')return v?short(state.lists.find(l=>l.id===v.listId)?.statusConfig?.rows.find(r=>r.id===v.id)?.name||'自定义状态'):'基础状态';
  if(k==='manualProgress')return v===''?'自动计算':v+'%';
  if(k==='priority')return ['无优先级','低优先级','中优先级','高优先级'][v]||'未设置';
  if(k==='listId')return short(state.lists.find(l=>l.id===v)?.name||v);

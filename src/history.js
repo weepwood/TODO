@@ -1,3 +1,4 @@
+import {reconcileCustomStatuses} from './core/task-status.js';
 import {useReducer,useCallback,useRef} from 'react';
 import {recordTaskChanges} from './core/task-activity.js';
 export function historyReducer(state,action){
@@ -8,6 +9,7 @@ export function historyReducer(state,action){
  }
  let data=typeof action.value==='function'?action.value(state.data):action.value;
  if(data===state.data)return state;
+ data=reconcileCustomStatuses(data);
  if(action.meta&&action.record!==false)data=recordTaskChanges(state.data,data,action.meta);
  if(action.type==='system')return {data,past:[],future:[]};
  if(action.type==='audit')return {...state,data};

@@ -4,7 +4,7 @@ import {normalizeModulePreferences,readModulePreferences,moduleVisible,setModule
 test('旧用户默认保留全部入口，损坏或未知设置安全降级',()=>{
  const p=readModulePreferences({getItem:()=>'{invalid'});
  assert.equal(p.autoCalendarRefresh,true);assert.ok(OPTIONAL_MODULES.every(k=>moduleVisible(p,k)));
- assert.deepEqual(normalizeModulePreferences({hidden:['tasks','board','board','unknown'],autoCalendarRefresh:false}),{hidden:['board'],autoCalendarRefresh:false,taskProgress:true});
+ assert.deepEqual(normalizeModulePreferences({hidden:['tasks','board','board','unknown'],autoCalendarRefresh:false}),{hidden:['board'],autoCalendarRefresh:false,taskProgress:true,customStatuses:true});
  assert.equal(moduleVisible(setModuleVisible(p,'tasks',false),'tasks'),true);
 });
 test('功能预设仅修改导航，不变更后台选项',()=>{
