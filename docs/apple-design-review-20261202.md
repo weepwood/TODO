@@ -72,3 +72,6 @@
 
 ## 日历多图层
 参考 Settings、Charts、Charting data、Accessibility、Layout、Typography、Color、Feedback 及 macOS/iOS 跨平台指导。保留高频日期/内容筛选，低频图层开关折叠；记录以文字前缀区分而非仅用颜色，默认行为不变，历史标记明确只读。检查桌面和390px截图，调整专注时长优先顺序。未全面验收系统辅助技术、全部主题与原生设备。
+
+## 日历显示配置
+参考 Settings、Layout、Typography、Color、Accessibility、Charts、Charting data、Feedback、macOS/iOS及跨平台指导。使用既有Modal、Segmented、SmartSelect和原生颜色输入，低频配置独立收纳；草稿预览、显式保存及取消、原配置恢复。保留任务清单语义配色，图例区分清单色与固定色，不以颜色作为唯一识别依据。浅色桌面/390px深色移动及更多门户截图复核，统一门户配色与密度。未全面验收系统辅助技术、全部颜色对比率、其他主题及原生。
