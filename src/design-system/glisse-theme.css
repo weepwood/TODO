@@ -77,3 +77,60 @@
 @media(prefers-reduced-transparency:reduce),(prefers-contrast:more),(forced-colors:active){
  :root[data-material=glisse] .app.v2:not(.compact-mobile)>.rail{background:var(--panel)}
 }
+
+/* Shared primitives: preserve the host's semantic classes and form contracts. */
+:root[data-material=glisse] .todo-glass-action.lg-button{
+ --lg-glass:var(--todo-glass-panel);
+ border-radius:999px;
+ flex-shrink:0;
+}
+:root[data-material=glisse] .todo-glass-action.primary{color:var(--accent-contrast)}
+:root[data-material=glisse] .todo-glass-action.secondary{color:var(--text)}
+:root[data-material=glisse] .todo-glass-action:focus-visible,
+:root[data-material=glisse] .todo-glass-switch:focus-visible,
+:root[data-material=glisse] .todo-glass-segment .lg-tab:focus-visible{
+ outline:2px solid var(--accent);outline-offset:2px;
+}
+:root[data-material=glisse] .todo-glass-switch{--lg-on:var(--accent);justify-self:end}
+:root[data-material=glisse] .todo-glass-segment.shared-segment{
+ display:inline-flex;align-items:center;gap:0;padding:0;background:none;min-width:0;max-width:100%;
+}
+:root[data-material=glisse] .todo-glass-segment>.lg-segmented{max-width:100%;min-width:0}
+:root[data-material=glisse] .todo-glass-segment .lg-tab{color:var(--text)}
+:root[data-material=glisse] .todo-glass-segment .lg-tab[data-selected]{color:var(--accent-text)}
+:root[data-material=glisse] :is(.dropdown,.smart-select-content,.date-popover:not(.date-picker-inline),.time-picker-popover,.datetime-popover,.color-picker-popover){
+ background:color-mix(in srgb,var(--bg) 94%,transparent);
+ border-color:var(--todo-glass-border);
+ box-shadow:var(--shadow),inset 0 1px 0 var(--todo-glass-border);
+ backdrop-filter:blur(18px);
+}
+:root[data-material=glisse] .dialog:not([data-sheet=true]){
+ background:color-mix(in srgb,var(--bg) 96%,transparent);
+ border:1px solid var(--todo-glass-border);
+ backdrop-filter:blur(18px);
+}
+:root[data-material=glisse] :is(.stat-card,.focus-card,.board-column,.matrix-quadrant,.calendar-wrap,.planner){
+ --surface-subtle:color-mix(in srgb,var(--panel) 84%,transparent);
+ --surface-border:1px solid var(--todo-glass-border);
+}
+@media(prefers-reduced-transparency:reduce),(prefers-contrast:more),(forced-colors:active){
+ :root[data-material=glisse] :is(.dropdown,.smart-select-content,.date-popover:not(.date-picker-inline),.time-picker-popover,.datetime-popover,.color-picker-popover,.dialog:not([data-sheet=true])){
+  background:var(--bg);border-color:var(--line);backdrop-filter:none;
+ }
+}
+
+/* The shared action group is deliberately flat/frosted, not a live backdrop
+   filter. This prevents duplicate blurred label layers during press warmup. */
+:root[data-material=glisse] .todo-glass-action.lg-button{
+ backdrop-filter:none;-webkit-backdrop-filter:none;
+ font-size:var(--control-font);
+}
+:root[data-material=glisse] .todo-glass-action.secondary{
+ background-color:var(--todo-glass-panel);
+ border:1px solid var(--line);
+}
+:root[data-material=glisse] .todo-glass-action.secondary:not(:disabled):hover{background-color:var(--hover)}
+:root[data-material=glisse] .todo-glass-segment .lg-tab{font-size:var(--control-font)}
+@media(max-width:860px),(pointer:coarse){
+ :root[data-material=glisse] .todo-glass-action.lg-button{min-height:var(--control-touch-height)}
+}

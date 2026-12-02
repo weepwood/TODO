@@ -28,10 +28,10 @@ test('旧外观默认经典，启用真实玻璃材质，刷新保留并可恢�
  await expect(page.locator('html')).toHaveAttribute('data-material','glisse');
  await closeSettings(page);
  await expect(page.locator('.toolbar .lg-glass.todo-glass-layer')).toBeVisible();
- await expect(page.locator('.toolbar .todo-glass-action')).toHaveAccessibleName('新建任务');
+ await expect(page.getByRole('button',{name:'新建任务',exact:true}).and(page.locator('.todo-glass-action'))).toHaveAccessibleName('新建任务');
  await expect(page.locator('[data-glisse-backdrop]')).toBeVisible();
  await expect.poll(()=>page.locator('[data-glisse-backdrop]').evaluate(el=>el.complete&&el.naturalWidth>0)).toBe(true);
- await expect(page.locator('.todo-glass-search.lg-button')).toHaveAccessibleName('全局搜索');
+ await expect(page.getByRole('button',{name:'全局搜索',exact:true}).and(page.locator('.todo-glass-search.lg-button'))).toHaveAccessibleName('全局搜索');
  await page.screenshot({path:'test-results/glisse-light.png',animations:'disabled'});
  await page.getByRole('button',{name:'新建任务',exact:true}).click();
  await expect(page.getByRole('dialog')).toBeVisible();
@@ -55,7 +55,7 @@ test('旧外观默认经典，启用真实玻璃材质，刷新保留并可恢�
 test('深色玻璃保持任务操作，强制颜色时隐藏装饰层',async({page})=>{
  await seed(page,{theme:'dark',material:'glisse'});
  await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
- await expect(page.locator('.toolbar .todo-glass-action')).toBeVisible();
+ await expect(page.getByRole('button',{name:'新建任务',exact:true}).and(page.locator('.todo-glass-action'))).toBeVisible();
  const input=page.getByRole('textbox',{name:'新任务名称'});
  await input.fill('新增玻璃任务');await input.press('Enter');
  await expect(page.locator('.task-body').filter({hasText:'新增玻璃任务'})).toBeVisible();
