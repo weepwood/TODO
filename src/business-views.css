@@ -139,3 +139,6 @@
 .custom-status-row>.quantity-habit-actions{grid-column:1/-1;justify-content:flex-end}
 .task-row-meta>.custom-status-label{overflow:hidden;text-overflow:ellipsis;max-width:96px}
 @media(max-width:600px){.custom-status-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.custom-status-row>input{grid-column:1/-1}}
+.board-field-options{display:flex;flex-wrap:wrap;gap:4px 14px;flex-basis:100%;padding:8px;border:1px solid var(--line);border-radius:var(--radius-control)}
+.board-field-options .custom-field-choice{min-height:32px}
+@media(max-width:860px),(pointer:coarse){.board-field-options .custom-field-choice{min-height:44px}}

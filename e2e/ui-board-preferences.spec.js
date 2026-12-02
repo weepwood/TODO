@@ -1,0 +1,27 @@
+import {test,expect} from '@playwright/test';
+import {initialState,newTask,dayKey} from '../src/domain.js';
+import {chooseOption} from './select-helper.js';
+test('看板优先级、清单分组、卡片字段和持久化',async({page})=>{
+ const s=initialState();s.tasks=[{...newTask('开发任务','work',dayKey(),'a'),priority:3,duration:45},{...newTask('普通任务','personal',dayKey(),'b'),priority:0}];
+ await page.addInitScript(d=>{if(!localStorage.getItem('todo-workbench-v1'))localStorage.setItem('todo-workbench-v1',JSON.stringify(d))},s);
+ await page.goto('/');await page.locator('.rail').getByRole('button',{name:'看板',exact:true}).click();
+ const grouping=page.getByRole('combobox',{name:'看板分组'});
+ await chooseOption(grouping,'priority');
+ const card=page.locator('[data-board-task=a]');
+ await expect(page.locator('[data-lane-key="priority:3"] [data-board-task=a]')).toBeVisible();
+ await chooseOption(card.getByRole('combobox',{name:'分组 开发任务'}),'priority:1');
+ await expect(page.locator('[data-lane-key="priority:1"] [data-board-task=a]')).toBeVisible();
+ await chooseOption(grouping,'list');
+ await expect(page.locator('[data-lane-key="list:work"] [data-board-task=a]')).toBeVisible();
+ await chooseOption(card.getByRole('combobox',{name:'分组 开发任务'}),'list:personal');
+ await expect(page.locator('[data-lane-key="list:personal"] [data-board-task=a]')).toBeVisible();
+ await page.getByRole('button',{name:'卡片字段',exact:true}).click();
+ const options=page.getByRole('group',{name:'看板卡片字段'});
+ await options.getByRole('checkbox',{name:'计划日期',exact:true}).uncheck();
+ await options.getByRole('checkbox',{name:'预计工时',exact:true}).check();
+ await expect(card.getByText('预计 45 分钟')).toBeVisible();await expect(card.getByText(dayKey(),{exact:true})).toHaveCount(0);
+ await page.screenshot({path:'test-results/board-preferences.png',animations:'disabled'});
+ await page.reload();await page.locator('.rail').getByRole('button',{name:'看板',exact:true}).click();
+ await expect(page.locator('[data-lane-key="list:personal"] [data-board-task=a]')).toBeVisible();await expect(card.getByText('预计 45 分钟')).toBeVisible();
+ await chooseOption(grouping,'status');await expect(page.locator('[data-lane-key=todo] [data-board-task=a]')).toBeVisible();
+});
