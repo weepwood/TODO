@@ -1,0 +1,79 @@
+/* Material is orthogonal to color mode; classic tokens and layout remain intact. */
+.material-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.material-options button{display:grid;gap:5px;text-align:left;padding:8px;border:1px solid var(--line);border-radius:10px;min-width:0}
+.material-options button[aria-pressed=true]{border-color:var(--accent);background:var(--active)}
+.material-options small{font-size:11px;line-height:1.4}
+.material-swatch{height:46px;display:flex;align-items:stretch;gap:4px;padding:5px;border-radius:6px;background:#e2e6ed}
+.material-swatch i{display:block;border-radius:4px;background:#fff;flex:1}
+.material-swatch i:first-child{flex:.35;background:#cbd2dd}
+.material-swatch i:last-child{flex:.6}
+.material-swatch[data-material-preview=glisse]{background:linear-gradient(125deg,#afc9e6,#e2d7ef)}
+.material-swatch[data-material-preview=glisse] i{background:#ffffff85;border:1px solid #ffffffb0;box-shadow:0 1px 4px #35476122;border-radius:7px}
+
+:root[data-material=glisse]{
+ --lg-fill:var(--accent);--lg-foreground:var(--text);--lg-corner-shape:squircle;
+ --lg-glass-bend:.35;--lg-glass-dispersion:.25;--lg-rim-shine:.75;
+ --todo-glass-panel:rgb(255 255 255 / .72);--todo-glass-content:rgb(255 255 255 / .89);
+ --todo-glass-border:rgb(255 255 255 / .72);--todo-glass-shadow:0 4px 18px #253c5a12;
+ --radius-control:10px;--radius-surface:14px;--popup-radius:14px;
+}
+:root[data-material=glisse][data-theme=dark]{
+ --todo-glass-panel:rgb(28 32 43 / .80);--todo-glass-content:rgb(28 30 39 / .92);
+ --todo-glass-border:rgb(255 255 255 / .13);--todo-glass-shadow:0 4px 18px #0003;
+}
+@media(prefers-color-scheme:dark){
+ :root[data-material=glisse][data-theme=system]{
+ --todo-glass-panel:rgb(28 32 43 / .80);--todo-glass-content:rgb(28 30 39 / .92);
+ --todo-glass-border:rgb(255 255 255 / .13);--todo-glass-shadow:0 4px 18px #0003;
+ }}
+:root[data-material=glisse] .app.v2{position:relative;isolation:isolate;background:var(--bg)}
+.todo-glisse-backdrop{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-1;pointer-events:none;user-select:none}
+:root[data-material=glisse] .app.v2>.rail,
+:root[data-material=glisse] .app.v2>.sidebar,
+:root[data-material=glisse] .app.v2>.details{background:var(--todo-glass-panel);border-color:var(--todo-glass-border)}
+:root[data-material=glisse] .app.v2>.workspace{background:var(--todo-glass-content)}
+:root[data-material=glisse] .v2 .toolbar,
+:root[data-material=glisse] .v2.compact-mobile .mobile-nav{position:relative;isolation:isolate;background:transparent;border-color:var(--todo-glass-border)}
+:root[data-material=glisse] .todo-glass-layer{position:absolute;inset:3px 5px;z-index:-1;pointer-events:none;border-radius:14px}
+:root[data-material=glisse] .v2.compact-mobile .mobile-nav .todo-glass-layer{border-radius:20px}
+:root[data-material=glisse] .v2 .toolbar .todo-glass-action{border-radius:999px;box-shadow:none}
+:root[data-material=glisse] .v2 .rail button,
+:root[data-material=glisse] .v2 .sidebar .nav-row{border-radius:11px}
+:root[data-material=glisse] .v2 .quick-add{background:var(--todo-glass-panel);border-color:var(--todo-glass-border);box-shadow:var(--todo-glass-shadow);border-radius:14px}
+:root[data-material=glisse] .v2 .task-row{border-radius:9px}
+:root[data-material=glisse] .v2 .task-row.selected{background:var(--active)}
+:root[data-material=glisse] .dialog:not([data-sheet=true]),
+:root[data-material=glisse] .dropdown{border-radius:var(--popup-radius);box-shadow:var(--shadow)}
+:root[data-material=glisse] .appearance-live-preview{background:var(--todo-glass-panel);border-radius:14px}
+@media(prefers-reduced-transparency:reduce),(prefers-contrast:more),(forced-colors:active){
+ :root[data-material=glisse]{--todo-glass-panel:var(--panel);--todo-glass-content:var(--bg);--todo-glass-border:var(--line);--todo-glass-shadow:none}
+ :root[data-material=glisse] .todo-glisse-backdrop,:root[data-material=glisse] .todo-glass-layer{display:none}
+ :root[data-material=glisse] .v2 .toolbar,:root[data-material=glisse] .v2.compact-mobile .mobile-nav{background:var(--panel)}
+}
+
+/* Broad panes use Glisse's documented frost mode. A flat fallback avoids
+   large-surface optical artifacts and leaves refraction to small controls. */
+:root[data-material=glisse] .todo-glass-layer{
+ --lg-glass:var(--todo-glass-panel);
+ border-radius:16px;
+ box-shadow:inset 0 0 0 1px var(--todo-glass-border),var(--todo-glass-shadow);
+}
+:root[data-material=glisse] .v2 .toolbar .todo-glass-action{color:var(--accent-contrast)}
+:root[data-material=glisse] .v2 .toolbar .todo-glass-search{flex:none;--lg-glass:var(--todo-glass-panel)}
+:root[data-material=glisse] .app.v2:not(.compact-mobile)>.rail{background:transparent;border-right:0}
+:root[data-material=glisse] .app.v2:not(.compact-mobile)>.sidebar{
+ margin:8px 0 8px 0;border:1px solid var(--todo-glass-border);border-radius:18px;
+ box-shadow:var(--todo-glass-shadow);
+}
+:root[data-material=glisse] .app.v2:not(.compact-mobile)[data-sidebar-hidden=true]>.sidebar{margin:0;border:0}
+:root[data-material=glisse] .app.v2:not(.compact-mobile)>.workspace{
+ margin:8px 6px;border:1px solid var(--todo-glass-border);border-radius:18px;overflow:hidden;
+}
+:root[data-material=glisse] .app.v2:not(.compact-mobile)>.details{
+ margin:8px 8px 8px 0;width:auto;border:1px solid var(--todo-glass-border);border-radius:18px;
+ box-shadow:var(--todo-glass-shadow);
+}
+:root[data-material=glisse] .app.v2:not(.compact-mobile)[data-detail-visible]:not([data-detail-visible=true])>.details{margin:0;border:0}
+@media(prefers-reduced-transparency:reduce),(prefers-contrast:more),(forced-colors:active){
+ :root[data-material=glisse] .app.v2:not(.compact-mobile)>.rail{background:var(--panel)}
+}

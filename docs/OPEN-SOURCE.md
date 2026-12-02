@@ -26,6 +26,7 @@
 | @tiptap/starter-kit | 3.35.0 | MIT | LICENSE.md | 现有依赖；保留 |
 | @uiw/react-md-editor | 4.2.4 | MIT | 未发现 | 现有依赖；保留 |
 | date-fns | 4.4.0 | MIT | LICENSE.md | 现有依赖；保留 |
+| glisse | 1.0.2 | MIT | LICENSE | 可选液态玻璃主题；使用真实 Glass / Button；保留原有业务交互 |
 | ical.js | 2.2.1 | MPL-2.0 | LICENSE | 现有依赖；保留 |
 | lucide-react | 0.468.0 | ISC | LICENSE | 现有依赖；保留 |
 | react | 19.3.1 | MIT | LICENSE | 现有依赖；保留 |
