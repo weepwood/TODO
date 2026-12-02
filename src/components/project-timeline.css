@@ -93,3 +93,34 @@
 .timeline-relation-item button,.timeline-relation-item small{white-space:normal;overflow-wrap:anywhere;text-align:start}
 .timeline-relation-item small{color:var(--muted);font-size:var(--font-caption)}
 @media(max-width:860px),(pointer:coarse){.timeline-relation-button{min-height:44px;min-width:36px}.timeline-relation-item button{min-height:44px}}
+.timeline-phase-overview>div{max-height:260px;overflow:auto}
+.timeline-phase-summary{display:grid;gap:3px;border-bottom:1px solid var(--line);padding:7px 2px;font-size:var(--font-caption);color:var(--muted);overflow-wrap:anywhere}
+.timeline-phase-summary strong{color:var(--text);font-size:var(--font-body)}
+.timeline-phase-row{min-height:36px;background:var(--surface-subtle);font-size:var(--font-caption)}
+.timeline-phase-row .timeline-name{background:var(--surface-subtle);font-weight:600;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;display:block}
+.timeline-phase-count{grid-column:2/-1;grid-row:1;padding:6px 10px;color:var(--muted)}
+.timeline-milestone-button{flex:none}
+.timeline-milestone-button[aria-pressed=true]{color:var(--accent-text);background:var(--active)}
+.timeline-milestone-row{min-height:48px}
+.timeline-milestone-marker{grid-row:1;z-index:2;display:grid;place-items:center;justify-self:center;background:transparent;border:0;padding:0;min-width:0;min-height:32px;color:var(--accent-text)}
+.timeline-milestone-marker svg{fill:var(--active)}
+.timeline-milestone-marker[data-milestone-state=overdue]{color:var(--danger,#b54a45)}
+.timeline-milestone-marker[data-milestone-state=completed] svg{fill:currentColor}
+.timeline-milestone-manager>small{display:block;margin-top:8px}
+.timeline-milestone-manager>div{max-height:260px;overflow:auto}
+@media(max-width:860px),(pointer:coarse){.timeline-milestone-button{min-width:36px;min-height:44px}.timeline-milestone-marker{min-height:44px}.timeline-phase-count{font-size:10px}}
+.timeline-phase-row{min-height:43px}
+.timeline-phase-row .timeline-name{display:grid;align-content:center;gap:2px}
+.timeline-phase-row .timeline-name strong,.timeline-phase-row .timeline-name small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.timeline-phase-row .timeline-name small{font-weight:400;color:var(--muted)}
+.timeline-phase-span{grid-row:1;position:relative;min-height:12px;margin-inline:2px;border-radius:3px;background:var(--active);border:1px solid var(--accent);overflow:hidden}
+.timeline-phase-span span{position:absolute;inset:0 auto 0 0;background:var(--accent);opacity:.5}
+.timeline-unplanned-row{display:flex;align-items:center;gap:6px;min-width:0}
+.timeline-unplanned-row .timeline-unplanned-task{flex:1}
+.timeline-milestone-row .timeline-milestone-marker{width:100%;max-width:44px}
+.timeline-milestone-marker svg{flex-shrink:0;max-width:100%}
+@media(max-width:860px),(pointer:coarse){
+.timeline-name[data-dual-actions=true]{display:grid;grid-template-columns:1fr 1fr;gap:0 4px}
+.timeline-name[data-dual-actions=true] .timeline-task-name{grid-column:1/-1;width:100%;min-height:32px}
+.timeline-name[data-dual-actions=true] .timeline-relation-button,.timeline-name[data-dual-actions=true] .timeline-milestone-button{justify-self:center}
+}

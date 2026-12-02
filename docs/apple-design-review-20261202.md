@@ -57,3 +57,6 @@
 
 ## 时间线依赖关系
 参考 Charts、Layout、Accessibility、Typography、Color、Scroll views、Feedback、macOS/iOS与跨平台原则；连接线按需显示，不依赖颜色区分日期冲突（虚线及文字），以直接关联聚焦减少干扰，窄屏保留文字详情及打开任务的替代路径。实际桌面、390px截图检查及刷新恢复回归完成。完整辅助技术、密集连线可读性、全部主题和原生设备未验收。
+
+## 时间线阶段与里程碑
+参考 Charts、Layout、Accessibility、Typography、Color、Feedback、Modality、Pickers、macOS/iOS及跨平台指导。阶段归纳既有分组，完成率与已记录进度覆盖分别注明；低频概览折叠，里程碑通过独立形状及文字传达日期和状态，日期编辑复用现有面板、取消及焦点恢复。核对桌面与390px截图后补齐节点日期网格和窄屏双按钮布局。未全面验证组合密集布局、所有主题、系统辅助技术及原生。
