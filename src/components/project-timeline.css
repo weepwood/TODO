@@ -163,3 +163,21 @@
 .timeline-row[data-risk-level=high] .timeline-task-name small{color:var(--danger,#b54a45);font-weight:650}
 .timeline-row[data-risk-level=watch] .timeline-task-name small{font-weight:650}
 @media(max-width:860px),(pointer:coarse){.timeline-risk-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}.timeline-risk-item button{min-height:44px}}
+.timeline-preset-trigger{max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.timeline-display-settings{min-width:0;flex-basis:100%;font-size:var(--font-caption)}
+.timeline-display-settings summary{cursor:pointer;display:list-item;width:fit-content;padding:6px 0;color:var(--muted)}
+.timeline-display-settings>div{display:flex;gap:8px 14px;flex-wrap:wrap;align-items:center;padding:6px 8px;background:var(--surface-subtle);border:1px solid var(--line);border-radius:var(--radius-control)}
+.timeline-preset-row{display:flex;align-items:center;gap:4px;min-width:0}
+.timeline-preset-apply{flex:1;justify-content:space-between;min-width:0;text-align:start}
+.timeline-preset-apply span{overflow-wrap:anywhere;white-space:normal;min-width:0}
+.timeline-overview{border:1px solid var(--line);border-radius:var(--radius-control);padding:10px;display:grid;gap:8px;min-width:0}
+.timeline-overview-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.timeline-overview-metrics>div{display:grid;gap:4px;background:var(--surface-subtle);padding:8px;border-radius:5px}
+.timeline-overview-metrics strong{font-size:16px;font-variant-numeric:tabular-nums}
+.timeline-overview-metrics small,.timeline-weighted small{font-size:var(--font-caption);color:var(--muted)}
+.timeline-overview-bar{display:flex;height:6px;border-radius:4px;overflow:hidden;background:var(--surface-subtle)}
+.timeline-overview-bar [data-stage=completed]{background:var(--accent)}
+.timeline-overview-bar [data-stage=doing]{background:var(--accent);opacity:.48}
+.timeline-overview-bar [data-stage=todo]{background:var(--muted);opacity:.26}
+.timeline-weighted{display:grid;gap:4px;font-size:var(--font-caption)}
+@media(max-width:860px),(pointer:coarse){.timeline-display-settings summary,.timeline-display-settings label,.timeline-preset-row button{min-height:44px}.timeline-overview-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}

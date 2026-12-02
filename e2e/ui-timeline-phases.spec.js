@@ -2,7 +2,7 @@ import {test,expect} from '@playwright/test';
 import {initialState,newTask,dayKey,shiftDay} from '../src/domain.js';
 const qa=process.env.TODO_TASK_PERIOD_QA==='1';
 function seed(){const s=initialState(),today=dayKey();s.lists.find(l=>l.id==='work').sections=[{id:'design',name:'设计'},{id:'dev',name:'开发'}];s.tasks=[{...newTask('实现功能','work',today,'a'),sectionId:'dev',checklist:[{id:'c1',text:'A',done:true},{id:'c2',text:'B',done:false}],...(qa?{taskPeriod:{start:today,end:shiftDay(today,3)}}:{})},{...newTask('已完成设计','work',shiftDay(today,-2),'b'),sectionId:'design',status:'completed',completedAt:new Date().toISOString()},{...newTask('未安排验收','work','','c'),sectionId:'dev'},{...newTask('设计稿','work',shiftDay(today,2),'d'),sectionId:'design'}];return s}
-async function setup(page,s,mobile=false){await page.addInitScript(d=>{if(!localStorage.getItem('todo-workbench-v1'))localStorage.setItem('todo-workbench-v1',JSON.stringify(d))},s);await page.goto('/');if(mobile){await page.locator('.mobile-nav').getByRole('button',{name:'更多',exact:true}).click();await page.getByRole('button',{name:'项目时间线',exact:true}).click()}else await page.locator('.rail').getByRole('button',{name:'项目时间线',exact:true}).click()}
+async function setup(page,s,mobile=false){await page.addInitScript(d=>{if(!localStorage.getItem('todo-workbench-v1'))localStorage.setItem('todo-workbench-v1',JSON.stringify(d))},s);await page.goto('/');if(mobile){await page.locator('.mobile-nav').getByRole('button',{name:'更多',exact:true}).click();await page.getByRole('button',{name:'项目时间线',exact:true}).click()}else await page.locator('.rail').getByRole('button',{name:'项目时间线',exact:true}).click();await page.locator('.timeline-display-settings summary').click()}
 const snapshot=page=>page.evaluate(()=>JSON.parse(localStorage.getItem('todo-workbench-v1')).tasks);
 test('阶段按既有分组排序，汇总含未显示的完成任务；标记独立、取消、恢复、删除',async({page})=>{
  const s=seed();await setup(page,s);
@@ -19,7 +19,7 @@ test('阶段按既有分组排序，汇总含未显示的完成任务；标记�
  await expect(page.locator('[data-milestone-task=c] button[data-milestone-state]')).toHaveAttribute('data-milestone-state','overdue');
  await page.screenshot({path:'test-results/timeline-phases-desktop.png',animations:'disabled'});
  await toggle.uncheck();await expect(page.locator('[data-milestone-task]')).toHaveCount(0);await toggle.check();await expect(page.locator('[data-milestone-task]')).toHaveCount(2);
- await page.reload();await page.locator('.rail').getByRole('button',{name:'项目时间线',exact:true}).click();await expect(groups).toBeChecked();await expect(toggle).toBeChecked();await expect(page.locator('[data-milestone-task]')).toHaveCount(2);
+ await page.reload();await page.locator('.rail').getByRole('button',{name:'项目时间线',exact:true}).click();await page.locator('.timeline-display-settings summary').click();await expect(groups).toBeChecked();await expect(toggle).toBeChecked();await expect(page.locator('[data-milestone-task]')).toHaveCount(2);
  await page.getByText('管理里程碑 · 2 项',{exact:true}).click();await page.locator('.timeline-milestone-manager').getByRole('button',{name:/实现功能/}).click();await dialog.getByRole('button',{name:'移除标记'}).click();
  await expect(page.locator('[data-milestone-task=a]')).toHaveCount(0);await expect(page.locator('[data-milestone-task=c]')).toHaveCount(1);
  expect((await snapshot(page)).map(t=>[t.id,t.date,t.deadline,t.taskPeriod,t.status,t.sectionId])).toEqual(s.tasks.map(t=>[t.id,t.date,t.deadline,t.taskPeriod,t.status,t.sectionId]));

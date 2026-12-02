@@ -1,3 +1,7 @@
+import {TIMELINE_DISPLAY_OPTIONS} from '../core/timeline-view-presets.js';
+import {projectOverview} from '../core/timeline-overview.js';
+import TimelineViewPresets from './TimelineViewPresets.jsx';
+import TimelineOverview from './TimelineOverview.jsx';
 import {projectRisks,RISK_LABELS} from '../core/timeline-risk.js';
 import TimelineRisk from './TimelineRisk.jsx';
 import {analyzeCPM} from '../core/timeline-cpm.js';
@@ -25,13 +29,14 @@ function Pager({page,onChange,label}){
 }
 export default function ProjectTimeline({data,today,select,selected,showPeriods,showProgress,storage,compact,blocked,onPeriodChange}){
  const [prefs,setPrefs]=useState(()=>readTimelinePreferences(storage)),[prefsError,setPrefsError]=useState(false);
- const [start,setStart]=useState(()=>timelineStartFor(shiftDay(today,-7),prefs.scale)||today),[listId,setListId]=useState(''),[completed,setCompleted]=useState(false),[page,setPage]=useState(0),[unPage,setUnPage]=useState(0);
+ const [start,setStart]=useState(()=>timelineStartFor(shiftDay(today,-7),prefs.scale)||today),[listId,setListId]=useState(''),[page,setPage]=useState(0),[unPage,setUnPage]=useState(0);
  const [editing,setEditing]=useState(false),[draft,setDraft]=useState(null),[receipt,setReceipt]=useState(null),[notice,setNotice]=useState('');
  const [relationFocus,setRelationFocus]=useState(null),[milestoneDraft,setMilestoneDraft]=useState(null);
  const milestoneTrigger=useRef(null),milestoneToggle=useRef(null);
  const openMilestone=(taskId,date,trigger)=>{milestoneTrigger.current=trigger;setMilestoneDraft({taskId,date})};
- const restoreMilestoneFocus=()=>{const trigger=milestoneTrigger.current;(trigger?.isConnected?trigger:milestoneToggle.current?.querySelector('input'))?.focus()};
+ const restoreMilestoneFocus=()=>{const trigger=milestoneTrigger.current,settings=milestoneToggle.current?.closest('details');(trigger?.isConnected?trigger:settings?.open?milestoneToggle.current?.querySelector('input'):settings?.querySelector('summary'))?.focus()};
  const scroll=useRef(null),restoreAnchor=useRef(null),editToggle=useRef(null),focusTask=useRef(null),lastSaved=useRef(null),scope=data.lists.some(l=>l.id===listId)?listId:'';
+ const completed=prefs.completed;
  const days=TIMELINE_SCALES[prefs.scale].days,width=timelineDayWidth(prefs);
  const window=useMemo(()=>timelineWindow(timelineStartFor(start,prefs.scale),days),[start,prefs.scale,days]);
  const canEdit=showPeriods&&!blocked&&editing;
@@ -54,6 +59,7 @@ export default function ProjectTimeline({data,today,select,selected,showPeriods,
  useEffect(()=>{if(!prefs.risk)return;const tick=()=>setRiskMinute(Math.floor(Date.now()/60000));tick();const timer=setInterval(tick,15000);globalThis.addEventListener('focus',tick);return()=>{clearInterval(timer);globalThis.removeEventListener('focus',tick)}},[prefs.risk]);
  const risk=useMemo(()=>prefs.risk&&!canEdit?projectRisks(data.tasks,{scope,periods:showPeriods,progress:showProgress,marks:prefs.showMilestones?prefs.milestones:[],criticalIds:cpm?.criticalIds,now:new Date(riskMinute*60000)}):null,[prefs.risk,prefs.showMilestones,prefs.milestones,canEdit,data.tasks,scope,showPeriods,showProgress,cpm,riskMinute,today]);
  const riskMap=useMemo(()=>new Map(risk?.rows.map(r=>[r.task.id,r])||[]),[risk]);
+ const overview=useMemo(()=>prefs.overview?projectOverview(data.tasks,{scope,progress:showProgress}):null,[prefs.overview,data.tasks,scope,showProgress]);
  const showRelations=prefs.dependencies&&!canEdit;
  const graph=useMemo(()=>showRelations?timelineDependencies(data.tasks,result.rows,visible.rows,{periods:showPeriods}):null,[showRelations,data.tasks,result.rows,visible.rows,showPeriods]);
  const hasIncident=id=>{const row=graph?.incidents.get(id);return !!(row&&(row.incoming.length||row.outgoing.length))};
@@ -69,7 +75,10 @@ export default function ProjectTimeline({data,today,select,selected,showPeriods,
   const anchor=timelineAnchor(window,scroll.current?.scrollLeft||0,width);
   try{storage.setItem(TIMELINE_PREFS_KEY,JSON.stringify(next));setPrefsError(false)}catch{setPrefsError(true);return false}
   if(next.scale!==prefs.scale||next.zoom!==prefs.zoom)restoreAnchor.current=anchor;
-  if(next.phases!==prefs.phases)setPage(0);
+  if(next.phases!==prefs.phases||next.completed!==prefs.completed)setPage(0);
+  if(next.completed!==prefs.completed)setUnPage(0);
+  if(next.dependencies!==prefs.dependencies)setRelationFocus(null);
+  if(!next.showMilestones)setMilestoneDraft(null);
   if(next.scale!==prefs.scale){setStart(timelineStartFor(anchor.date,next.scale));setPage(0)}
   setPrefs(next);return true;
  };
@@ -79,18 +88,20 @@ export default function ProjectTimeline({data,today,select,selected,showPeriods,
  <div className="timeline-toolbar">
  <SmartSelect aria-label="时间线清单" value={scope} onValueChange={changeScope}><SelectOption value="">全部清单</SelectOption>{data.lists.map(l=><SelectOption key={l.id} value={l.id}>{l.name}</SelectOption>)}</SmartSelect>
  <div className="timeline-date-nav"><button type="button" className="icon-button" aria-label="上一时间段" disabled={!timelineWindow(shiftDay(window.start,-days),days)} onClick={()=>move(-1)}><ChevronLeft size={18}/></button><DateControl label="时间线开始日期" value={window.start} onChange={changeStart}/><button type="button" className="icon-button" aria-label="下一时间段" disabled={!timelineWindow(shiftDay(window.start,days),days)} onClick={()=>move(1)}><ChevronRight size={18}/></button><button type="button" className="secondary compact" onClick={()=>changeStart(timelineStartFor(today,prefs.scale))}>今天</button></div>
- <label className="custom-field-choice timeline-completed"><CheckInput checked={completed} onChange={e=>{setCompleted(e.target.checked);setPage(0);setUnPage(0)}}/>显示已完成</label>
+ <label className="custom-field-choice timeline-completed"><CheckInput checked={completed} onChange={e=>changePreferences({completed:e.target.checked})}/>显示已完成</label>
  </div>
  <div className="timeline-scale-toolbar">
  <Segmented label="时间线尺度" options={[{value:'day',label:'日'},{value:'week',label:'周'},{value:'month',label:'月'}]} value={prefs.scale} onValueChange={scale=>changePreferences({scale})}/>
  <div className="timeline-zoom"><button className="icon-button" type="button" aria-label="缩小时间线" disabled={prefs.zoom<=60} onClick={()=>changePreferences({zoom:prefs.zoom-10})}><ZoomOut size={16}/></button><input type="range" min="60" max="160" step="1" value={prefs.zoom} aria-label="时间线缩放" aria-valuetext={prefs.zoom+'%'} onChange={e=>changePreferences({zoom:Number(e.target.value)})}/><button className="icon-button" type="button" aria-label="放大时间线" disabled={prefs.zoom>=160} onClick={()=>changePreferences({zoom:prefs.zoom+10})}><ZoomIn size={16}/></button><button type="button" className="secondary compact timeline-zoom-value" aria-label="重置时间线缩放" onClick={()=>changePreferences({zoom:100})}>{prefs.zoom}%</button></div>
- {showPeriods&&<button type="button" ref={editToggle} className="secondary compact timeline-edit-toggle" aria-pressed={canEdit} disabled={blocked} onClick={()=>{drag.cancel();setEditing(v=>!v);setNotice('')}}><Pencil size={15}/>{canEdit?'退出周期编辑':'编辑周期'}</button>}<label className="custom-field-choice timeline-dependency-toggle"><CheckInput checked={prefs.dependencies} onChange={e=>{setRelationFocus(null);changePreferences({dependencies:e.target.checked})}}/>显示依赖</label><label className="custom-field-choice"><CheckInput checked={prefs.phases} onChange={e=>changePreferences({phases:e.target.checked})}/>按阶段分组</label><label ref={milestoneToggle} className="custom-field-choice"><CheckInput checked={prefs.showMilestones} onChange={e=>changePreferences({showMilestones:e.target.checked})}/>显示里程碑</label><label className="custom-field-choice"><CheckInput checked={prefs.cpm} onChange={e=>changePreferences({cpm:e.target.checked})}/>关键路径</label><label className="custom-field-choice"><CheckInput checked={prefs.risk} onChange={e=>changePreferences({risk:e.target.checked})}/>风险分析</label>{prefsError&&<small role="alert">显示设置保存失败，原配置未改变</small>}
+ {showPeriods&&<button type="button" ref={editToggle} className="secondary compact timeline-edit-toggle" aria-pressed={canEdit} disabled={blocked} onClick={()=>{drag.cancel();setEditing(v=>!v);setNotice('')}}><Pencil size={15}/>{canEdit?'退出周期编辑':'编辑周期'}</button>}<TimelineViewPresets prefs={prefs} compact={compact} onChange={changePreferences}/>
+ <details className="timeline-display-settings"><summary>显示选项 · {TIMELINE_DISPLAY_OPTIONS.filter(([k])=>prefs[k]).length} 项开启</summary><div>{TIMELINE_DISPLAY_OPTIONS.map(([k,label])=><label key={k} ref={k==='showMilestones'?milestoneToggle:undefined} className="custom-field-choice"><CheckInput checked={prefs[k]} onChange={e=>changePreferences({[k]:e.target.checked})}/>{label}</label>)}</div></details>{prefsError&&<small role="alert">显示设置保存失败，原配置未改变</small>}
  </div>
  {canEdit&&<p className={drag.preview?'timeline-drag-status':'muted small timeline-edit-hint'} role="status">{drag.preview?(drag.preview.period?drag.preview.period.start+' → '+drag.preview.period.end+' · '+periodDays(drag.preview.period)+' 天':'周期超出有效范围'):'拖动已有周期条或两端，松开后确认日期；也可点击任务旁的编辑按钮。单日计划不直接拖动。'}</p>}{notice&&<p role="status" className="muted small">{notice}</p>}
  <div className="timeline-summary" role="status"><span>{window.start} — {window.end} · {days} 天</span><span>{result.rows.length} 项在范围内 · {result.outside} 项在范围外 · {result.unscheduled.length} 项未安排</span></div>
  <div className="timeline-legend">{showPeriods&&<span><i className="timeline-legend-period"/>任务周期</span>}<span><i className="timeline-legend-plan"/>计划日期</span>{showProgress&&<span><i className="timeline-legend-progress"/>已记录进度</span>}<small className="muted">{showPeriods?'优先显示任务周期；未设置时显示计划日期。':'当前仅显示计划日期；周期功能未启用。'} 截止期限不作为执行周期。{prefs.scale==='week'?' 周刻度显示每段起始日。':''}</small></div>
  {prefs.dependencies&&canEdit&&<small className="muted">周期编辑期间暂停依赖连线，退出编辑后恢复。</small>}
  {actualEdges&&<div className="timeline-dependency-summary" role="status"><span>{actualFocus?'直接关联':'当前页'} · {actualEdges.total} 条可连线 · {actualEdges.hidden} 条关联在当前页外{actualEdges.omitted?' · 另有 '+actualEdges.omitted+' 条连线未绘制':''}</span><span>实线：依赖 · 虚线：计划日期冲突</span>{actualFocus&&<button type="button" className="secondary compact" onClick={clearRelations}>显示全部</button>}</div>}
+ {overview&&<TimelineOverview overview={overview} scopeName={lists.get(scope)?.name} showProgress={showProgress} risk={risk}/>}
  {prefs.cpm&&canEdit&&<small className="muted">周期编辑期间暂停关键路径分析，退出后重新计算。</small>}
  {cpm&&<TimelineCPM key={'cpm-summary:'+scope} analysis={cpm} scopeName={lists.get(scope)?.name} assumeOneDay={prefs.cpmAssumeOneDay} onAssumption={cpmAssumeOneDay=>changePreferences({cpmAssumeOneDay})} select={select}/>}
  {prefs.risk&&canEdit&&<small className="muted">周期编辑期间暂停风险分析。</small>}

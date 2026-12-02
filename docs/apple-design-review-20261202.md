@@ -66,3 +66,6 @@
 
 ## 时间线延期风险
 参考 Charts、Charting data、Layout、Accessibility、Typography、Color、Feedback、macOS/iOS及跨平台指导。摘要保留缺少日期与未触发风险的差别，风险原因渐进呈现、可筛选及打开任务；颜色搭配明确文字，窄屏指标2列。实际桌面甘特图及390px风险列表截图核对。未全面验证组合密集布局、所有主题、系统辅助技术和原生设备。
+
+## 时间线预设、进度与显示配置
+参考 Settings、Modality、Charts、Charting data、Accessibility、Layout、Typography、Color、Feedback、macOS/iOS与跨平台原则。高频操作保留、低频开关渐进展开，预设显式管理与确认覆盖/删除，匹配由实际状态而非选择记忆推导；项目统计区分完成率/覆盖范围内加权进度，窄屏两列。桌面与390px截图核对，折叠时删除节点的焦点回退已复验。完整辅助技术、所有主题及原生未验收。

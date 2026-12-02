@@ -10,6 +10,7 @@ async function setup(page,s,mobile=false){
  await page.goto('/');
  if(mobile){await page.locator('.mobile-nav').getByRole('button',{name:'更多',exact:true}).click();await page.getByRole('button',{name:'项目时间线',exact:true}).click()}
  else await page.locator('.rail').getByRole('button',{name:'项目时间线',exact:true}).click();
+ await page.locator('.timeline-display-settings summary').click();
 }
 test('依赖连线、直接关系聚焦、阻塞及页外说明、缩放与持久化',async({page})=>{
  const s=seed();await setup(page,s);
@@ -31,7 +32,7 @@ test('依赖连线、直接关系聚焦、阻塞及页外说明、缩放与持�
  await page.getByRole('button',{name:'放大时间线'}).click();await expect.poll(()=>path.getAttribute('d')).not.toBe(before);
  await page.screenshot({path:'test-results/timeline-dependencies-desktop.png',animations:'disabled'});
  if(qa){await page.getByRole('button',{name:'编辑周期',exact:true}).click();await expect(lines).toHaveCount(0);await page.getByRole('button',{name:'退出周期编辑'}).click();await expect(lines).toHaveCount(2)}
- await page.reload();await page.locator('.rail').getByRole('button',{name:'项目时间线',exact:true}).click();await expect(toggle).toBeChecked();await expect(lines).toHaveCount(2);
+ await page.reload();await page.locator('.rail').getByRole('button',{name:'项目时间线',exact:true}).click();await page.locator('.timeline-display-settings summary').click();await expect(toggle).toBeChecked();await expect(lines).toHaveCount(2);
  await toggle.uncheck();await expect(lines).toHaveCount(0);
  const actual=await page.evaluate(()=>JSON.parse(localStorage.getItem('todo-workbench-v1')).tasks);
  expect(actual.map(t=>[t.id,t.date,t.taskPeriod,t.dependsOn])).toEqual(s.tasks.map(t=>[t.id,t.date,t.taskPeriod,t.dependsOn]));

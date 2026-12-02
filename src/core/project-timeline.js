@@ -1,3 +1,4 @@
+import {normalizeTimelineView,normalizeTimelinePresets} from './timeline-view-presets.js';
 import {normalizeMilestones} from './timeline-milestone-preferences.js';
 // Read-only projection. Calendar-day windows are not reservations or deadlines.
 import {validDate,shiftDay} from './domain.js';
@@ -35,7 +36,7 @@ export const timelinePage=(rows,page)=>{const pages=Math.max(1,Math.ceil(rows.le
 export const TIMELINE_PREFS_KEY='todo-project-timeline-v1';
 export const TIMELINE_SCALES={day:{days:28,width:44},week:{days:84,width:16},month:{days:180,width:8}};
 export function normalizeTimelinePreferences(raw){
- return {risk:raw?.risk===true,cpm:raw?.cpm===true,cpmAssumeOneDay:raw?.cpmAssumeOneDay===true,dependencies:raw?.dependencies===true,phases:raw?.phases===true,showMilestones:raw?.showMilestones===true,milestones:normalizeMilestones(raw?.milestones),scale:Object.hasOwn(TIMELINE_SCALES,raw?.scale)?raw.scale:'day',zoom:Number.isFinite(raw?.zoom)?Math.max(60,Math.min(160,Math.round(raw.zoom))):100};
+ return {...normalizeTimelineView(raw),milestones:normalizeMilestones(raw?.milestones),presets:normalizeTimelinePresets(raw?.presets)};
 }
 export function readTimelinePreferences(storage){try{return normalizeTimelinePreferences(JSON.parse(storage.getItem(TIMELINE_PREFS_KEY)||'{}'))}catch{return normalizeTimelinePreferences(null)}}
 export function timelineDayWidth(p){const v=normalizeTimelinePreferences(p);return TIMELINE_SCALES[v.scale].width*v.zoom/100}
