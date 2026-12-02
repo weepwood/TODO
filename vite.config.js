@@ -2,7 +2,9 @@ import {readFileSync} from 'node:fs';
 import {defineConfig} from 'vite';
 import react from '@vitejs/plugin-react';
 import {generateWorker} from './scripts/pwa.mjs';
-export default defineConfig({plugins:[react(),{name:'todo-isolated-audit-fixtures',apply:'serve',configureServer(server){
+// Radix modal primitives must share focus and dismissal registries even
+// when the locked Select transitives differ from the other components.
+export default defineConfig({resolve:{dedupe:['@radix-ui/react-dismissable-layer','@radix-ui/react-focus-scope','@radix-ui/react-focus-guards']},plugins:[react(),{name:'todo-isolated-audit-fixtures',apply:'serve',configureServer(server){
  if(process.env.VITE_TODO_IDB_PILOT!=='1')return;
  server.middlewares.use('/audit-legacy-sw.js',(_req,res)=>{res.setHeader('Content-Type','application/javascript');res.setHeader('Cache-Control','no-store');res.end(readFileSync(new URL('./e2e/fixtures/audit-legacy-sw.js',import.meta.url)))});
  server.middlewares.use('/final-audit-probe',(_req,res)=>{res.setHeader('Content-Type','text/html');res.end('<!doctype html><title>Audit</title>')});

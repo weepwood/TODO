@@ -1,33 +1,38 @@
 import {useTouchGesture} from './components/useTouchGesture.js';
 import {FeedbackField,FieldMessage} from './design-system/FieldFeedback.jsx';
 import {NumberControl} from "./design-system/Controls.jsx";
-import {useTransientPopover,popoverGeometry} from "./design-system/popover.js";
+import {useTransientPopover,popoverGeometry,useAnchoredPopoverMotion} from "./design-system/popover.js";
 import React,{useEffect,useRef,useState,useId} from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import * as Dropdown from '@radix-ui/react-dropdown-menu';
 import * as Context from '@radix-ui/react-context-menu';
 import {X,MoreHorizontal,ChevronRight,Check} from "lucide-react";
 export function Modal({open,onClose,title,children,description,className='',sheet=false,dismissOnOutside=true,onCloseAutoFocus}){const parts=className.includes('professional-form-dialog')?React.Children.toArray(children):null;const footer=parts?.at(-1)?.props?.className==='dialog-actions'?parts.pop():null;const gesture=useTouchGesture({enabled:open&&sheet,kind:'sheet',onAction:onClose});return <Dialog.Root open={open} onOpenChange={v=>!v&&onClose()}><Dialog.Portal><Dialog.Overlay className="overlay"/><Dialog.Content onPointerDownOutside={dismissOnOutside?undefined:e=>e.preventDefault()} onCloseAutoFocus={onCloseAutoFocus} className={'dialog '+className+(footer?' structured-dialog':'')} style={sheet?{'--sheet-drag':gesture.offset+'px','--gesture-release':gesture.release+'px'}:undefined} data-sheet={sheet||undefined} data-sheet-dragging={sheet&&gesture.phase==='dragging'||undefined} {...(!description?{'aria-describedby':undefined}:{})}>{sheet&&<div className="sheet-grabber" aria-hidden="true" {...gesture.handlers}><span/></div>}<div className="dialog-head"><Dialog.Title>{title}</Dialog.Title><Dialog.Close className="icon-button" aria-label="关闭"><X size={18}/></Dialog.Close></div>{description&&<Dialog.Description className="dialog-description">{description}</Dialog.Description>}{footer?<><div className="dialog-body">{parts}</div>{footer}</>:children}</Dialog.Content></Dialog.Portal></Dialog.Root>}
+function MotionSubmenu({api:Api,item,content}){
+ const motion=useAnchoredPopoverMotion({highlight:true});
+ return <Api.Sub><Api.SubTrigger {...motion.trigger} className="dropdown-item menu-action" disabled={item.disabled}>{content}<ChevronRight className="menu-action-arrow" size={14}/></Api.SubTrigger><Api.Portal><Api.SubContent {...motion.content} className="dropdown menu-action-sub" sideOffset={5} collisionPadding={12}><MenuItems api={Api} items={item.items}/></Api.SubContent></Api.Portal></Api.Sub>;
+}
 // Shared menu descriptors: plain actions, labelled groups, and real Radix submenus.
 function MenuItems({api:Api,items}){
  return items.map((item,i)=>{
   const Icon=item.icon,content=<>{Icon&&<Icon size={16} aria-hidden="true" data-priority={item.priority}/>}<span className="menu-action-label">{item.label}</span>{item.checked&&<Check className="menu-action-check" size={14} aria-hidden="true"/>}</>;
   if(item.separator)return <Api.Separator key={i} className="dropdown-separator"/>;
   if(item.group)return <Api.Group key={i} className="menu-action-group"><Api.Label className="menu-action-heading">{item.group}</Api.Label><div className={item.quick?'menu-quick-grid':''} data-columns={item.quick?item.items.length:undefined}><MenuItems api={Api} items={item.items}/></div></Api.Group>;
-  if(item.items)return <Api.Sub key={i}><Api.SubTrigger className="dropdown-item menu-action" disabled={item.disabled}>{content}<ChevronRight className="menu-action-arrow" size={14}/></Api.SubTrigger><Api.Portal><Api.SubContent className="dropdown menu-action-sub" sideOffset={5} collisionPadding={12}><MenuItems api={Api} items={item.items}/></Api.SubContent></Api.Portal></Api.Sub>;
+  if(item.items)return <MotionSubmenu key={i} api={Api} item={item} content={content}/>;
   if(!item.icon&&item.checked===undefined)return <Api.Item key={i} className={'dropdown-item '+(item.danger?'danger':'')} disabled={item.disabled} onSelect={item.run}>{item.label}</Api.Item>;
   return <Api.Item key={i} className={'dropdown-item menu-action '+(item.danger?'danger':'')} data-checked={item.checked||undefined} aria-current={item.current?'page':undefined} disabled={item.disabled} onSelect={item.run} aria-label={typeof item.label==='string'?item.label:undefined} title={item.tooltip||(typeof item.label==='string'?item.label:undefined)}>{content}</Api.Item>;
  });
 }
 export function Menu({items,trigger,open,onOpenChange,onCloseAutoFocus,className=''}){
  const [local,setLocal]=useState(false),shown=open??local,change=onOpenChange??setLocal;
+ const motion=useAnchoredPopoverMotion({highlight:true});
  useTransientPopover(shown,()=>change(false));
- return <Dropdown.Root open={shown} onOpenChange={change}><Dropdown.Trigger asChild>{trigger||<button className="icon-button" aria-label="更多操作"><MoreHorizontal size={18}/></button>}</Dropdown.Trigger><Dropdown.Portal><Dropdown.Content className={'dropdown '+className} onCloseAutoFocus={onCloseAutoFocus} {...popoverGeometry}><MenuItems api={Dropdown} items={items}/></Dropdown.Content></Dropdown.Portal></Dropdown.Root>
+ return <Dropdown.Root open={shown} onOpenChange={change}><Dropdown.Trigger {...motion.trigger} asChild>{trigger||<button className="icon-button" aria-label="更多操作"><MoreHorizontal size={18}/></button>}</Dropdown.Trigger><Dropdown.Portal><Dropdown.Content {...motion.content} className={'dropdown '+className} onCloseAutoFocus={onCloseAutoFocus} {...popoverGeometry}><MenuItems api={Dropdown} items={items}/></Dropdown.Content></Dropdown.Portal></Dropdown.Root>
 }
 export function Empty({title='暂无任务',hint='添加一项任务开始吧。',Icon}){return <div className="empty">{Icon&&<div className="empty-icon"><Icon size={28}/></div>}<h3>{title}</h3><p>{hint}</p></div>}
 export function Field({label,children,...feedback}){if(Object.keys(feedback).length)return <FeedbackField label={label} {...feedback}>{children}</FeedbackField>;return <label className="field"><span>{label}</span>{children}</label>}
 
-export function ContextMenu({items,children,disabled=false,className=''}){const [open,setOpen]=useState(false);useTransientPopover(open,()=>setOpen(false));return <Context.Root open={open} onOpenChange={setOpen}><Context.Trigger asChild disabled={disabled}>{children}</Context.Trigger><Context.Portal><Context.Content className={'dropdown '+className} collisionPadding={12}><MenuItems api={Context} items={items}/></Context.Content></Context.Portal></Context.Root>}
+export function ContextMenu({items,children,disabled=false,className=''}){const [open,setOpen]=useState(false);const motion=useAnchoredPopoverMotion({highlight:true,context:true});useTransientPopover(open,()=>setOpen(false));return <Context.Root open={open} onOpenChange={setOpen}><Context.Trigger {...motion.trigger} asChild disabled={disabled}>{children}</Context.Trigger><Context.Portal><Context.Content {...motion.content} className={'dropdown '+className} collisionPadding={12}><MenuItems api={Context} items={items}/></Context.Content></Context.Portal></Context.Root>}
 
 export function ActionButton({variant='secondary',compact=false,icon:Icon,children,className='',type='button',...props}){return <button type={type} className={[variant,compact?'compact':'',className].filter(Boolean).join(' ')} {...props}>{Icon&&<Icon size={16} aria-hidden="true"/>}{children}</button>}
 export function InlineTitle({value,onCommit,onClose,caret=null}){

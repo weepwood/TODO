@@ -1,7 +1,7 @@
 import React,{useState,useId,useEffect,useRef} from 'react';
 import * as Popover from '@radix-ui/react-popover';
 import {ChevronDown} from 'lucide-react';
-import {useTransientPopover,popoverGeometry} from '../design-system/popover.js';
+import {useTransientPopover,popoverGeometry,useAnchoredPopoverMotion} from '../design-system/popover.js';
 
 // The label and value occupy the same grid cell throughout interaction.
 export function EditableProperty({label,value,readOnly=false,children}){
@@ -14,10 +14,11 @@ export function EditableProperty({label,value,readOnly=false,children}){
 export function PropertyGrid({children}){return <div className="property-grid">{children}</div>}
 export function PropertyPopover({label,value,children,className='',chevron=true,triggerClassName='',dialogLabel}){
  const [open,setOpen]=useState(false);
+ const motion=useAnchoredPopoverMotion({});
  useTransientPopover(open,()=>setOpen(false));
  return <Popover.Root open={open} onOpenChange={setOpen}>
-  <Popover.Trigger asChild><button type="button" className={'property-trigger '+triggerClassName} aria-label={label}><span>{value}</span>{chevron&&<ChevronDown size={14} aria-hidden="true"/>}</button></Popover.Trigger>
-  <Popover.Portal><Popover.Content className={'property-popover '+className} aria-label={dialogLabel||label+'设置'} {...popoverGeometry}>{open&&children(()=>setOpen(false))}</Popover.Content></Popover.Portal>
+  <Popover.Trigger asChild><button {...motion.trigger} type="button" className={'property-trigger '+triggerClassName} aria-label={label}><span>{value}</span>{chevron&&<ChevronDown size={14} aria-hidden="true"/>}</button></Popover.Trigger>
+  <Popover.Portal><Popover.Content {...motion.content} className={'property-popover '+className} aria-label={dialogLabel||label+'设置'} {...popoverGeometry}>{open&&children(()=>setOpen(false))}</Popover.Content></Popover.Portal>
  </Popover.Root>
 }
 

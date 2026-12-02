@@ -20,6 +20,7 @@ test('窄工作区排序分组与详情控制不溢出',async({page})=>{
  await page.setViewportSize({width:1180,height:900});await page.goto('/');
  await page.getByRole('textbox',{name:'新任务名称'}).fill('控件布局验收');
  await page.getByRole('button',{name:'添加',exact:true}).click();
+ if(!await page.getByRole('textbox',{name:'计划时间',exact:true}).isVisible())await page.locator('.task-body').filter({hasText:'控件布局验收'}).click();
  const toolbar=page.locator('.heading .view-toolbar');
  await expect(toolbar).toBeVisible();
  expect(await toolbar.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);

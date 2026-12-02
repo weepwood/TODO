@@ -13,3 +13,5 @@ export function useTransientPopover(open,close){
   return()=>{const i=opened.indexOf(entry);if(i>=0)opened.splice(i,1);window.removeEventListener('todo-close-transient',handler)};
  },[open]);
 }
+
+export {useAnchoredPopoverMotion} from './useAnchoredPopoverMotion.js';

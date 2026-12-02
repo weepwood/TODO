@@ -90,8 +90,8 @@ html[data-focus-mode=enhanced] .shared-search:focus-within{box-shadow:0 0 0 2px 
 /* Shared popup surface and lifecycle. Keep established layer ordering. */
 .smart-select-content,.dropdown,.date-popover,.datetime-popover,.time-picker-popover,.color-picker-popover{border:var(--control-border);border-radius:var(--popup-radius);background:var(--bg);color:var(--text);box-shadow:var(--shadow)}
 @media(prefers-reduced-motion:no-preference){
- :is(.smart-select-content,.dropdown,.date-popover,.datetime-popover,.time-picker-popover,.color-picker-popover)[data-state=open]{animation:ui-pop-in var(--motion-popup) var(--motion-ease) both}
- :is(.smart-select-content,.dropdown,.date-popover,.datetime-popover,.time-picker-popover,.color-picker-popover)[data-state=closed]{animation:ui-pop-out var(--motion-fast) ease both;pointer-events:none}
+ :is(.smart-select-content,.dropdown,.date-popover,.datetime-popover,.time-picker-popover,.color-picker-popover):not([data-anchored-popup])[data-state=open]{animation:ui-pop-in var(--motion-popup) var(--motion-ease) both}
+ :is(.smart-select-content,.dropdown,.date-popover,.datetime-popover,.time-picker-popover,.color-picker-popover):not([data-anchored-popup])[data-state=closed]{animation:ui-pop-out var(--motion-fast) ease both;pointer-events:none}
  @keyframes ui-pop-in{from{opacity:0;transform:translateY(-3px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
  @keyframes ui-pop-out{to{opacity:0;transform:translateY(-2px) scale(.985)}}
 }
@@ -201,7 +201,7 @@ html[data-focus-mode=enhanced] .shared-search:focus-within{box-shadow:0 0 0 2px 
 .date-month-actions .icon-button[title]{color:var(--muted)}
 .date-month-actions .icon-button[title]:hover{color:var(--accent-text);background:var(--active)}
 .schedule-flyout p{margin:0}
-@media(prefers-reduced-motion:no-preference){.schedule-flyout[data-state=open]{animation:ui-pop-in var(--motion-popup) var(--motion-ease)}}
+@media(prefers-reduced-motion:no-preference){.schedule-flyout:not([data-anchored-popup])[data-state=open]{animation:ui-pop-in var(--motion-popup) var(--motion-ease)}}
 .time-control[data-inline=true]{display:grid;align-items:stretch;gap:10px;width:100%;min-width:0;height:auto;overflow:visible;padding:0;border:0;background:transparent}
 .time-control[data-inline=true]>input{width:100%;height:auto;min-height:36px;box-sizing:border-box;background:var(--panel);border:var(--control-border);border-radius:var(--radius-control);padding:8px 10px}
 .schedule-flyout .field:has(.time-picker-inline),.schedule-subpanel .field:has(.time-picker-inline){display:grid;grid-template-columns:minmax(0,1fr);gap:6px}

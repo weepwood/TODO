@@ -36,3 +36,24 @@
 
 /* Exiting portals must not capture a new pointer during dialog handoff. */
 .overlay[data-state=closed],.dialog[data-state=closed]{pointer-events:none}
+
+/* Only a pointer toggle of the same nonmodal trigger retains its exit.
+   Modal menu/Select and all other dismissals release Radix immediately. */
+[data-anchored-popup][data-state=closed]{pointer-events:none!important}
+[data-anchored-popup][data-popup-exit=true][data-state=closed]{transform-origin:0 0;animation:anchored-popup-exit var(--popup-exit-duration,233ms) cubic-bezier(.32,.72,0,1) both}
+@keyframes anchored-popup-exit{from{transform:var(--popup-close-from,none)}to{transform:var(--popup-close-to,none)}}
+[data-anchored-popup][data-popup-exit=true][data-state=closed]>*{animation:anchored-popup-content-exit 80ms ease both}
+@keyframes anchored-popup-content-exit{from{opacity:var(--popup-exit-opacity,1)}to{opacity:0}}
+[data-anchored-popup][data-state=closed] [data-popup-exit-item]{opacity:var(--popup-exit-opacity,1)}
+[data-anchored-popup][data-menu-highlight-moving=true]{position:relative;isolation:isolate}
+.menu-motion-highlight{position:absolute;pointer-events:none;z-index:0;transform-origin:0 0}
+[data-menu-highlight-moving=true] :is([role=menuitem],[role=menuitemradio],[role=menuitemcheckbox],[role=option]){position:relative;z-index:1}
+[data-menu-highlight-moving=true] [data-menu-motion-target=true]:not([data-state=checked]){background:transparent!important}
+@media(prefers-reduced-motion:reduce){
+ [data-anchored-popup][data-popup-exit=true][data-state=closed]{animation:anchored-popup-fade 150ms ease both}
+ [data-anchored-popup][data-popup-exit=true][data-state=closed]>*{animation:none}
+ @keyframes anchored-popup-fade{to{opacity:0}}
+}
+
+.anchored-popup-surface{position:absolute;box-sizing:border-box;pointer-events:none;z-index:0;transform-origin:0 0}
+[data-anchored-popup][data-popup-surface=true]{position:relative;background-color:transparent!important;border-color:transparent!important;box-shadow:none!important}
