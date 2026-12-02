@@ -1,0 +1,50 @@
+// Quantitative habits retain the legacy days projection for reports and planner.
+// New records are authoritative; never convert old boolean records to amounts.
+import {validDate} from './domain.js';
+export const habitQuantityQA=import.meta.env?.VITE_TODO_HABIT_QUANTITY_QA==='1'&&import.meta.env?.VITE_SUPABASE_URL==='https://example.invalid'&&import.meta.env?.VITE_TODO_EXTERNAL_API==='0'&&typeof location!=='undefined'&&['localhost','127.0.0.1'].includes(location.hostname)&&['4178','4333'].includes(location.port)&&!globalThis.__TAURI_INTERNALS__;
+export const MAX_HABIT_LOGS=10000,MAX_HABIT_AMOUNT=1000000;
+const amountValid=n=>Number.isInteger(n)&&n>=1&&n<=MAX_HABIT_AMOUNT;
+const keyValid=s=>typeof s==='string'&&s.length>0&&s.length<=100;
+export function hasQuantityHabits(data){return Array.isArray(data?.habits)&&data.habits.some(h=>h?.quantity!==undefined)}
+export function habitTotals(h){
+ const totals=new Map();for(const r of h.quantity?.records||[])totals.set(r.date,(totals.get(r.date)||0)+r.amount);
+ return totals;
+}
+const completed=(h)=>[...habitTotals(h)].filter(([,v])=>v>=h.quantity.target).map(([d])=>d).sort();
+export function validQuantityHabit(h){
+ if(h.quantity===undefined)return true;
+ const q=h.quantity;
+ if(!q||!Array.isArray(h.days)||Object.keys(q).length!==5||!amountValid(q.target)||!amountValid(q.step)||typeof q.unit!=='string'||!q.unit.trim()||q.unit.length>20||!validDate(q.startedOn)||!Array.isArray(q.records)||q.records.length>MAX_HABIT_LOGS)return false;
+ if(new Set(q.records.map(r=>r?.id)).size!==q.records.length||!q.records.every(r=>r&&Object.keys(r).length===3&&keyValid(r.id)&&validDate(r.date)&&r.date>=q.startedOn&&amountValid(r.amount)))return false;
+ return JSON.stringify([...h.days].sort())===JSON.stringify(completed(h));
+}
+export function appendHabit(data,{id,name,weeklyGoal,quantity,today}){
+ if(!keyValid(id)||typeof name!=='string'||!name.trim()||name.trim().length>200||!Number.isInteger(weeklyGoal)||weeklyGoal<1||weeklyGoal>7||data.habits.some(h=>h.id===id))return data;
+ if(quantity&&typeof quantity.unit!=='string')return data;
+ const h={id,name:name.trim(),days:[],weeklyGoal,...(quantity?{quantity:{target:quantity.target,step:quantity.step,unit:quantity.unit.trim(),startedOn:today,records:[]}}:{})};
+ if(!validQuantityHabit(h))return data;
+ return {...data,habits:[...data.habits,h]};
+}
+export function setHabitChecked(data,id,date,checked,today){
+ if(!validDate(date)||!validDate(today)||date>today||typeof checked!=='boolean')return data;
+ const h=data.habits.find(h=>h.id===id);
+ if(!h||h.quantity||h.days.includes(date)===checked)return data;
+ return {...data,habits:data.habits.map(x=>x===h?{...h,days:checked?[...h.days,date]:h.days.filter(d=>d!==date)}:x)};
+}
+export function changeHabitLog(data,habitId,{action,id,date,amount,expected,today}){
+ const h=data.habits.find(h=>h.id===habitId),q=h?.quantity;
+ if(!q||!validDate(today)||!keyValid(id))return data;
+ const existing=q.records.find(r=>r.id===id);
+ let records;
+ if(action==='add'){
+  if(existing||q.records.length>=MAX_HABIT_LOGS||!validDate(date)||date<q.startedOn||date>today||!amountValid(amount))return data;
+  records=[...q.records,{id,date,amount}];
+ }else{
+  if(!existing||!expected||existing.date!==expected.date||existing.amount!==expected.amount||existing.date>today)return data;
+  if(action==='remove')records=q.records.filter(r=>r!==existing);
+  else if(action==='edit'&&amountValid(amount)&&existing.amount!==amount)records=q.records.map(r=>r===existing?{...r,amount}:r);
+  else return data;
+ }
+ const next={...h,quantity:{...q,records}};next.days=completed(next);
+ return {...data,habits:data.habits.map(x=>x===h?next:x)};
+}

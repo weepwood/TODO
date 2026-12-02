@@ -1,0 +1,50 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {initialState,migrateState} from '../src/core/domain.js';
+import {appendHabit,setHabitChecked,changeHabitLog,habitTotals,validQuantityHabit,MAX_HABIT_AMOUNT} from '../src/core/habit-quantity.js';
+import {assertCloudCapacity} from '../src/services/sync-durability.js';
+import {habitWeek} from '../src/core/habit-plan.js';
+const today='2027-01-16',start='2027-01-14';
+const fixture=()=>appendHabit(initialState(),{id:'h',name:'阅读',weeklyGoal:5,today:start,quantity:{target:30,step:10,unit:'分钟'}});
+const add=(d,id,amount,date=today)=>changeHabitLog(d,'h',{action:'add',id,amount,date,today});
+test('多次增量只在达标时形成一个完成日，并保持原始快照',()=>{
+ const a=fixture(),before=JSON.stringify(a);
+ const b=add(a,'1',10),c=add(b,'2',10),d=add(c,'3',10),e=add(d,'4',10);
+ assert.equal(habitTotals(c.habits[0]).get(today),20);assert.deepEqual(c.habits[0].days,[]);
+ assert.deepEqual(d.habits[0].days,[today]);assert.deepEqual(e.habits[0].days,[today]);
+ assert.equal(habitTotals(e.habits[0]).get(today),40);
+ assert.equal(add(e,'4',10),e);assert.equal(JSON.stringify(a),before);
+ assert.equal(setHabitChecked(c,'h',today,true,today),c);
+ assert.equal(habitWeek(d.habits[0],today).completed,1);
+});
+test('逐条修改删除及陈旧请求校验，达标投影随记录恢复',()=>{
+ const a=add(add(fixture(),'1',20),'2',10),r=a.habits[0].quantity.records[0];
+ const edit=changeHabitLog(a,'h',{action:'edit',id:r.id,expected:r,amount:5,today});
+ assert.deepEqual(edit.habits[0].days,[]);assert.equal(habitTotals(edit.habits[0]).get(today),15);
+ assert.equal(changeHabitLog(edit,'h',{action:'remove',id:r.id,expected:r,today}),edit);
+ const latest=edit.habits[0].quantity.records[0];
+ const removed=changeHabitLog(edit,'h',{action:'remove',id:r.id,expected:latest,today});
+ assert.equal(habitTotals(removed.habits[0]).get(today),10);
+ assert.equal(validQuantityHabit(removed.habits[0]),true);
+});
+test('补记限制、正整数及异常记录拒绝',()=>{
+ const a=fixture();
+ assert.equal(add(a,'a',10,'2027-01-13'),a);
+ assert.equal(add(a,'a',10,'2027-01-17'),a);
+ for(const n of [0,-1,1.5,MAX_HABIT_AMOUNT+1,NaN])assert.equal(add(a,'a',n),a);
+ const b=add(a,'a',30,start);assert.deepEqual(b.habits[0].days,[start]);
+ assert.equal(validQuantityHabit({...b.habits[0],days:[today]}),false);
+ assert.equal(validQuantityHabit({...b.habits[0],quantity:{...b.habits[0].quantity,records:[...b.habits[0].quantity.records,...b.habits[0].quantity.records]}}),false);
+});
+test('普通习惯仍兼容旧记录，实验快照与云上传拒绝',()=>{
+ const initial=initialState(),legacy=appendHabit(initial,{id:'old',name:'阅读',weeklyGoal:7,today});
+ const checked=setHabitChecked(legacy,'old',today,true,today);
+ assert.deepEqual(migrateState(checked).habits[0].days,[today]);
+ assert.equal(setHabitChecked(checked,'old',today,true,today),checked);
+ assert.equal(setHabitChecked(checked,'old','2027-01-17',true,today),checked);
+ const a=add(fixture(),'a',30);
+ assert.throws(()=>migrateState(a),/定量习惯实验/);
+ assert.throws(()=>assertCloudCapacity(a),/禁止上传/);
+ assert.deepEqual(migrateState(JSON.parse(JSON.stringify(a)),{allowQuantityHabits:true}).habits,a.habits);
+ assert.throws(()=>migrateState({...a,habits:[{...a.habits[0],days:[]}]},{allowQuantityHabits:true}),/习惯无效/);
+});

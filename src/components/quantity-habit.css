@@ -1,0 +1,25 @@
+.quantity-habit{min-width:0;display:grid;gap:8px}
+.quantity-habit-summary{display:grid;gap:5px;font-variant-numeric:tabular-nums}
+.quantity-habit-summary progress{width:100%;height:6px;accent-color:var(--accent)}
+.quantity-habit-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.quantity-habit-actions .field{min-width:0;max-width:200px}
+.quantity-month-nav{display:flex;align-items:center;justify-content:space-between;margin-block:8px}
+.quantity-month-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center;align-items:center}
+.quantity-month-grid button{min-height:34px;min-width:0;border:1px solid var(--line);border-radius:var(--radius-control);color:var(--text)}
+.quantity-month-grid button[data-level=partial]{background:color-mix(in srgb,var(--accent) 18%,var(--panel))}
+.quantity-month-grid button[data-level=done]{background:color-mix(in srgb,var(--accent) 38%,var(--panel))}
+.quantity-month-grid button[aria-pressed=true]{border-color:var(--accent);outline:1px solid var(--accent)}
+.quantity-log-list{max-height:240px;overflow:auto}
+.quantity-log-list .record-row{gap:8px}
+.habit-create-quantity{display:flex;flex-wrap:wrap;gap:8px;margin-block:8px}
+.habit-create-quantity .field{flex:1 1 100px;min-width:0}
+@media(max-width:860px){.quantity-habit-actions button{min-height:36px}}
+
+/* Keep the numeric value visible even for a long custom unit. */
+.quantity-habit-actions .number-control,.quantity-log-list .number-control{width:224px;max-width:100%;flex:none}
+.quantity-habit-actions .field{max-width:100%;flex:0 1 auto}
+.quantity-habit-actions .number-unit,.quantity-log-list .number-unit{max-width:56px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.quantity-habit-actions .number-value,.quantity-log-list .number-value{min-width:0}
+.quantity-log-list .record-row{justify-content:space-between;flex-wrap:wrap}
+.habit-create-quantity .number-control{width:100%}
+@media(max-width:860px){.habits-view .habit-row>.quantity-habit{grid-column:1/-1;grid-row:2}}
