@@ -27,3 +27,6 @@
 
 ## 自定义属性增量审查
 参考 Entering data / Text fields / Pickers / Toggles 的 Best practices，Layout › Visual hierarchy、Accessibility › Mobility，以及 typography、color、designing-for-macos、designing-for-ios 和 cross-platform。配置使用明确名称、类型和选项，属性值按类型采用文本框、数字、选择器、日期、复选框，避免要求用户记忆选项；高频基础属性保留在上方，低频自定义属性折叠并显示填写数量。编辑显式提交/取消、取消后恢复焦点，归档不清除数据。实际桌面截图和390px底部面板截图已检查，视口边界断言通过。未执行完整辅助技术、文字缩放、深色及真机验收。
+
+## 高级任务视图增量审查
+参照 Layout 的渐进呈现、Searching 的统一发现入口、Entering data 与 Pickers 的类型匹配、Feedback 的就近状态反馈；同时考虑 Accessibility、Typography、Color 及 macOS/iOS 平台差异。复用原有 SmartSelect、Modal、CheckInput 和 DateControl，筛选条件显式提交、可取消、重置、一键清除；已应用摘要展示实际匹配数、排序及字段数，归档字段被忽略时提示。已检查桌面结果和390px底部面板截图及视口边界。未验证全部主题、系统辅助技术、文字缩放及原生设备。

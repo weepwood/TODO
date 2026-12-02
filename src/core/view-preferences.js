@@ -1,3 +1,4 @@
+import {normalizeAdvancedView} from './advanced-task-view.js';
 import {normalizeTaskDefaults} from './task-defaults.js';
 import {SORTS,GROUPS,ORDERS,defaultOrder} from './task-list-interaction.js';
 const DETAIL_MODULES=['tasks','calendar','board','matrix','planner','focus','habits','stats','workflow','goals','report'];
@@ -11,7 +12,7 @@ export const defaultView=()=>({sort:'manual',group:'section',order:'asc',collaps
 const allowed=(options,value)=>options.some(([key])=>key===value);
 const strings=value=>Array.isArray(value)?[...new Set(value.filter(v=>typeof v==='string'&&v.length<=512))].slice(-300):[];
 export const groupPreferenceKey=(mode,id)=>JSON.stringify([mode,id]);
-export function normalizeView(value){const sort=allowed(SORTS,value?.sort)?value.sort:'manual';return {sort,group:allowed(GROUPS,value?.group)?value.group:'section',order:allowed(ORDERS,value?.order)?value.order:defaultOrder(sort),collapsedGroups:strings(value?.collapsedGroups),...(Array.isArray(value?.fields)?{fields:normalizeViewFields(value.fields)}:{}),completed:['show','hide'].includes(value?.completed)?value.completed:'inherit'}}
+export function normalizeView(value){const sort=allowed(SORTS,value?.sort)?value.sort:'manual';return {sort,group:allowed(GROUPS,value?.group)?value.group:'section',order:allowed(ORDERS,value?.order)?value.order:defaultOrder(sort),collapsedGroups:strings(value?.collapsedGroups),...(normalizeAdvancedView(value?.advanced)?{advanced:normalizeAdvancedView(value.advanced)}:{}),...(Array.isArray(value?.fields)?{fields:normalizeViewFields(value.fields)}:{}),completed:['show','hide'].includes(value?.completed)?value.completed:'inherit'}}
 export function readViewPreferences(storage){
  try{const value=JSON.parse(storage.getItem(VIEW_PREFS_KEY)||'{}');const views=Object.fromEntries(Object.entries(value?.views||{}).filter(([k])=>k.length<=256).slice(-300).map(([k,v])=>[k,normalizeView(v)]));
  return {views,...(Array.isArray(value.layoutPresets)?{layoutPresets:normalizeLayoutPresets(value.layoutPresets)}:{}),archivedLists:strings(value.archivedLists).filter(id=>id!=='inbox'),favoriteLists:strings(value.favoriteLists),taskDefaults:Object.fromEntries(Object.entries(value.taskDefaults||{}).filter(([k])=>k.length<=256).slice(-300).map(([k,v])=>[k,normalizeTaskDefaults(v)])),detailPreferences:normalizeDetailPreferences(value.detailPreferences),pinnedTasks:strings(value.pinnedTasks),showCompleted:value.showCompleted===true,sidebarHidden:value.sidebarHidden===true,collapsed:strings(value.collapsed)};

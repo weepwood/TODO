@@ -1,0 +1,54 @@
+import {test,expect} from '@playwright/test';
+import {initialState,newTask,dayKey} from '../src/domain.js';
+import {chooseOption} from './select-helper.js';
+const qa=process.env.TODO_TASK_FIELDS_QA==='1';
+const field={id:'field:budget',name:'预算',type:'number',options:[],archived:false};
+const seed=()=>{const s=initialState();s.lists.find(l=>l.id==='work').customFields=[field];s.tasks=[['a','低预算',0],['b','高预算',250],['c','无预算',undefined]].map(([id,title,value])=>({...newTask(title,'work',dayKey(),id),...(value===undefined?{}:{customValues:[{listId:'work',fieldId:field.id,name:field.name,type:field.type,value}]})}));return s};
+test('属性筛选、排序、显示字段、预设持久化和功能关闭',async({page})=>{
+ const s=qa?seed():initialState();
+ await page.addInitScript(d=>{if(!localStorage.getItem('todo-workbench-v1'))localStorage.setItem('todo-workbench-v1',JSON.stringify(d))},s);
+ await page.goto('/');await page.locator('[data-view-key=work]').click();
+ const trigger=page.getByRole('button',{name:'高级任务视图',exact:true});
+ if(!qa){await expect(trigger).toHaveCount(0);return}
+ const rows=page.locator('[data-row-id]');
+ await expect(rows).toHaveCount(3);
+ await trigger.click();const dialog=page.getByRole('dialog',{name:'高级任务视图'});
+ await dialog.getByRole('button',{name:'添加筛选条件'}).click();
+ await chooseOption(dialog.getByRole('combobox',{name:'筛选条件 1'}),'ge');
+ await expect(dialog.getByRole('button',{name:'应用视图'})).toBeDisabled();
+ await dialog.getByRole('spinbutton',{name:'筛选值 1'}).fill('0');
+ await chooseOption(dialog.getByRole('combobox',{name:'高级排序依据'}),'field:budget');
+ await chooseOption(dialog.getByRole('combobox',{name:'高级排序顺序'}),'desc');
+ await dialog.getByRole('checkbox',{name:'预算',exact:true}).check();
+ await dialog.getByRole('button',{name:'应用视图'}).click();
+ await expect(rows).toHaveCount(2);
+ await expect.poll(()=>rows.evaluateAll(els=>els.map(e=>e.dataset.rowId))).toEqual(['b','a']);
+ await expect(page.locator('[data-row-id=a] .advanced-column-value')).toHaveText('预算：0');
+ await expect(page.getByText('1 个筛选 · 2 项任务 · 预算 ↓ · 1 个字段')).toBeVisible();
+ await page.screenshot({path:'test-results/advanced-task-view.png',animations:'disabled'});
+ await trigger.click();await dialog.getByRole('spinbutton',{name:'筛选值 1'}).fill('999');await dialog.getByRole('button',{name:'取消',exact:true}).click();await expect(rows).toHaveCount(2);await expect(trigger).toBeFocused();
+ const presets=async()=>{await page.getByRole('button',{name:'分组、排序与顺序',exact:true}).click();await page.getByRole('menuitem',{name:'布局预设',exact:true}).click()};
+ await presets();await page.getByRole('menuitem',{name:'保存当前布局'}).click();
+ const save=page.getByRole('dialog',{name:'保存布局预设'});await save.getByRole('textbox',{name:'预设名称'}).fill('预算视图');await save.getByRole('button',{name:'保存预设'}).click();
+ await page.reload();await page.locator('[data-view-key=work]').click();await expect(rows).toHaveCount(2);
+ await page.getByRole('button',{name:'清除高级视图'}).click();await expect(rows).toHaveCount(3);
+ await presets();await page.getByRole('menuitem',{name:'预算视图',exact:true}).click();await expect(rows).toHaveCount(2);
+ await page.locator('.rail').getByRole('button',{name:'设置',exact:true}).click();await page.getByRole('navigation',{name:'设置分类'}).getByRole('button',{name:'功能管理'}).click();await page.getByRole('switch',{name:'显示自定义属性'}).click();await page.keyboard.press('Escape');await expect(rows).toHaveCount(3);await expect(trigger).toHaveCount(0);
+ await page.locator('.rail').getByRole('button',{name:'设置',exact:true}).click();await page.getByRole('navigation',{name:'设置分类'}).getByRole('button',{name:'功能管理'}).click();await page.getByRole('switch',{name:'显示自定义属性'}).click();await page.keyboard.press('Escape');await expect(rows).toHaveCount(2);
+ await page.getByRole('button',{name:'清除高级视图'}).click();await expect(rows).toHaveCount(3);
+});
+test('窄屏高级视图面板及取消',async({page})=>{
+ test.skip(!qa,'隔离QA');
+ await page.setViewportSize({width:390,height:844});
+ const s=seed();s.tasks=s.tasks.map(t=>({...t,listId:'inbox',customValues:t.customValues?.map(r=>({...r,listId:'inbox'}))}));s.lists.find(l=>l.id==='inbox').customFields=[field];
+ await page.addInitScript(d=>{if(!localStorage.getItem('todo-workbench-v1'))localStorage.setItem('todo-workbench-v1',JSON.stringify(d))},s);
+ await page.goto('/');await page.locator('.mobile-nav').getByRole('button',{name:'任务',exact:true}).click();
+ // Open the list via the existing mobile sidebar.
+ await page.getByRole('button',{name:'打开导航',exact:true}).click();
+ await page.locator('[data-view-key=inbox]').click();
+ await page.getByRole('button',{name:'高级任务视图'}).click();const dialog=page.getByRole('dialog',{name:'高级任务视图'});
+ await expect(dialog).toHaveAttribute('data-sheet','true');await dialog.getByRole('button',{name:'添加筛选条件'}).click();
+ await expect.poll(()=>dialog.evaluate(el=>{const r=el.getBoundingClientRect();return r.left>=-1&&r.right<=innerWidth+1&&r.top>=-1&&r.bottom<=innerHeight+1&&el.scrollWidth<=el.clientWidth+1})).toBe(true);
+ await page.screenshot({path:'test-results/advanced-task-view-mobile.png',animations:'disabled'});
+ await dialog.getByRole('button',{name:'取消',exact:true}).click();await expect(dialog).toHaveCount(0);
+});
