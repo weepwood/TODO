@@ -1,3 +1,4 @@
+import {taskFieldsQA} from '../core/task-custom-fields.js';
 import {taskPeriodQA} from '../core/task-period.js';
 import {taskStatusQA} from '../core/task-status.js';
 import React,{useId} from 'react';
@@ -23,7 +24,7 @@ export function ModuleSettings({value,onChange,timerActive}){
  <p className="muted small">切换组合不删除数据，也不会停止计时、提醒或自动化规则。</p>
  </SettingsGroup>
  {groups.map(([name,rows])=><SettingsGroup key={name} title={name}>{rows.map(([key,label])=><PreferenceRow key={key} label={label} switchLabel={'显示'+label} description={key==='focus'&&timerActive?'计时仍在运行':undefined} checked={moduleVisible(value,key)} onChange={visible=>onChange(setModuleVisible(value,key,visible))}/>)}</SettingsGroup>)}
- <SettingsGroup title="任务能力"><PreferenceRow label="任务进度" switchLabel="显示任务进度" description="显示进度与进度排序，关闭后保留原有进度和检查清单。" checked={value.taskProgress} onChange={taskProgress=>onChange({...value,taskProgress})}/>{taskStatusQA&&<PreferenceRow label="清单自定义状态" switchLabel="显示自定义状态" description="关闭后使用基础阶段，不删除配置及状态记录。" checked={value.customStatuses} onChange={customStatuses=>onChange({...value,customStatuses})}/>}{taskPeriodQA&&<PreferenceRow label="多日任务周期" switchLabel="显示任务周期" description="显示起止日期和日历周期图层，关闭后保留数据。" checked={value.taskPeriods} onChange={taskPeriods=>onChange({...value,taskPeriods})}/>}</SettingsGroup>
+ <SettingsGroup title="任务能力"><PreferenceRow label="任务进度" switchLabel="显示任务进度" description="显示进度与进度排序，关闭后保留原有进度和检查清单。" checked={value.taskProgress} onChange={taskProgress=>onChange({...value,taskProgress})}/>{taskStatusQA&&<PreferenceRow label="清单自定义状态" switchLabel="显示自定义状态" description="关闭后使用基础阶段，不删除配置及状态记录。" checked={value.customStatuses} onChange={customStatuses=>onChange({...value,customStatuses})}/>}{taskPeriodQA&&<PreferenceRow label="多日任务周期" switchLabel="显示任务周期" description="显示起止日期和日历周期图层，关闭后保留数据。" checked={value.taskPeriods} onChange={taskPeriods=>onChange({...value,taskPeriods})}/>}{taskFieldsQA&&<PreferenceRow label="自定义属性" switchLabel="显示自定义属性" description="显示清单属性及历史值，关闭后保留数据。" checked={value.customFields} onChange={customFields=>onChange({...value,customFields})}/>}</SettingsGroup>
  <SettingsGroup title="后台行为" description="与入口显示独立控制。自动化执行继续使用自动化工作台已有总开关。"><PreferenceRow label="外部日历自动刷新" description="关闭后暂停定时及联网自动更新，保留已有订阅、日程和手动刷新。" checked={value.autoCalendarRefresh} onChange={autoCalendarRefresh=>onChange({...value,autoCalendarRefresh})}/></SettingsGroup>
  </>
 }

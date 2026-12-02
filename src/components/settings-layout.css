@@ -97,3 +97,9 @@
 .module-preference-label{flex:1;min-width:0;display:block;cursor:pointer;overflow-wrap:anywhere;line-height:1.5;padding-block:4px}
 .module-preference-label small{font-size:var(--font-caption);line-height:1.5}
 @media(max-width:860px),(pointer:coarse){.module-preference-row{min-height:48px;padding-block:4px}.module-preference-label{min-height:44px;align-content:center}}
+.custom-field-toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.custom-field-toolbar>.smart-select-trigger{flex:1;min-width:120px}
+.custom-field-config-row{display:flex;align-items:center;gap:8px;border-top:1px solid var(--line);padding:8px 0}
+.custom-field-config-row>div{flex:1;min-width:0;overflow-wrap:anywhere}
+.custom-field-config-row strong{font-weight:500}
+.custom-field-config-row small{display:block;margin-top:3px}

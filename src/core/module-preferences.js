@@ -8,7 +8,7 @@ export const MODULE_PRESETS=[
  ['professional','专业模式',OPTIONAL_MODULES]
 ];
 export function normalizeModulePreferences(value){
- return {hidden:OPTIONAL_MODULES.filter(k=>Array.isArray(value?.hidden)&&value.hidden.includes(k)),autoCalendarRefresh:value?.autoCalendarRefresh!==false,taskProgress:value?.taskProgress!==false,customStatuses:value?.customStatuses!==false,taskPeriods:value?.taskPeriods!==false};
+ return {hidden:OPTIONAL_MODULES.filter(k=>Array.isArray(value?.hidden)&&value.hidden.includes(k)),autoCalendarRefresh:value?.autoCalendarRefresh!==false,taskProgress:value?.taskProgress!==false,customStatuses:value?.customStatuses!==false,taskPeriods:value?.taskPeriods!==false,customFields:value?.customFields!==false};
 }
 export function readModulePreferences(storage){
  try{return normalizeModulePreferences(JSON.parse(storage.getItem(MODULE_PREFS_KEY)||'{}'))}catch{return normalizeModulePreferences(null)}

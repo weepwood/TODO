@@ -1,0 +1,42 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {initialState,newTask,migrateState,completeTask,duplicateTask,moveTaskToList} from '../src/core/domain.js';
+import {validFieldDefinition,validFieldDefinitions,validFieldValue,saveFieldDefinition,changeCustomValue,valueSnapshot,taskFieldRows} from '../src/core/task-custom-fields.js';
+import {assertCloudCapacity} from '../src/services/sync-durability.js';
+const field={id:'field:kind',name:'开发类型',type:'select',options:['功能','修复'],archived:false};
+const base=()=>({...initialState(),tasks:[newTask('测试','work','2027-01-01','t')]});
+const list=s=>s.lists.find(l=>l.id==='work');
+const config=()=>saveFieldDefinition(base(),'work',field,[]);
+const change=(s,v)=>changeCustomValue(s,'t',field.id,v,valueSnapshot(s.tasks[0],s.lists.find(l=>l.id===s.tasks[0].listId),field.id));
+test('七种属性的值验证，空值与零及 false 独立，拒绝不安全链接和非法日期',()=>{
+ for(const [t,v] of [['text','DEV-001'],['number',0],['select','功能'],['multi',['功能','修复']],['date','2028-02-29'],['boolean',false],['url','https://example.org/path']])assert.equal(validFieldValue(t,v,field.options),true);
+ for(const [t,v] of [['number',NaN],['number','0'],['text',''],['text',' a '],['select','未知'],['multi',['功能','功能']],['multi',[]],['date','2027-02-29'],['boolean',0],['url','javascript:alert(1)'],['url','https://user:pass@example.org']])assert.equal(validFieldValue(t,v,field.options),false);
+ assert.equal(validFieldDefinition({...field,options:[]}),false);
+ assert.equal(validFieldDefinitions([field,{...field,id:'field:other'}]),false);
+});
+test('字段定义稳定，归档、恢复及跨清单移动保留历史值',()=>{
+ const a=config(),b=change(a,'功能');assert.equal(taskFieldRows(b.tasks[0],b.lists).rows[0].record.value,'功能');
+ assert.equal(changeCustomValue(b,'t',field.id,'修复',valueSnapshot(a.tasks[0],list(a),field.id)),b);
+ assert.equal(change(b,'未知'),b);assert.equal(change(b,'功能'),b);
+ assert.equal(saveFieldDefinition(b,'work',{...field,type:'text',options:[]},[field]),b);
+ assert.equal(saveFieldDefinition(b,'work',{...field,options:['修复']},[field]),b);
+ const archived=saveFieldDefinition(b,'work',{...field,archived:true},[field]);
+ assert.equal(taskFieldRows(archived.tasks[0],archived.lists).historical[0].record.value,'功能');
+ assert.equal(change(archived,'修复'),archived);
+ const restored=saveFieldDefinition(archived,'work',field,[{...field,archived:true}]);
+ assert.equal(taskFieldRows(restored.tasks[0],restored.lists).rows[0].record.value,'功能');
+ const moved=moveTaskToList(restored,'t','personal');assert.deepEqual(moved.tasks[0].customValues,b.tasks[0].customValues);
+ assert.equal(taskFieldRows(moved.tasks[0],moved.lists).historical.length,1);
+ const returned=moveTaskToList(moved,'t','work');assert.equal(taskFieldRows(returned.tasks[0],returned.lists).rows[0].record.value,'功能');
+ assert.equal(change(returned,undefined).tasks[0].customValues,undefined);
+});
+test('新任务不继承实例值，正式隔离围栏和读取校验',()=>{
+ const b=change(config(),'功能'),t=b.tasks[0];
+ assert.equal(duplicateTask(t,b.lists,b.tags).customValues,undefined);
+ const done=completeTask([{...t,repeat:'daily'}],'t','2027-01-01');
+ assert.equal(done[0].customValues[0].value,'功能');assert.equal(done[1].customValues,undefined);
+ assert.throws(()=>migrateState(b),/自定义属性实验/);assert.throws(()=>assertCloudCapacity(b),/禁止上传/);
+ assert.deepEqual(migrateState(b,{allowTaskFields:true}).tasks[0].customValues,t.customValues);
+ assert.throws(()=>migrateState({...b,tasks:[{...t,customValues:[...t.customValues,...t.customValues]}]},{allowTaskFields:true}),/属性值无效/);
+ assert.throws(()=>migrateState({...b,tasks:[{...t,customValues:[{...t.customValues[0],value:'不存在'}]}]},{allowTaskFields:true}),/属性值无效/);
+});
