@@ -124,3 +124,26 @@
 .timeline-name[data-dual-actions=true] .timeline-task-name{grid-column:1/-1;width:100%;min-height:32px}
 .timeline-name[data-dual-actions=true] .timeline-relation-button,.timeline-name[data-dual-actions=true] .timeline-milestone-button{justify-self:center}
 }
+.timeline-cpm{display:grid;gap:8px;min-width:0;border:1px solid var(--line);border-radius:var(--radius-control);padding:10px;overflow-wrap:anywhere}
+.timeline-cpm-heading{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px}
+.timeline-cpm-heading small,.timeline-cpm-path small,.timeline-cpm-detail>small{color:var(--muted);font-size:var(--font-caption)}
+.timeline-cpm p{margin:0;font-size:var(--font-caption)}
+.timeline-cpm-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.timeline-cpm-metrics>div{display:grid;gap:4px;padding:8px;background:var(--surface-subtle);border-radius:5px}
+.timeline-cpm-metrics small{font-size:var(--font-caption);color:var(--muted)}
+.timeline-cpm-metrics strong{font-size:16px;font-variant-numeric:tabular-nums}
+.timeline-cpm-path,.timeline-cpm-issues{display:grid;gap:5px;font-size:var(--font-caption)}
+.timeline-cpm-issues>div{display:grid;gap:2px}
+.timeline-cpm-issues{max-height:260px;overflow:auto}
+.timeline-cpm-detail{min-width:0;font-size:var(--font-caption)}
+.timeline-cpm-detail summary{cursor:pointer;font-weight:500;margin-bottom:6px}
+.timeline-cpm-table-scroll{overflow:auto;max-width:100%;margin-top:8px}
+.timeline-cpm table{border-collapse:collapse;width:100%;white-space:nowrap;font-size:var(--font-caption);font-variant-numeric:tabular-nums}
+.timeline-cpm th,.timeline-cpm td{padding:7px;border-bottom:1px solid var(--line);text-align:end}
+.timeline-cpm th:first-child{text-align:start}
+.timeline-row[data-critical=true] .timeline-bar{outline:2px solid var(--danger,#b54a45);outline-offset:-2px}
+.timeline-row[data-critical=true] .timeline-task-name small{font-weight:650}
+.timeline-dependency-lines [data-critical-edge=true]{stroke-width:2.6}
+@media(max-width:860px),(pointer:coarse){.timeline-cpm-metrics{gap:4px}.timeline-cpm-metrics>div{padding:6px}.timeline-cpm-metrics strong{font-size:14px}.timeline-cpm button{min-height:44px}}
+.timeline-cpm-issues button{text-align:start;justify-self:start}
+.timeline-cpm-issues>div{border-top:1px solid var(--line);padding-block:5px}

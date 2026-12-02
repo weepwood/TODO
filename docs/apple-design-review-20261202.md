@@ -60,3 +60,6 @@
 
 ## 时间线阶段与里程碑
 参考 Charts、Layout、Accessibility、Typography、Color、Feedback、Modality、Pickers、macOS/iOS及跨平台指导。阶段归纳既有分组，完成率与已记录进度覆盖分别注明；低频概览折叠，里程碑通过独立形状及文字传达日期和状态，日期编辑复用现有面板、取消及焦点恢复。核对桌面与390px截图后补齐节点日期网格和窄屏双按钮布局。未全面验证组合密集布局、所有主题、系统辅助技术及原生。
+
+## 关键路径 CPM
+参考 Charts、Charting data、Layout、Accessibility、Typography、Color、Feedback、macOS/iOS及跨平台指导。模型假设与数据不足反馈靠近结果；摘要在图前，明细在图后折叠，关键任务同时采用文字/边框、关键边线宽，保持原计划几何。桌面图表及390px问题列表截图检查，修复摘要与明细组件同key造成的编辑残留，回归通过。完整辅助技术、密集图布局、大数据性能及原生未验收。

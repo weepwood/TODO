@@ -2,7 +2,7 @@ import React,{useId,useLayoutEffect,useState,useRef} from 'react';
 import {ArrowRight,Link2} from 'lucide-react';
 import {dependencyPath,MAX_RELATION_DETAILS} from '../core/timeline-dependencies.js';
 
-export function TimelineDependencyLines({lines,geometry}){
+export function TimelineDependencyLines({lines,geometry,criticalEdges}){
  const [drawing,setDrawing]=useState({width:0,height:0,paths:[]}),marker=useId(),svg=useRef(null);
  useLayoutEffect(()=>{
   const el=svg.current?.parentElement;if(!el)return;
@@ -24,7 +24,7 @@ export function TimelineDependencyLines({lines,geometry}){
  },[lines,geometry]);
  return <svg ref={svg} className="timeline-dependency-lines" aria-hidden="true" width={drawing.width} height={drawing.height} viewBox={`0 0 ${drawing.width} ${drawing.height}`}>
  <defs>{['normal','conflict'].map(kind=><marker key={kind} id={marker+'-'+kind} markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path className={'dependency-arrow-'+kind} d="M0 0 L6 3 L0 6 Z"/></marker>)}</defs>
- {drawing.paths.map(({edge,d})=><path key={edge.key} data-dependency-from={edge.fromId} data-dependency-to={edge.toId} data-conflict={edge.timing==='overlap'||undefined} className={edge.timing==='overlap'?'dependency-conflict':'dependency-normal'} d={d} fill="none" markerEnd={`url(#${marker}-${edge.timing==='overlap'?'conflict':'normal'})`}/>)}
+ {drawing.paths.map(({edge,d})=><path key={edge.key} data-dependency-from={edge.fromId} data-dependency-to={edge.toId} data-conflict={edge.timing==='overlap'||undefined} data-critical-edge={criticalEdges?.has(edge.key)||undefined} className={edge.timing==='overlap'?'dependency-conflict':'dependency-normal'} d={d} fill="none" markerEnd={`url(#${marker}-${edge.timing==='overlap'?'conflict':'normal'})`}/>)}
  </svg>;
 }
 const locations={visible:'当前页',page:'其他页',missing:'任务已不存在',deleted:'回收站',unscheduled:'未安排',outside:'日期范围外或被筛选'};
