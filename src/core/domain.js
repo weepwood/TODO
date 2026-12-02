@@ -1,3 +1,4 @@
+import {taskPeriodQA,hasTaskPeriods,validTaskPeriod,repeatTaskPeriod} from './task-period.js';
 import {taskStatusQA,hasCustomStatuses,validStatusConfig,validCustomStage} from './task-status.js';
 import {taskProgressQA,hasManualProgress,validManualProgress,resetProgress} from './task-progress.js';
 import {validHabitBinding,hasHabitFocus,validFocusCredits} from './habit-focus.js';
@@ -48,8 +49,8 @@ export function nextOccurrence(task,key){
 }
 export function addOccurrence(tasks,task,date,index=(task.occurrenceIndex||1)+1){
  if(task.seriesHold||!validDate(date)||(task.repeatUntil&&date>task.repeatUntil)||(task.repeatCount>0&&index>task.repeatCount)||tasks.some(t=>series(t)===series(task)&&t.date===date&&(task.repeat!=='completion'||t.status==='pending'||t.previousId===task.id)))return tasks;
- const {activity,customStage,...content}=task;
- return [...tasks,{...content,...resetProgress(task),...(task.relativeReminders?{relativeReminders:task.relativeReminders.map(r=>({...r,sentFor:null}))}:{}),id:id(),seriesId:series(task),seriesStart:task.seriesStart||task.date,occurrenceIndex:index,previousId:task.id,date,...(task.planLocked!==undefined?{planLocked:false}:{}),...(task.planMinutes!==undefined?{planMinutes:null}:{}),...(task.planSegments!==undefined?{planSegments:[]}:{}),...(task.deadline!==undefined?{deadline:repeatDeadline(task,date)}:{}),status:'pending',stage:'todo',deletedAt:null,createdAt:new Date().toISOString(),completedAt:null,remindedAt:null,reminderAt:offsetDate(task.reminderAt,task.date,date),extraReminders:(task.extraReminders||[]).map(r=>({id:id(),at:offsetDate(r.at,task.date,date),sentAt:null})),checklist:task.checklist.map(c=>({...c,id:id(),done:false}))}]
+ const {activity,customStage,taskPeriod,...content}=task;
+ return [...tasks,{...content,...repeatTaskPeriod(task,date),...resetProgress(task),...(task.relativeReminders?{relativeReminders:task.relativeReminders.map(r=>({...r,sentFor:null}))}:{}),id:id(),seriesId:series(task),seriesStart:task.seriesStart||task.date,occurrenceIndex:index,previousId:task.id,date,...(task.planLocked!==undefined?{planLocked:false}:{}),...(task.planMinutes!==undefined?{planMinutes:null}:{}),...(task.planSegments!==undefined?{planSegments:[]}:{}),...(task.deadline!==undefined?{deadline:repeatDeadline(task,date)}:{}),status:'pending',stage:'todo',deletedAt:null,createdAt:new Date().toISOString(),completedAt:null,remindedAt:null,reminderAt:offsetDate(task.reminderAt,task.date,date),extraReminders:(task.extraReminders||[]).map(r=>({id:id(),at:offsetDate(r.at,task.date,date),sentAt:null})),checklist:task.checklist.map(c=>({...c,id:id(),done:false}))}]
 }
 // Fast-forward fixed daily/weekly series without iterating over years of missed dates.
 export function advanceOccurrence(task,next,index,boundary){
@@ -124,9 +125,10 @@ const obj=x=>!!x&&typeof x==='object'&&!Array.isArray(x);
 const unique=items=>new Set(items.map(x=>x.id)).size===items.length;
 function check(condition,message){if(!condition)throw new Error(message)}
 function records(a,name){check(Array.isArray(a)&&a.length<=100000&&a.every(x=>obj(x)&&str(x.id)&&x.id.length>0)&&unique(a),name+' 数据无效');return a}
-export function migrateState(input,{allowComplexRecurrence=complexRecurrenceQA,allowRelativeReminders=relativeRemindersQA,allowFollowups=followupQA,allowQuantityHabits=habitQuantityQA,allowTaskProgress=taskProgressQA,allowTaskStatus=taskStatusQA}={}){
+export function migrateState(input,{allowComplexRecurrence=complexRecurrenceQA,allowRelativeReminders=relativeRemindersQA,allowFollowups=followupQA,allowQuantityHabits=habitQuantityQA,allowTaskProgress=taskProgressQA,allowTaskStatus=taskStatusQA,allowTaskPeriod=taskPeriodQA}={}){
  check(obj(input)&&[1,2].includes(input.version),'不支持的数据版本');
  const base=initialState(),v={...base,...input,version:2};
+ check(allowTaskPeriod||!hasTaskPeriods(v),'任务周期实验数据仅可在隔离 QA 构建读取');
  check(allowTaskStatus||!hasCustomStatuses(v),'自定义状态实验数据仅可在隔离 QA 构建读取');
  check(allowTaskProgress||!hasManualProgress(v),'手动任务进度实验数据仅可在隔离 QA 构建读取');
  check(allowQuantityHabits||(!hasQuantityHabits(v)&&!hasHabitRhythm(v)&&!hasHabitLifecycle(v)&&!hasHabitFocus(v)),'定量习惯实验数据仅可在隔离 QA 构建读取');
@@ -155,6 +157,7 @@ export function migrateState(input,{allowComplexRecurrence=complexRecurrenceQA,a
   check(validRelativeReminders(n.relativeReminders),'相对提醒规则无效');
   check(validBlock(n),'规划占位无效');
   if(n.planLocked&&n.planMinutes==null)n.planMinutes=Math.round(n.duration);
+  check(validTaskPeriod(n.taskPeriod),'任务周期无效');
   check(validCustomStage(n,list),'任务自定义状态无效');
   check(validManualProgress(n.manualProgress),'任务进度无效');
   check(validDeadline(n.deadline),'任务截止时间无效');
@@ -174,6 +177,7 @@ export function migrateState(input,{allowComplexRecurrence=complexRecurrenceQA,a
  check(v.focusConfig.planStrategy===undefined||PLAN_STRATEGIES.includes(v.focusConfig.planStrategy),'番茄拆分策略无效');
  v.focusConfig={...v.focusConfig,ignoreShortSessions:v.focusConfig.ignoreShortSessions!==false,...planningConfig(v.focusConfig)};
  v.templates=records(v.templates,'模板');for(const t of v.templates)check(str(t.name)&&obj(t.task)&&str(t.task.title)&&str(t.task.notes)&&(t.task.points===undefined||validPoints(t.task.points))&&Array.isArray(t.task.checklist)&&t.task.checklist.every(c=>obj(c)&&str(c.text)),'模板无效');
+ for(const t of v.templates)check(t.task.taskPeriod===undefined,'模板不得携带固定任务周期');
  for(const t of v.templates)check(t.task.customStage===undefined,'模板不得绑定清单状态');
  for(const t of v.templates)check(validManualProgress(t.task.manualProgress),'模板任务进度无效');
  for(const t of v.templates)check(validRelativeReminders(t.task.relativeReminders),'模板相对提醒规则无效');

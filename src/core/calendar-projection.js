@@ -30,10 +30,10 @@ export function calendarProjection(tasks,start,end,{today=start,maxRows=4000,max
 }
 
 export function calendarEventMatches(event,filter,owners){
- const p=event.extendedProps||{},kind=p.forecast?'forecast':p.deadlineFor?'deadline':p.task?'task':'external';
+ const p=event.extendedProps||{},kind=p.forecast?'forecast':p.deadlineFor?'deadline':p.periodFor?'period':p.task?'task':'external';
  if(filter.kind!=='all'&&kind!==filter.kind)return false;
  if(!filter.listId&&!filter.tagId)return true;
- const owner=owners.get(p.ownerId||p.deadlineFor||(p.task?event.id:null));
+ const owner=owners.get(p.ownerId||p.periodFor||p.deadlineFor||(p.task?event.id:null));
  return !!owner&&(!filter.listId||owner.listId===filter.listId)&&(!filter.tagId||owner.tags?.includes(filter.tagId));
 }
 

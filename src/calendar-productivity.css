@@ -19,3 +19,6 @@
 .calendar-year-legend i{width:12px;height:12px;border:1px solid var(--line);border-radius:3px}
 .calendar-main .workspace-event-forecast{border-style:dashed;opacity:.78}
 @media(max-width:860px){.calendar-year-grid button{min-height:36px}.calendar-productivity-controls{gap:6px}.calendar-productivity-controls .calendar-filter{flex:1 1 96px}}
+.calendar-main .workspace-event-period{border-style:dashed;opacity:.86}
+.calendar-main .workspace-event-period{opacity:1;background:color-mix(in srgb,var(--block-color,var(--accent)) 18%,var(--bg));color:var(--text)}
+.calendar-main .workspace-event-period :is(.fc-event-title,.fc-event-main,.fc-event-title-container){color:var(--text)!important}

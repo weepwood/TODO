@@ -241,3 +241,8 @@
 .task-progress-editor .number-control{width:100%}
 .board-task-progress{padding:2px 10px 5px}
 @container work-area (max-width:540px){.task-progress-value.compact progress{display:none}}
+.task-period-editor{display:grid;gap:10px;min-width:0}
+.task-period-editor .date-control{min-width:0}
+.task-period-chip{font-size:11px;white-space:nowrap;color:var(--muted);font-variant-numeric:tabular-nums}
+.task-period-summary{display:inline-flex;flex-direction:column;align-items:flex-start;gap:2px;max-width:100%;font-variant-numeric:tabular-nums}
+.task-period-summary small{color:var(--muted);font-size:10px}

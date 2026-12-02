@@ -1,0 +1,36 @@
+import {test,expect} from '@playwright/test';
+import {initialState,newTask,dayKey,shiftDay} from '../src/domain.js';
+import {chooseOption} from './select-helper.js';
+const qa=process.env.TODO_TASK_PERIOD_QA==='1';
+test('周期编辑、独立计划、跨日历显示及关闭恢复',async({page})=>{
+ const today=dayKey(),end=shiftDay(today,3),s=initialState();s.tasks=[{...newTask('多日开发','inbox',today,'p'),deadline:shiftDay(today,5),duration:45}];
+ await page.addInitScript(d=>{if(!localStorage.getItem('todo-workbench-v1'))localStorage.setItem('todo-workbench-v1',JSON.stringify(d))},s);
+ await page.goto('/');
+ const row=page.locator('[data-row-id=p]');await row.locator('.task-body').click();
+ const detail=page.getByRole('complementary',{name:'任务详情'}),editor=detail.getByRole('button',{name:'任务周期',exact:true});
+ if(!qa){await expect(editor).toHaveCount(0);return}
+ await editor.click();
+ const endInput=page.getByRole('textbox',{name:'周期结束日期',exact:true});
+ await endInput.fill(shiftDay(today,-1));await expect(page.getByRole('button',{name:'保存周期'})).toBeDisabled();
+ await endInput.fill(end);await expect(page.getByText('执行周期：4 个自然日')).toBeVisible();
+ await page.getByRole('button',{name:'保存周期'}).click();
+ const snapshot=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('todo-workbench-v1')));
+ await expect.poll(async()=>(await snapshot()).tasks[0].taskPeriod).toEqual({start:today,end});
+ const t=(await snapshot()).tasks[0];expect(t.date).toBe(today);expect(t.deadline).toBe(shiftDay(today,5));expect(t.duration).toBe(45);
+ await expect(row.locator('.task-period-chip')).toContainText('4 天');
+ await page.locator('.rail').getByRole('button',{name:'日历',exact:true}).click();
+ await chooseOption(page.getByRole('combobox',{name:'日历内容类型'}),'period');
+ const bars=page.locator('.workspace-event-period');
+ await expect(bars.first()).toBeVisible();await expect(bars.first()).toContainText('周期 · 多日开发');
+ await bars.first().click();await expect(detail).toBeVisible();
+ await page.screenshot({path:'test-results/task-period-calendar.png',animations:'disabled'});
+ await page.locator('.rail').getByRole('button',{name:'设置',exact:true}).click();
+ await page.getByRole('navigation',{name:'设置分类'}).getByRole('button',{name:'功能管理'}).click();
+ await page.getByRole('switch',{name:'显示任务周期'}).click();await page.keyboard.press('Escape');
+ await expect(bars).toHaveCount(0);expect((await snapshot()).tasks[0].taskPeriod).toEqual({start:today,end});
+ await page.locator('.rail').getByRole('button',{name:'设置',exact:true}).click();
+ await page.getByRole('navigation',{name:'设置分类'}).getByRole('button',{name:'功能管理'}).click();
+ await page.getByRole('switch',{name:'显示任务周期'}).click();await page.keyboard.press('Escape');
+ await expect(bars.first()).toBeVisible();
+ await page.reload();await page.locator('.rail').getByRole('button',{name:'日历',exact:true}).click();await expect(bars.first()).toBeVisible();
+});

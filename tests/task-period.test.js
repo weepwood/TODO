@@ -1,0 +1,41 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {initialState,newTask,completeTask,migrateState,duplicateTask} from '../src/core/domain.js';
+import {validTaskPeriod,periodDays,changeTaskPeriod,repeatTaskPeriod,periodEvents} from '../src/core/task-period.js';
+import {calendarEventMatches,calendarDensity} from '../src/core/calendar-projection.js';
+import {assertCloudCapacity} from '../src/services/sync-durability.js';
+import {expandPlanBlocks,blockMinutes} from '../src/core/plan-block.js';
+const date='2028-02-28',period={start:'2028-02-27',end:'2028-03-02'};
+const fixture=()=>({...initialState(),tasks:[{...newTask('多日任务','work',date,'t'),time:'09:00',duration:45,deadline:'2028-03-03',planLocked:true,planMinutes:60}]});
+test('独立周期校验、闰日、陈旧写入以及不改变计划占位',()=>{
+ const a=fixture(),b=changeTaskPeriod(a,'t',{period,expected:null});
+ assert.equal(periodDays(period),5);assert.equal(validTaskPeriod({start:date,end:date}),true);
+ for(const p of [null,{start:'2027-02-29',end:'2027-03-01'},{start:period.end,end:period.start},{start:'1900-01-01',end:'2028-01-01'}])assert.equal(changeTaskPeriod(a,'t',{period:p}),a);
+ assert.deepEqual(b.tasks[0],{...a.tasks[0],taskPeriod:period});
+ assert.equal(blockMinutes(b.tasks[0]),60);
+ assert.equal(expandPlanBlocks(b.tasks).length,1);
+ assert.equal(changeTaskPeriod(b,'t',{period:undefined,expected:null}),b);
+ assert.deepEqual(changeTaskPeriod(b,'t',{period:undefined,expected:period}).tasks,a.tasks);
+});
+test('新重复实例平移周期并保留独立截止，复制不携带原固定日期',()=>{
+ const s=fixture(),t={...s.tasks[0],repeat:'weekly',taskPeriod:period};
+ const rows=completeTask([t],'t',date);
+ assert.deepEqual(rows[0].taskPeriod,period);assert.equal(rows[0].status,'completed');
+ assert.deepEqual(rows[1].taskPeriod,{start:'2028-03-05',end:'2028-03-09'});
+ assert.equal(rows[1].deadline,'2028-03-10');
+ assert.equal(duplicateTask(t,s.lists,s.tags).taskPeriod,undefined);
+ assert.deepEqual(repeatTaskPeriod({...t,date:''},date),{});
+});
+test('日历以含结束日的只读图层显示，清单标签过滤及隔离保护',()=>{
+ const a=fixture(),b=changeTaskPeriod(a,'t',{period});
+ const [event]=periodEvents(b.tasks);assert.equal(event.start,period.start);assert.equal(event.end,'2028-03-03');assert.equal(event.editable,false);assert.equal(event.allDay,true);
+ const owners=new Map(b.tasks.map(t=>[t.id,t]));
+ assert.equal(calendarEventMatches(event,{kind:'period',listId:'work',tagId:''},owners),true);
+ assert.equal(calendarEventMatches(event,{kind:'task',listId:'work',tagId:''},owners),false);
+ assert.equal(calendarEventMatches(event,{kind:'period',listId:'personal',tagId:''},owners),false);
+ assert.equal(calendarDensity([event],2028).get(period.start),1);
+ assert.deepEqual(periodEvents([{...b.tasks[0],status:'completed'}]),[]);
+ assert.throws(()=>migrateState(b),/任务周期实验/);assert.throws(()=>assertCloudCapacity(b),/禁止上传/);
+ assert.deepEqual(migrateState(b,{allowTaskPeriod:true}).tasks[0].taskPeriod,period);
+ assert.throws(()=>migrateState({...b,tasks:[{...b.tasks[0],taskPeriod:{start:period.end,end:period.start}}]},{allowTaskPeriod:true}),/任务周期无效/);
+});

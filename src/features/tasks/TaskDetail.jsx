@@ -1,3 +1,5 @@
+import {TaskPeriod} from './TaskPeriod.jsx';
+import {periodLabel} from '../../core/task-period.js';
 import {CustomStatus} from './CustomStatus.jsx';
 import {effectiveStatus,statusOptions,statusSnapshot} from '../../core/task-status.js';
 import {ProgressValue,TaskProgressEditor} from './TaskProgress.jsx';
@@ -48,7 +50,7 @@ function ChecklistRow({id,disabled,children}){
  const {setNodeRef,setActivatorNodeRef,attributes,listeners,transform,transition}=useSortable({id,disabled});
  return <div ref={setNodeRef} className="checklist-sort-row" style={{transform:CSS.Translate.toString(transform),transition}}>{!disabled&&<button type="button" ref={setActivatorNodeRef} className="icon-button checklist-drag" aria-label={'拖动检查项 '+id} {...attributes} {...listeners}><GripVertical size={14}/></button>}{children}</div>
 }
-export function TaskDetail({showCustomStatuses=false,onStatusChange,showProgress=true,onProgressChange,compactLayout,scope,storage,task,data,updateFocus,onAttachmentActivity,openSeries,patch,remove,finish,restore,reopen,saveTemplate,select,addChild,onCreateGroup,onRenameGroup,onClose}){
+export function TaskDetail({showTaskPeriods=false,onPeriodChange,showCustomStatuses=false,onStatusChange,showProgress=true,onProgressChange,compactLayout,scope,storage,task,data,updateFocus,onAttachmentActivity,openSeries,patch,remove,finish,restore,reopen,saveTemplate,select,addChild,onCreateGroup,onRenameGroup,onClose}){
  const [item,setItem]=useState(''),[historyOpen,setHistoryOpen]=useState(false),[activityFilter,setActivityFilter]=useState("all"),[activityCount,setActivityCount]=useState(10);
  const [densities,changeDensity,sectionOrder,reorderSection]=useDetailDensity(storage);
  const sensors=useSensors(useSensor(PointerSensor,{activationConstraint:{distance:5}}));
@@ -84,6 +86,7 @@ export function TaskDetail({showCustomStatuses=false,onStatusChange,showProgress
  section("plan","时间、提醒与计划",CalendarDays,<><PropertyGrid>
  {property('计划日期',task.date||'未安排',task.planLocked?<span>{task.date||'未安排'} · 已锁定</span>:<DatePicker confirm required={task.repeat!=='none'||!!task.seriesHold} value={task.date} onChange={date=>{const result=scheduleChanges(task,task,{...scheduleSnapshot(task),date},{locked:seriesLocked});if(result.error)return result.error;if(Object.keys(result.fields).length)patch(result.fields)}}/>)}
  {property('计划时间',task.time||'未设置',task.planLocked?<span>{task.time||'未设置'} · 已锁定</span>:<TimeControl commitOnBlur label="计划时间" value={task.time} onChange={time=>patch({time})}/>)}
+ {showTaskPeriods&&property('任务周期',periodLabel(task.taskPeriod),<TaskPeriod task={task} onChange={onPeriodChange}/>)}
  {property('截止期限',task.deadline?.replace('T',' ')||'未设置',<DeadlineProperty task={task} patch={patch} locked={locked}/>)}
  {property('提醒',reminderCount?reminderCount+' 项':'未设置',<ScheduleProperty kind="reminder" task={task} patch={patch} seriesLocked={seriesLocked} value={reminderCount?reminderCount+' 项':'未设置'}/>)}
  {property('重复',repeatLabel(task),<ScheduleProperty kind="repeat" task={task} patch={patch} seriesLocked={seriesLocked} value={repeatLabel(task)}/>)}

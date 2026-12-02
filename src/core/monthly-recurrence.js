@@ -1,7 +1,7 @@
 // New rule type is deliberately incompatible with old generators. Never
 // disguise it as a legacy monthly rule (which would create wrong dates).
 export const COMPLEX_MONTHLY='monthly-rule';
-export const complexRecurrenceQA=import.meta.env?.VITE_TODO_COMPLEX_RECURRENCE_QA==='1'&&import.meta.env?.VITE_SUPABASE_URL==='https://example.invalid'&&import.meta.env?.VITE_TODO_EXTERNAL_API==='0'&&typeof location!=='undefined'&&['127.0.0.1','localhost'].includes(location.hostname)&&['4178','4330','4331','4332','4333','4334','4335','4336','4337','4338','4339'].includes(location.port)&&!globalThis.__TAURI_INTERNALS__;
+export const complexRecurrenceQA=import.meta.env?.VITE_TODO_COMPLEX_RECURRENCE_QA==='1'&&import.meta.env?.VITE_SUPABASE_URL==='https://example.invalid'&&import.meta.env?.VITE_TODO_EXTERNAL_API==='0'&&typeof location!=='undefined'&&['127.0.0.1','localhost'].includes(location.hostname)&&['4178','4330','4331','4332','4333','4334','4335','4336','4337','4338','4339','4340'].includes(location.port)&&!globalThis.__TAURI_INTERNALS__;
 export function validMonthlyRule(rule){
  return !!rule&&typeof rule==='object'&&!Array.isArray(rule)&&(
   rule.mode==='last-day'&&Object.keys(rule).length===2&&Number.isInteger(rule.ordinal)&&rule.ordinal>=1&&rule.ordinal<=31||
