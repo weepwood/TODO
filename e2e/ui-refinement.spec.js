@@ -32,7 +32,7 @@ test('共享日历日期选择器保持双向联动',async({page})=>{
  await expect(page.locator('.date-popover')).toBeVisible();
  await page.locator('.date-popover').getByRole('button',{name:'明天',exact:true}).click();
  const date=await page.getByLabel('联动日期',{exact:true}).inputValue();
- await page.getByRole('button',{name:'查看每日规划'}).click();
+ await page.getByRole('button',{name:'每日规划视图'}).click();
  await expect(page.getByLabel('规划日期',{exact:true})).toHaveValue(date);
  await page.screenshot({path:'test-results/refinement-planner.png',animations:'disabled'});
 });

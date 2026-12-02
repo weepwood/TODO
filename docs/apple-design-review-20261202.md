@@ -87,3 +87,6 @@
 
 ## 产品收敛04：任务视图整合
 参考 Segmented controls、Menus、Drag and drop、Layout、Accessibility、Typography、Color 与 macOS/iOS 指导。复用现有分段控件、看板组件及选择器，保留清单上下文与选中详情、清晰视图状态、窄屏触摸尺寸。全局看板仍独立，清单内不出现跨清单分组；仅状态分组展示完成记录开关。检查实际1440px/390px截图及拖拽和跨范围拒绝，未进行原生与完整辅助技术验收。
+
+## 产品收敛05：日历与每日规划
+参考 Segmented controls、Menus、Drag and drop、Layout、Accessibility、Typography、Color 与 macOS/iOS 指导。统一工作区入口和日期上下文，复用已有日期控件、时间轴、安排事务，低频规划设置和只读比较渐进展示。不同时间概念使用明确文字，不以虚构连续时间块表示历史专注。检查1440px浅色与390px深色截图、实际安排/撤销及日历视图恢复；完整辅助技术、原生及实验组合仍未验收。

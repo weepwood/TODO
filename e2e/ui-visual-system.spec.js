@@ -25,7 +25,7 @@ test('日历选中日期反馈及规划工具栏窄屏布局',async({page})=>{
  await page.getByLabel('联动日期',{exact:true}).fill('2026-12-12');
  await expect(page.locator('.calendar-main [data-date="2026-12-12"].todo-selected-day')).toBeVisible();
  await page.screenshot({path:'test-results/visual-mobile-calendar.png',animations:'disabled'});
- await page.getByRole('button',{name:'查看每日规划'}).click();
+ await page.getByRole('button',{name:'每日规划视图'}).click();
  await expect(page.getByLabel('规划日期',{exact:true})).toHaveValue('2026-12-12');
  expect(await page.locator('.planner-toolbar').evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
  await page.screenshot({path:'test-results/visual-mobile-planner.png',animations:'disabled'});

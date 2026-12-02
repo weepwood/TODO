@@ -6,7 +6,7 @@ test('外观设置持久化及日历、每日规划日期双向联动',async({pa
  await chooseOption(page.getByRole('combobox',{name:'控件密度'}),'relaxed');await chooseOption(page.getByRole('combobox',{name:'文字大小'}),'large');
  await expect(page.locator('html')).toHaveAttribute('data-accent','teal');await page.reload();await expect(page.locator('html')).toHaveAttribute('data-density','relaxed');await expect(page.locator('html')).toHaveAttribute('data-font','large');
  await page.getByRole('button',{name:'每日规划',exact:true}).click();await page.getByLabel('规划日期').fill('2026-12-01');await page.getByRole('button',{name:'查看日历'}).click();
- await expect(page.getByLabel('联动日期')).toHaveValue('2026-12-01');await page.getByLabel('联动日期').fill('2026-12-05');await page.getByRole('button',{name:'查看每日规划'}).click();await expect(page.getByLabel('规划日期')).toHaveValue('2026-12-05');
+ await expect(page.getByLabel('联动日期')).toHaveValue('2026-12-01');await page.getByLabel('联动日期').fill('2026-12-05');await page.getByRole('button',{name:'每日规划视图'}).click();await expect(page.getByLabel('规划日期')).toHaveValue('2026-12-05');
  expect(errors).toEqual([]);
 });
 test('可视化任务列表及表格编辑保存为 Markdown',async({page})=>{

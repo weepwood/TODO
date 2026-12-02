@@ -167,3 +167,19 @@
 .list-view-mode-bar .list-view-mode{width:max-content;max-width:100%}
 .scoped-task-view{min-width:0}
 @media(max-width:860px),(pointer:coarse){.list-view-mode-bar .list-view-mode{max-width:100%;flex:1}.list-view-mode-bar .list-view-mode button{min-height:44px}.list-view-mode-bar>.secondary{min-height:44px}}
+
+.calendar-pane-switch{width:max-content;max-width:100%;margin:0 0 10px}
+.planner[data-embedded=true] .planner-hours[hidden]{display:none}
+.planner-embedded-advanced{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}
+.planner-comparison{border:1px solid var(--line);border-radius:var(--radius-surface);padding:8px 12px;margin:8px 0;color:var(--text)}
+.planner-comparison>summary{cursor:pointer;font-weight:500;padding:4px 0}
+.planner-comparison-content{display:grid;gap:8px}
+.planner-comparison-totals{display:flex;flex-wrap:wrap;gap:8px 18px}
+.planner-comparison-rows{display:grid;gap:4px}
+.planner-comparison-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(75px,auto) minmax(86px,auto);gap:8px;align-items:center;border-bottom:1px solid var(--line);padding:5px 0;font-size:var(--font-caption)}
+.planner-comparison-row>*{min-width:0;overflow-wrap:anywhere}
+.planner-comparison-row>.text-link{text-align:left;white-space:normal}
+@media(max-width:860px),(pointer:coarse){.calendar-pane-switch>button,.planner-comparison>summary{min-height:44px;align-content:center}}
+.planner[data-embedded=true] .planner-settings-toggle{display:flex;align-items:center;gap:8px;max-width:100%;margin:6px 0 10px;text-align:left}
+.planner[data-embedded=true] .planner-settings-toggle small{margin-left:auto;color:var(--muted)}
+.planner-scope-note{margin:0 0 8px}

@@ -2,7 +2,9 @@ import {test,expect} from '@playwright/test';
 async function add(page,name){
  await page.getByRole('textbox',{name:'新任务名称'}).fill(name);
  await page.getByRole('button',{name:'添加',exact:true}).click();
- await page.getByRole('button',{name:'关闭详情'}).click();
+ await expect(page.getByRole('textbox',{name:'新任务名称'})).toHaveValue('');
+ await expect(page.locator('.task-body').filter({hasText:name})).toBeVisible();
+ const close=page.getByRole('button',{name:'关闭详情'});if(await close.isVisible())await close.click();
  await expect(page.locator('.details')).toHaveCount(0);
 }
 test('手机端单一可见标题、空清单及统一日期编辑',async({page})=>{
@@ -22,7 +24,7 @@ test('手机端单一可见标题、空清单及统一日期编辑',async({page}
  await expect(page.locator('.date-popover')).toBeVisible();
  await page.locator('.date-popover').getByRole('button',{name:'明天',exact:true}).click();
  const next=await date.inputValue();
- await page.getByRole('button',{name:'查看每日规划'}).click();
+ await page.getByRole('button',{name:'每日规划视图'}).click();
  await expect(page.getByLabel('规划日期',{exact:true})).toHaveValue(next);
  await page.screenshot({path:'test-results/polish-mobile-planner.png',animations:'disabled'});
 });
@@ -65,7 +67,9 @@ test('移动任务标题自适应与备注单列编辑',async({page})=>{
  await page.setViewportSize({width:390,height:844});await page.goto('/');
  await page.getByRole('textbox',{name:'新任务名称'}).fill('短标题');
  await page.getByRole('button',{name:'添加',exact:true}).click();
+ await page.locator('.task-body').filter({hasText:'短标题'}).click();
  const title=page.getByRole('textbox',{name:'任务标题'});
+ await expect(title).toBeVisible();
  const short=(await title.boundingBox()).height;
  await title.fill('这是需要自动换行的较长任务标题，'.repeat(9));
  await expect.poll(async()=>(await title.boundingBox()).height).toBeGreaterThan(short);
