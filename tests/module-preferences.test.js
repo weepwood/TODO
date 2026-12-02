@@ -1,0 +1,19 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {normalizeModulePreferences,readModulePreferences,moduleVisible,setModuleVisible,applyModulePreset,OPTIONAL_MODULES} from '../src/core/module-preferences.js';
+test('旧用户默认保留全部入口，损坏或未知设置安全降级',()=>{
+ const p=readModulePreferences({getItem:()=>'{invalid'});
+ assert.equal(p.autoCalendarRefresh,true);assert.ok(OPTIONAL_MODULES.every(k=>moduleVisible(p,k)));
+ assert.deepEqual(normalizeModulePreferences({hidden:['tasks','board','board','unknown'],autoCalendarRefresh:false}),{hidden:['board'],autoCalendarRefresh:false});
+ assert.equal(moduleVisible(setModuleVisible(p,'tasks',false),'tasks'),true);
+});
+test('功能预设仅修改导航，不变更后台选项',()=>{
+ const p=normalizeModulePreferences({autoCalendarRefresh:false});
+ const minimal=applyModulePreset(p,'minimal');
+ assert.ok(OPTIONAL_MODULES.every(k=>!moduleVisible(minimal,k)));
+ assert.equal(minimal.autoCalendarRefresh,false);
+ assert.equal(moduleVisible(applyModulePreset(minimal,'study'),'focus'),true);
+ assert.deepEqual(applyModulePreset(minimal,'professional'),p);
+ assert.equal(applyModulePreset(p,'invalid'),p);
+ assert.equal(moduleVisible(setModuleVisible(minimal,'board',true),'board'),true);
+});

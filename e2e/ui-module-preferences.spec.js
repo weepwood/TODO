@@ -1,0 +1,67 @@
+import {test,expect} from '@playwright/test';
+import {initialState,newTask,dayKey} from '../src/domain.js';
+import {startFocusTimer} from '../src/core/focus-engine.js';
+const key='todo-module-preferences-v1';
+async function settings(page,mobile=false){
+ if(mobile)await page.locator('.mobile-nav').getByRole('button',{name:'更多',exact:true}).click();
+ await page.getByRole('button',{name:'设置',exact:true}).click();
+ await page.getByRole('navigation',{name:'设置分类'}).getByRole('button',{name:'功能管理',exact:true}).click();
+ return page.getByRole('region',{name:'功能管理',exact:true});
+}
+test('设置开关、预设、当前页回退、持久化与正在运行的计时器',async({page})=>{
+ const base=initialState();base.tasks=[newTask('模块设置验收','inbox',dayKey())];
+ const state=startFocusTimer(base,{mode:'stopwatch',minutes:25,now:Date.now()});
+ await page.addInitScript(s=>{if(!localStorage.getItem('todo-workbench-v1'))localStorage.setItem('todo-workbench-v1',JSON.stringify(s))},state);
+ await page.goto('/');const rail=page.locator('.rail');
+ await rail.getByRole('button',{name:'专注',exact:true}).click();
+ const section=await settings(page);
+ await section.getByRole('button',{name:'极简模式',exact:true}).click();
+ await expect(section.getByRole('switch',{name:'显示专注'})).toHaveAttribute('aria-checked','false');
+ await expect(section.getByText('计时仍在运行')).toBeVisible();
+ await page.keyboard.press('Escape');
+ await expect(page.locator('[data-workspace-module=tasks]')).toBeVisible();
+ await expect(rail.getByRole('button',{name:'专注',exact:true})).toHaveCount(0);
+ await expect(page.getByRole('navigation',{name:'工作台工具'})).toHaveCount(0);
+ const snapshot=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('todo-workbench-v1')));
+ expect((await snapshot()).timer.createdAt).toBe(state.timer.createdAt);
+ await page.reload();await expect(rail.getByRole('button',{name:'日历',exact:true})).toHaveCount(0);
+ const restored=await settings(page);await restored.getByRole('switch',{name:'显示日历'}).click();
+ await page.keyboard.press('Escape');await rail.getByRole('button',{name:'日历',exact:true}).click();
+ await expect(page.getByRole('button',{name:'查看每日规划'})).toHaveCount(0);
+ expect((await snapshot()).tasks[0].title).toBe(base.tasks[0].title);
+ expect((await snapshot()).timer.createdAt).toBe(state.timer.createdAt);
+});
+test('移动导航动态列宽，极简模式仍可访问设置和提醒',async({page})=>{
+ await page.setViewportSize({width:390,height:844});
+ await page.addInitScript(k=>localStorage.setItem(k,JSON.stringify({hidden:['calendar','board','matrix','planner','focus','habits','stats','workflow','goals','report']})),key);
+ await page.goto('/');
+ const rail=page.locator('.mobile-nav');
+ await expect(rail.locator(':scope > button')).toHaveCount(2);
+ const a=await rail.getByRole('button',{name:'任务',exact:true}).boundingBox(),b=await rail.getByRole('button',{name:'更多',exact:true}).boundingBox();
+ expect(Math.abs(a.width-b.width)).toBeLessThan(2);expect(a.width).toBeGreaterThan(150);
+ await rail.getByRole('button',{name:'更多',exact:true}).click();
+ await expect(page.getByRole('button',{name:'提醒',exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'设置',exact:true}).click();
+ await page.getByRole('navigation',{name:'设置分类'}).getByRole('button',{name:'功能管理'}).click();
+ await page.getByRole('button',{name:'学习模式',exact:true}).click();
+ await page.keyboard.press('Escape');
+ await expect(rail.locator(':scope > button')).toHaveCount(5);
+ await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});
+test('外部日历关闭自动刷新后仍可手动更新，重新启用恢复自动请求',async({page})=>{
+ const url='https://calendar.example.invalid/qa.ics';let requests=0;
+ await page.route(url,route=>{requests++;return route.fulfill({status:200,contentType:'text/calendar',headers:{'access-control-allow-origin':'*'},body:'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//TODO//QA//EN\r\nBEGIN:VEVENT\r\nUID:qa-event\r\nDTSTAMP:20261201T000000Z\r\nDTSTART:20261203T090000Z\r\nDTEND:20261203T100000Z\r\nSUMMARY:QA Event\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n'})});
+ await page.addInitScript(({url,key})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify({autoCalendarRefresh:false}));localStorage.setItem('todo-calendar-feeds-v1',JSON.stringify([{name:'QA Feed',url}]))},{url,key});
+ await page.goto('/');
+ await page.locator('.rail').getByRole('button',{name:'日历',exact:true}).click();
+ await page.getByRole('button',{name:'外部日历 / ICS'}).click();
+ await expect(page.getByText(/自动刷新已暂停/)).toBeVisible();
+ await page.evaluate(()=>window.dispatchEvent(new Event('online')));
+ await page.waitForTimeout(1700);expect(requests).toBe(0);
+ await page.getByRole('button',{name:'刷新',exact:true}).click();
+ await expect.poll(()=>requests).toBe(1);
+ await expect(page.getByText('QA Feed',{exact:true}).last()).toBeVisible();
+ await page.keyboard.press('Escape');
+ const section=await settings(page);await section.getByRole('switch',{name:'外部日历自动刷新'}).click();
+ await expect.poll(()=>requests,{timeout:7000}).toBeGreaterThan(1);
+});

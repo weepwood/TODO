@@ -26,7 +26,7 @@ export function TaskRow({task,lists,tags,selected,checked,toggle,select,finish,r
   {label:'状态',icon:Layers,items:[action('待处理',Clock,()=>updateFields({stage:'todo'}),{checked:t.stage==='todo'}),action('进行中',Clock,()=>updateFields({stage:'doing'}),{checked:t.stage==='doing'})]},
   action('移动到清单',FolderInput,move),
   ...(compactLayout?[action('标签与备注',Tag,select)]:[{label:'标签',icon:Tag,disabled:!tags.length,items:tags.map(tag=>action(tag.name,Tag,()=>toggleTag(tag.id),{checked:t.tags.includes(tag.id)}))}]),
-  action('专注设置',Timer,openFocus),
+  ...(openFocus?[action('专注设置',Timer,openFocus)]:[]),
   {separator:true},action('打开任务详情',FileText,select),action('编辑标题',Pencil,()=>{editCaret.current=null;beginInline()}),action('复制任务',Copy,duplicate),action('保存为模板',Bookmark,saveTemplate),
   {separator:true},action('移入回收站',Trash2,remove,{danger:true})
  ]:[action('恢复为普通待办',Undo2,reopen),action('移入回收站',Trash2,remove,{danger:true})];
