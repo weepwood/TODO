@@ -16,6 +16,11 @@ test('行内标题编辑、取消、复制与跨清单移动',async({page})=>{
 test('快速录入解析预览与语义弹窗',async({page})=>{
  await page.goto('/');await page.getByRole('button',{name:'新建任务',exact:true}).click();
  await page.getByLabel('快速任务名称').fill('查看项目 明天 09:30 !2');
- await expect(page.getByLabel('录入解析预览')).toContainText('查看项目');await expect(page.getByLabel('录入解析预览')).toContainText('09:30');await expect(page.getByRole('dialog')).toHaveAccessibleDescription(/自然语言日期/);
+ await expect(page.getByLabel('录入解析预览')).toContainText('查看项目');await expect(page.getByLabel('录入解析预览')).toContainText('09:30');
+ const dialog=page.getByRole('dialog',{name:'快速新建任务'});
+ await expect(dialog).toHaveAccessibleDescription('创建并继续可连续录入；创建任务会打开详情。未提交草稿仅保留在当前会话。');
+ await expect(dialog.getByText('支持日期、时间、!1–!3 优先级及 积分+10 / 积分-5。',{exact:true})).toBeVisible();
+ await expect(dialog.getByRole('button',{name:'创建任务',exact:true})).toBeEnabled();
+ await expect(dialog.getByRole('button',{name:'创建并继续',exact:true})).toBeEnabled();
  await page.screenshot({path:'test-results/v113-capture.png',animations:'disabled'});
 });
