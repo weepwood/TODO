@@ -90,3 +90,6 @@
 
 ## 产品收敛05：日历与每日规划
 参考 Segmented controls、Menus、Drag and drop、Layout、Accessibility、Typography、Color 与 macOS/iOS 指导。统一工作区入口和日期上下文，复用已有日期控件、时间轴、安排事务，低频规划设置和只读比较渐进展示。不同时间概念使用明确文字，不以虚构连续时间块表示历史专注。检查1440px浅色与390px深色截图、实际安排/撤销及日历视图恢复；完整辅助技术、原生及实验组合仍未验收。
+
+## 产品收敛06：专注与习惯
+参考 Buttons、Disclosure controls、Segmented controls、Feedback、Layout、Accessibility、Typography、Color 与 macOS/iOS 指导。常用时长按钮组保留明确选择状态，修复原Field标签对首个按钮可访问名称的污染；自定义及队列按需呈现，活动计时不受折叠影响。今日打卡使用主操作并保留取消、月度记录及原有专业配置；检查1440px浅色和390px深色实图，普通及隔离浏览器定向回归通过。完整辅助技术与原生未验收。

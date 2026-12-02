@@ -183,3 +183,25 @@
 .planner[data-embedded=true] .planner-settings-toggle{display:flex;align-items:center;gap:8px;max-width:100%;margin:6px 0 10px;text-align:left}
 .planner[data-embedded=true] .planner-settings-toggle small{margin-left:auto;color:var(--muted)}
 .planner-scope-note{margin:0 0 8px}
+
+/* Daily execution first; advanced configuration remains reachable without a new workspace. */
+.focus-duration-presets{display:flex;flex-wrap:wrap;gap:4px;min-width:0}
+.focus-duration-presets button{flex:1 1 auto;white-space:nowrap}
+.focus-duration-presets button[aria-pressed=true]{border-color:var(--accent);color:var(--accent-text);background:var(--active)}
+.focus-queue-disclosure>summary,.habit-management>summary{cursor:pointer;line-height:1.5;padding:5px 0;color:var(--text);font-weight:500}
+.focus-queue-disclosure>summary>small{margin-left:8px;color:var(--muted);font-weight:400}
+.habits-view .habit-row{grid-template-columns:minmax(0,1fr) auto;align-items:center}
+.habit-primary{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px;min-width:0}
+.habit-today-action{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:36px;white-space:nowrap}
+.habit-today-action.done{color:var(--accent-text)}
+.habit-management{grid-column:1/-1;border-top:1px solid var(--line);padding-top:4px;min-width:0}
+.habit-management>summary{color:var(--muted);font-size:var(--font-caption);overflow-wrap:anywhere}
+.habit-management-body{display:grid;gap:8px;padding:6px 0;justify-items:start;min-width:0}
+.habits-view .habit-management .habit-days{grid-template-columns:repeat(6,minmax(36px,1fr));width:min(100%,420px);overflow-x:auto}
+.habit-management-body .habit-delete{color:var(--danger)}
+@media(max-width:860px),(pointer:coarse){
+ .focus-duration-presets button,.focus-queue-disclosure>summary,.habit-management>summary,.habit-today-action{min-height:44px;align-content:center}
+ .habits-view .habit-row{grid-template-columns:minmax(0,1fr);gap:8px}
+ .habit-primary{justify-content:flex-start}
+ .habits-view .habit-management .habit-days{grid-template-columns:repeat(6,minmax(44px,1fr))}
+}

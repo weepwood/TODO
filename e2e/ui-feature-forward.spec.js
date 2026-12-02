@@ -28,7 +28,7 @@ test('截止期限、计划预览、字段显示和习惯联动',async({page})=>
 });
 test('专注队列持久化及CSV追加去重',async({page})=>{
  const today=await seed(page);await page.locator('.rail').getByRole('button',{name:'专注',exact:true}).click();
- const queue=page.getByRole('region',{name:'今日专注队列'});await queue.getByRole('button',{name:'加入今日与积压'}).click();await expect(queue).toContainText('阶段验收任务');await queue.getByRole('button',{name:'启动下一任务'}).click();
+ const queue=page.getByRole('region',{name:'今日专注队列'});await queue.locator('summary').first().click();await queue.getByRole('button',{name:'加入今日与积压'}).click();await expect(queue).toContainText('阶段验收任务');await queue.getByRole('button',{name:'启动下一任务'}).click();
  await expect.poll(async()=>(await stored(page)).timer?.taskId).toBe('a');
  await expect(queue.getByRole('button',{name:'启动下一任务'})).toBeDisabled();await page.reload();await page.locator('.rail').getByRole('button',{name:'专注',exact:true}).click();await expect(queue).toContainText('第二任务');
  await page.getByRole('button',{name:'重置',exact:true}).click();await page.locator('.rail').getByRole('button',{name:'设置',exact:true}).click();

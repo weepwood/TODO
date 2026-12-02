@@ -22,7 +22,7 @@ test('业务工作区指标、操作区、状态选择及专注数值真实可�
  await expect(page.locator('.planner-overview.metric-cards>div')).toHaveCount(4);
  await expect(page.locator('.planner-overview')).toContainText('30 分钟');
  await page.getByRole('button',{name:'专注',exact:true}).click();
- const minutes=page.getByRole('spinbutton',{name:'专注分钟',exact:true});
+ await page.getByRole('button',{name:'自定义',exact:true}).click();const minutes=page.getByRole('spinbutton',{name:'专注分钟',exact:true});
  await expect(minutes).toHaveValue('25');expect((await minutes.boundingBox()).width).toBeGreaterThan(32);
  await minutes.fill('35');await minutes.press('Enter');await expect(page.locator('.timer-ring strong')).toHaveText('00:35:00');
  await page.screenshot({path:'test-results/workspace-focus-refined.png',animations:'disabled'});
@@ -40,7 +40,7 @@ test('窄屏专注控件和习惯进度保留触控尺寸',async({page})=>{
  await page.setViewportSize({width:390,height:844});await seed(page);
  const more=async name=>{await page.getByRole('button',{name:'更多',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name,exact:true}).click()};
  await more('专注');
- const minutes=page.getByRole('spinbutton',{name:'专注分钟',exact:true});await expect(minutes).toHaveValue('25');expect((await minutes.boundingBox()).width).toBeGreaterThan(32);
+ await page.getByRole('button',{name:'自定义',exact:true}).click();const minutes=page.getByRole('spinbutton',{name:'专注分钟',exact:true});await expect(minutes).toHaveValue('25');expect((await minutes.boundingBox()).width).toBeGreaterThan(32);
  expect((await page.getByRole('button',{name:'专注分钟增加'}).boundingBox()).height).toBeGreaterThanOrEqual(44);
  await page.screenshot({path:'test-results/workspace-focus-mobile-refined.png',animations:'disabled'});
  await more('习惯');await expect(page.locator('.habit-progress progress')).toHaveAttribute('max','3');

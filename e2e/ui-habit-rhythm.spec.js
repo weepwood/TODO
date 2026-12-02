@@ -25,7 +25,7 @@ test('周期独立设置与目标次日生效，保留今日达标',async({page}
  const today=dayKey(),state=initialState();
  state.habits=[{id:'h',name:'定量阅读',days:[today],weeklyGoal:7,quantity:{target:30,step:10,unit:'分钟',startedOn:today,records:[{id:'r',date:today,amount:30}]}}];
  await seed(page,state);
- await page.getByRole('button',{name:'习惯周期',exact:true}).click();
+ await page.locator('.habit-management summary').click();await page.getByRole('button',{name:'习惯周期',exact:true}).click();
  const rhythm=page.getByRole('dialog',{name:'定量阅读 · 习惯周期'});
  await rhythm.getByRole('button',{name:'习惯星期六',exact:true}).click();
  await rhythm.getByRole('button',{name:'习惯星期日',exact:true}).click();

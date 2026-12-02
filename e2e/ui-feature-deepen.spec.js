@@ -21,11 +21,11 @@ test('今日执行与智能占位分离、锁定后禁止计划移动',async({pa
 });
 test('连续会话启动、周期习惯和导入批次刷新后撤销',async({page})=>{
  await seed(page);await page.locator('.rail').getByRole('button',{name:'专注',exact:true}).click();
- const queue=page.getByRole('region',{name:'今日专注队列'});await queue.getByRole('button',{name:'加入今日与积压'}).click();
+ const queue=page.getByRole('region',{name:'今日专注队列'});await queue.locator('summary').first().click();await queue.getByRole('button',{name:'加入今日与积压'}).click();
  await queue.getByRole('spinbutton',{name:'会话目标分钟'}).fill('35');await queue.getByRole('spinbutton',{name:'会话目标分钟'}).press('Enter');await queue.getByRole('button',{name:'启动连续会话'}).click();
  await expect.poll(async()=>(await stored(page)).timer?.queueRun?.goal).toBe(2100);
  await page.getByRole('button',{name:'重置',exact:true}).click();
- await page.locator('.rail').getByRole('button',{name:'习惯',exact:true}).click();await page.getByRole('button',{name:'阅读周期 规划星期一'}).click();await expect.poll(async()=>(await stored(page)).habits[0].planWeekdays).not.toContain(1);
+ await page.locator('.rail').getByRole('button',{name:'习惯',exact:true}).click();await page.locator('.habit-management summary').click();await page.getByRole('button',{name:'阅读周期 规划星期一'}).click();await expect.poll(async()=>(await stored(page)).habits[0].planWeekdays).not.toContain(1);
  await page.locator('.rail').getByRole('button',{name:'设置',exact:true}).click();await page.getByRole('navigation',{name:'设置分类'}).getByRole('button',{name:'本地数据',exact:true}).click();await page.getByRole('button',{name:'CSV / Markdown 任务交换'}).click();
  const dialog=page.getByRole('dialog',{name:'任务数据交换'});await dialog.getByRole('textbox',{name:'交换文本'}).fill('title,points,planMinutes\n独立撤销验收,-3,20');await dialog.getByRole('button',{name:'解析预览'}).click();await dialog.getByRole('button',{name:'确认追加 1 项'}).click();
  await expect.poll(async()=>(await stored(page)).importRuns?.length).toBe(1);
