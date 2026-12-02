@@ -7,7 +7,7 @@ export function CapturePreview({text,today,defaultDate='',onChange,expanded=fals
  const parsed=quickParse(text,today),p={...parsed,...captureProperties({parsed,list:list||{sections:[]},today,date:defaultDate,defaults})},date=p.date;
  const append=token=>onChange(text.trimEnd()+' '+token);
  if(!text.trim())return null;
- if(!expanded&&!p.date&&!p.time&&!p.priority&&p.duration===30&&p.points===undefined&&!defaults?.reminderTime)return null;
+ if(!expanded&&p.title===text.trim()&&!p.time&&!p.priority&&p.duration===30&&p.points===undefined&&!defaults?.reminderTime&&(!p.date||p.date===defaultDate))return null;
  return <div className={'capture-preview capture-structured '+(expanded?'expanded':'inline')} aria-label="录入解析预览">
   <strong>{p.title||'请输入任务标题'}</strong>
   <div className="capture-properties">

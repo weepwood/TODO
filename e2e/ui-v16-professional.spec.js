@@ -10,7 +10,7 @@ async function seed(page){
  await page.goto('/');await expect(page.getByRole('textbox',{name:'新任务名称'})).toBeVisible();return date;
 }
 test('批量创建与一次撤销，检查项重新排序',async({page})=>{
- await seed(page);await page.getByRole('button',{name:'批量创建',exact:true}).click();
+ await seed(page);await page.getByRole('button',{name:'分组、排序与顺序'}).click();await page.getByRole('menuitem',{name:'批量创建',exact:true}).click();
  const dialog=page.getByRole('dialog',{name:'批量创建任务'});await dialog.getByRole('textbox',{name:'批量任务文本'}).fill('阅读 明天 09:00 !2\n整理资料 后天');await expect(dialog.getByLabel('批量创建预览')).toContainText('阅读');await dialog.getByRole('button',{name:'创建 2 项任务'}).click();
  await expect.poll(async()=>(await stored(page)).tasks.length).toBe(3);await expect(dialog.getByRole('status')).toContainText('已创建 2 项任务');await dialog.getByRole('button',{name:'完成',exact:true}).click();
  await page.getByRole('button',{name:'撤销',exact:true}).click();await expect.poll(async()=>(await stored(page)).tasks.length).toBe(1);

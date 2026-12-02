@@ -35,7 +35,7 @@ test('窄屏导航、任务详情和对话框无水平溢出',async({page})=>{
  await page.getByRole('button',{name:'打开导航'}).click();await expect(page.locator('.sidebar')).toBeVisible();
  await page.locator('.nav-row').filter({hasText:'收集箱'}).click();
  await page.getByRole('textbox',{name:'新任务名称'}).fill('移动端任务');await page.getByRole('button',{name:'添加',exact:true}).click();
- await expect(page.getByRole('textbox',{name:'任务标题'})).toHaveValue('移动端任务');
+ await expect(page.locator('.details')).toHaveCount(0);await page.locator('.task-body').filter({hasText:'移动端任务'}).click();await expect(page.getByRole('textbox',{name:'任务标题'})).toHaveValue('移动端任务');
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
  await page.screenshot({path:'test-results/v05-mobile.png'});
 });

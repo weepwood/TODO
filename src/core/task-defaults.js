@@ -1,6 +1,6 @@
 import {blockMinutes} from './plan-block.js';
 import {newTask,shiftDay,validDate,validTime} from './domain.js';
-import {taskConflicts} from './advanced.js';
+import {taskConflicts,quickParse} from './advanced.js';
 import {validPoints} from './points.js';
 export function normalizeTaskDefaults(value){
  const v=value||{};
@@ -14,6 +14,20 @@ export function captureProperties({parsed,list,today,date='',time='',sectionId,d
  return {date:target,reminderAt,time:parsed.time||time,priority:parsed.priority||pref.priority,duration:pref.duration,...(parsed.points!==undefined||pref.points!==0?{points:parsed.points??pref.points}:{}),sectionId:list.sections?.some(s=>s.id===section)?section:null};
 }
 export function taskFromCapture(args){const props=captureProperties(args);return {...newTask(args.parsed.title,args.list.id,props.date),...props}}
+// Shared UI capture contract: a parsed title is required; metadata alone is not a task.
+export function prepareTaskCapture({text,list,today,date='',time='',defaults,tags=[],now=new Date()}){
+ if(!list||typeof text!=='string')return null;
+ const parsed=quickParse(text,today);
+ if(!parsed.title)return null;
+ return {...taskFromCapture({parsed,list,today,date,time,defaults,now}),tags:[...new Set(tags)]};
+}
+export function appendCapturedTask(data,task){
+ if(!task||data.tasks.some(t=>t.id===task.id))return data;
+ const list=data.lists.find(l=>l.id===task.listId);
+ if(!list||task.sectionId&&!list.sections?.some(s=>s.id===task.sectionId)||task.tags.some(id=>!data.tags.some(t=>t.id===id)))return data;
+ return {...data,tasks:[...data.tasks,task]};
+}
+
 export function previewPostpone(tasks,ids,days){
  const selected=new Set(ids),rows=[];
  if(![1,3,7].includes(days))return {rows,skipped:selected.size,conflicts:0};

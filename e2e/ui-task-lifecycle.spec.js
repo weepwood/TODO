@@ -19,7 +19,7 @@ test('系列预计日期、完成生成与历史跳转',async({page})=>{
 });
 test('建议主动安排与每日收尾选中普通任务，保留重复系列',async({page})=>{
  await page.setViewportSize({width:1440,height:900});const {today,a,b,c}=await seed(page);
- await page.locator('[data-view-key=today]').click();await page.getByRole('button',{name:'任务建议',exact:true}).click();
+ await page.locator('[data-view-key=today]').click();await page.getByRole('button',{name:'今日更多操作'}).click();await page.getByRole('menuitem',{name:'任务建议',exact:true}).click();
  const suggestions=page.getByRole('dialog',{name:'任务建议'});
  await expect(suggestions).toContainText('长期未安排（至少7天） · 1');
  await suggestions.locator('.review-task-row').filter({hasText:'长期未安排'}).getByRole('button',{name:'安排今天'}).click();

@@ -78,3 +78,6 @@
 
 ## 产品收敛01：功能分级与导航
 参考 Sidebars、Tab bars、Menus、Layout、Accessibility、Typography、Color、macOS/iOS及跨平台指导。独立桌面与移动导航固定，默认高频入口、保留更多及命令检索，旧配置保持稳定。复用Radix菜单/底部面板，未固定当前页选中反馈、菜单当前页标识、Esc焦点恢复、移动完整名称与短标签、容量反馈；实际1440px/390px/320px截图核对，缩短设置说明。所有主题、系统辅助技术与原生未完整验收。
+
+## 产品收敛02：快速录入与今日任务
+参考 Text fields、Buttons、Feedback、Modality、Layout、Accessibility、Typography、Color 与跨平台指导。保留输入上下文、连续录入和显式详情操作；解析预览按需出现，任务建议及批量入口渐进收纳，今日实际任务列表优先。1440px与390px截图复核后修复摘要断行，定向复验通过。系统输入法真实设备、所有主题及辅助技术未全面验收。
