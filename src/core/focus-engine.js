@@ -1,3 +1,4 @@
+import {creditHabitFocus,focusHabitEligible} from './habit-focus.js';
 import {validQueueRun,queueRunProgress,finishQueueRun,makeQueueRun} from './focus-queue.js';
 import {pomodoroPlan,planningConfig,taskFocusSeconds,plannedBreakSeconds,splitPomodoro} from './pomodoro-planner.js';
 import {dayKey,timerSeconds} from './domain.js';
@@ -48,21 +49,23 @@ export function settleFocus(state,now=Date.now()){
    timer={mode,target:mode==='focus'?c.focus*60:plannedBreakSeconds(c,count),elapsed:0,startedAt:nextStart,createdAt:nextIso,phaseAt:endIso,taskId:t.taskId||null};
   }
  }
- const next={...state,sessions,notifications,timer};return !timer&&t.queueRun?finishQueueRun(next,t,now,now-end>60000?'sleep':'natural'):next;
+ const next=creditHabitFocus({...state,sessions,notifications,timer},t,sessions===state.sessions?null:sessions.at(-1),now);return !timer&&t.queueRun?finishQueueRun(next,t,now,now-end>60000?'sleep':'natural'):next;
 }
 
 // Both workspace and inline controls operate on the same persisted timer.
 // Identity fencing prevents stale controls from replacing a newer session.
 export function focusTimerKey(timer){return timer?JSON.stringify([timer.phaseAt??timer.createdAt,timer.mode,timer.taskId??null]):null}
-export function startFocusTimer(state,{mode,minutes,taskId=null,now,planned=false}){
+export function startFocusTimer(state,{mode,minutes,taskId=null,now,planned=false,habitId=null}){
  if(state.timer||!Number.isFinite(now)||!['focus','stopwatch','break'].includes(mode))return state;
  if(taskId&&!state.tasks.some(t=>t.id===taskId&&t.status==='pending'&&!t.deletedAt))return state;
+ const habitDate=dayKey(new Date(now));
+ if(habitId&&(mode==='break'||!focusHabitEligible(state.habits.find(h=>h.id===habitId),habitDate)))return state;
  const task=state.tasks.find(t=>t.id===taskId);
  const plan=planned&&mode==='focus'&&task?pomodoroPlan(task,state.sessions,state.focusConfig):null;
  const usePlan=!!plan?.enabled;
  if(mode!=='stopwatch'&&!usePlan&&(!Number.isFinite(minutes)||minutes<1||minutes>180))return state;
  const target=mode==='stopwatch'?0:usePlan?plan.next:Math.round(minutes*60);
- return {...state,timer:{mode,target,elapsed:0,startedAt:now,createdAt:new Date(now).toISOString(),taskId,...(usePlan?{planned:true,planBaseline:taskFocusSeconds(state.sessions,taskId)}:{})}};
+ return {...state,timer:{mode,target,elapsed:0,startedAt:now,createdAt:new Date(now).toISOString(),taskId,...(habitId?{habitBinding:{habitId,date:habitDate}}:{}),...(usePlan?{planned:true,planBaseline:taskFocusSeconds(state.sessions,taskId)}:{})}};
 }
 export function changeFocusTimer(state,{action,key,now}){
  const t=state.timer;
@@ -74,7 +77,7 @@ export function changeFocusTimer(state,{action,key,now}){
  if(action==='discard'||action==='save'){
   const seconds=Math.min(timerSeconds(t,now),t.mode==='stopwatch'?Infinity:t.target);
   const save=action==='save'&&shouldSaveFocus(state.focusConfig,t.mode,seconds)&&!hasTimerSession(state.sessions,t);
-  const next={...state,timer:null,sessions:save?[...state.sessions,{id:focusSessionId(t),taskId:t.taskId,startedAt:t.createdAt,seconds,mode:t.mode,...(t.queueRun?.startedAt?{queueRunId:t.queueRun.id}:{})}]:state.sessions};return finishQueueRun(next,t,now,action==='save'?'manual':'discard');
+  const next={...state,timer:null,sessions:save?[...state.sessions,{id:focusSessionId(t),taskId:t.taskId,startedAt:t.createdAt,seconds,mode:t.mode,...(t.queueRun?.startedAt?{queueRunId:t.queueRun.id}:{})}]:state.sessions};return finishQueueRun(creditHabitFocus(next,t,save?next.sessions.at(-1):null,now),t,now,action==='save'?'manual':'discard');
  }
  return state;
 }

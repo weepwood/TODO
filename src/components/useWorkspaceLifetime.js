@@ -33,7 +33,7 @@ function useWorkspaceTick(committedData,setSystemData,setToday){
   if(!sweep)return settleFocus(d,date.getTime());
   let tasks=protectLockedTasks(d,{...d,tasks:reconcile(d.tasks,dayKey(date),date)}).tasks;const due=dueReminderEvents(tasks,date);let notifications=d.notifications;
   if(due.length){tasks=markReminderEvents(tasks,due,date.toISOString());const existing=new Set(notifications.map(n=>n.id));notifications=[...notifications,...due.map(t=>({id:'reminder:'+JSON.stringify(t.relative?[t.taskId,t.id,t.at,'relative']:[t.taskId,t.id,t.at]),title:t.title,taskId:t.taskId,reminderAt:t.at,at:date.toISOString()})).filter(n=>!existing.has(n.id))].slice(-100)}
-  const next=tasks===d.tasks&&notifications===d.notifications?d:{...d,tasks,notifications};return settleFocus(sweepHabitReminders(sweepFollowups(next,date.getTime()),date),date.getTime())},'system')};
+  const next=tasks===d.tasks&&notifications===d.notifications?d:{...d,tasks,notifications};return sweepHabitReminders(settleFocus(sweepFollowups(next,date.getTime()),date.getTime()),date)},'system')};
  const handle=setInterval(tick,1000),wake=()=>{lastMinute=null;tick()};window.addEventListener('focus',wake);document.addEventListener('visibilitychange',wake);tick();return()=>{clearInterval(handle);window.removeEventListener('focus',wake);document.removeEventListener('visibilitychange',wake)}},[]);
 }
 function useWorkspaceNotices(notifications,uid,setToast,committedData,storage){

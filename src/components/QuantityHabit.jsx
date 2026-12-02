@@ -8,7 +8,7 @@ import {isHabitRest} from '../core/habit-rhythm.js';
 import {monthDays} from '../core/calendar-projection.js';
 import './quantity-habit.css';
 
-export function QuantityHabit({habit,date,today,update,compact=false}){
+export function QuantityHabit({habit,date,today,update,sessions=[],compact=false}){
  const [open,setOpen]=useState(false),[selected,setSelected]=useState(date),[amount,setAmount]=useState(habit.quantity.step);
  const [goal,setGoal]=useState(habitTargetAt(habit,today)),[expected,setExpected]=useState(null);
  const [month,setMonth]=useState(date.slice(0,7));
@@ -16,6 +16,7 @@ export function QuantityHabit({habit,date,today,update,compact=false}){
  const add=(day,value)=>{const request={action:'add',id:id(),date:day,amount:value,today};update(d=>changeHabitLog(d,habit.id,request))};
  const show=day=>{const bounded=day<q.startedOn?q.startedOn:day>today?today:day;setSelected(bounded);setMonth(bounded.slice(0,7));setAmount(q.step);setGoal(habitTargetAt(habit,shiftDay(today,1)));setExpected(q.targetVersions??null);setOpen(true)};
  const moveMonth=n=>{const [y,m]=month.split('-').map(Number),d=new Date(y,m-1+n,1,12),key=String(d.getFullYear()).padStart(4,'0')+'-'+String(d.getMonth()+1).padStart(2,'0');if(key>=q.startedOn.slice(0,7)&&key<=today.slice(0,7)){setMonth(key);setSelected(key===q.startedOn.slice(0,7)?q.startedOn:key+'-01')}};
+ const sources=useMemo(()=>new Map(sessions.map(s=>[s.id,s])),[sessions]);
  const rows=q.records.filter(r=>r.date===selected),active=habitActive(habit,today),canAdd=active&&habitActive(habit,selected)&&selected>=q.startedOn&&selected<=today&&q.records.length<MAX_HABIT_LOGS;
  return <div className={'quantity-habit'+(compact?' compact':'')}>
   <div className="quantity-habit-summary"><span>{total} / {target} {q.unit}</span><progress aria-label={habit.name+' 当日目标'} max={target} value={Math.min(total,target)}/></div>
@@ -27,7 +28,7 @@ export function QuantityHabit({habit,date,today,update,compact=false}){
    <h4>{selected} · {totals.get(selected)||0} / {selectedTarget} {q.unit}</h4>
    <div className="quantity-habit-actions"><Field label="本次增量"><NumberField label="打卡数量" min={1} max={MAX_HABIT_AMOUNT} value={amount} onCommit={setAmount} unit={q.unit}/></Field><button type="button" className="primary compact" disabled={!canAdd} onClick={()=>add(selected,amount)}>添加记录</button></div>
    {!rows.length&&<p className="muted small">当日暂无记录</p>}
-   <div className="quantity-log-list">{rows.map(r=><div className="record-row" key={r.id}><NumberField label={'修改记录 '+r.id} min={1} max={MAX_HABIT_AMOUNT} value={r.amount} disabled={!active} onCommit={amount=>update(d=>changeHabitLog(d,habit.id,{action:'edit',id:r.id,expected:r,amount,today}))} unit={q.unit}/><button type="button" className="text-link" aria-label={'删除记录 '+r.id} disabled={!active} onClick={()=>update(d=>changeHabitLog(d,habit.id,{action:'remove',id:r.id,expected:r,today}))}>删除</button></div>)}</div>
+   <div className="quantity-log-list">{rows.map(r=><div className="record-row" key={r.id}>{r.sourceSessionId?<><span title={r.sourceSessionId}>专注记录 · {r.amount} {q.unit}</span><small>{sources.has(r.sourceSessionId)?new Date(sources.get(r.sourceSessionId).startedAt).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})+' · ':''}随原专注记录删除</small></>:<><NumberField label={'修改记录 '+r.id} min={1} max={MAX_HABIT_AMOUNT} value={r.amount} disabled={!active} onCommit={amount=>update(d=>changeHabitLog(d,habit.id,{action:'edit',id:r.id,expected:r,amount,today}))} unit={q.unit}/><button type="button" className="text-link" aria-label={'删除记录 '+r.id} disabled={!active} onClick={()=>update(d=>changeHabitLog(d,habit.id,{action:'remove',id:r.id,expected:r,today}))}>删除</button></>}</div>)}</div>
    <details className="habit-target-history"><summary>调整每日目标与历史版本</summary><p className="muted small">新目标从明天起生效；单位固定，过去及今日的达标状态不变。</p><div className="quantity-habit-actions"><Field label="新每日目标"><NumberField label="新每日目标" min={1} max={MAX_HABIT_AMOUNT} value={goal} onCommit={setGoal} unit={q.unit}/></Field><button className="secondary compact" disabled={!active} onClick={()=>{update(d=>changeHabitTarget(d,habit.id,{target:goal,today,expected}));setOpen(false)}}>保存新目标</button></div><small>{q.startedOn} · {q.target} {q.unit}</small>{(q.targetVersions||[]).map(r=><small key={r.from}>{r.from} · {r.target} {q.unit}</small>)}</details><p className="muted small">只在达标时计为一个已完成日。补记不能早于创建日或晚于今天。</p>
   </Modal>}
  </div>

@@ -1,0 +1,36 @@
+import {test,expect} from '@playwright/test';
+import {initialState,dayKey} from '../src/domain.js';
+import {chooseOption} from './select-helper.js';
+const qa=process.env.TODO_HABIT_QUANTITY_QA==='1';
+test('专注绑定、保存、自动来源、删除联动及撤销',async({page})=>{
+ const fixed=new Date();fixed.setHours(10,0,0,0);const today=dayKey(fixed),state=initialState();
+ if(qa)state.habits=[{id:'h',name:'专注阅读',days:[],weeklyGoal:7,quantity:{target:2,step:1,unit:'分钟',startedOn:today,records:[]}}];
+ await page.clock.install({time:fixed});
+ await page.addInitScript(d=>{if(!localStorage.getItem('todo-workbench-v1'))localStorage.setItem('todo-workbench-v1',JSON.stringify(d))},state);
+ await page.goto('/');await page.locator('.rail').getByRole('button',{name:'专注',exact:true}).click();
+ const binding=page.getByRole('combobox',{name:'专注关联习惯'});
+ if(!qa){await expect(binding).toHaveCount(0);return}
+ await chooseOption(binding,'h');await page.getByRole('button',{name:'开始',exact:true}).click();
+ const snapshot=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('todo-workbench-v1')));
+ await expect.poll(async()=>(await snapshot()).timer?.habitBinding).toEqual({habitId:'h',date:today});
+ await page.reload();await page.locator('.rail').getByRole('button',{name:'专注',exact:true}).click();
+ await expect(binding).toBeDisabled();
+ await page.clock.fastForward(125000);
+ await page.getByRole('button',{name:'保存结束',exact:true}).click();
+ await expect.poll(async()=>(await snapshot()).habits[0].quantity.records[0]?.amount).toBe(2);
+ const saved=await snapshot();expect(saved.sessions.length).toBe(1);expect(saved.habits[0].days).toEqual([today]);
+ await expect(page.locator('.focus-record')).toContainText('专注阅读 +2 分钟');
+ await page.locator('.rail').getByRole('button',{name:'习惯',exact:true}).click();
+ await page.getByRole('button',{name:'记录详情'}).click();
+ const dialog=page.getByRole('dialog',{name:'专注阅读 · 定量记录'});
+ await expect(dialog.getByText('专注记录 · 2 分钟',{exact:true})).toBeVisible();
+ await expect(dialog.getByRole('button',{name:/删除记录 /})).toHaveCount(0);
+ await page.screenshot({path:'test-results/habit-focus-record.png',animations:'disabled'});
+ await page.keyboard.press('Escape');await page.locator('.rail').getByRole('button',{name:'专注',exact:true}).click();
+ page.once('dialog',d=>d.accept());await page.locator('.focus-record').getByRole('button',{name:'删除',exact:true}).click();
+ await expect.poll(async()=>(await snapshot()).sessions.length).toBe(0);
+ expect((await snapshot()).habits[0].quantity.records).toEqual([]);
+ await page.getByRole('button',{name:'撤销',exact:true}).click();
+ await expect.poll(async()=>(await snapshot()).sessions.length).toBe(1);
+ expect((await snapshot()).habits[0].quantity.records).toEqual(saved.habits[0].quantity.records);
+});
