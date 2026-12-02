@@ -4,7 +4,7 @@ const DETAIL_MODULES=['tasks','calendar','board','matrix','planner','focus','hab
 export function normalizeDetailPreferences(value){return Object.fromEntries(DETAIL_MODULES.filter(k=>Object.hasOwn(value||{},k)&&typeof value[k]==='boolean').map(k=>[k,value[k]]))}
 export function updateDetailPreference(state,module,value){if(!DETAIL_MODULES.includes(module))return state;const next=normalizeDetailPreferences(state.detailPreferences);if(typeof value==='boolean')next[module]=value;else delete next[module];return {...state,detailPreferences:next}}
 export const VIEW_PREFS_KEY='todo-view-preferences-v1';
-export const VIEW_FIELDS=['points','tags','list','date','deadline','duration'];
+export const VIEW_FIELDS=['points','tags','list','date','deadline','duration','progress'];
 export const DEFAULT_VIEW_FIELDS=VIEW_FIELDS.filter(k=>k!=='duration');
 export const normalizeViewFields=value=>Array.isArray(value)?VIEW_FIELDS.filter(k=>value.includes(k)):DEFAULT_VIEW_FIELDS;
 export const defaultView=()=>({sort:'manual',group:'section',order:'asc',collapsedGroups:[],completed:'inherit'});

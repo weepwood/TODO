@@ -1,3 +1,4 @@
+import {resetProgress} from './task-progress.js';
 import {sameRecord} from './record-equality.js';
 import {uniqueWallInstant} from './wall-time.js';
 import {migrateState} from './domain.js';
@@ -11,7 +12,7 @@ export function templateTask(template,data,{listId,date='',title,duration,priori
  const name=replace(title).trim(),notes=replace(old.notes),selectedTime=time??(date&&validTime(old.time)?old.time:"");
  if(selectedTime&&uniqueWallInstant(date,selectedTime)===null)return null;
  if(!name||name.length>500||notes.length>50000||old.checklist.some(c=>!replace(c.text).trim())||[title,old.notes,...old.checklist.map(c=>c.text)].some(v=>v.includes('{{项目}}')&&!project.trim()||v.includes('{{日期}}')&&!date))return null;
- return {...newTask(name,list.id,date),notes,priority:priority??([0,1,2,3].includes(old.priority)?old.priority:0),
+ return {...newTask(name,list.id,date),...resetProgress(old),notes,priority:priority??([0,1,2,3].includes(old.priority)?old.priority:0),
  duration:duration??(Number.isInteger(old.duration)&&old.duration>=1&&old.duration<=1440?old.duration:30),time:selectedTime,
  ...(validPoints(old.points)?{points:old.points}:{}),tags:(old.tags||[]).filter(x=>data.tags.some(a=>a.id===x)),
  checklist:old.checklist.map(c=>({id:id(),text:replace(c.text),done:false}))};

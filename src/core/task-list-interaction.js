@@ -1,4 +1,5 @@
-export const SORTS=[['manual','手动'],['title','标题'],['date','日期'],['priority','优先级'],['created','创建时间']];
+import {taskProgress} from './task-progress.js';
+export const SORTS=[['manual','手动'],['title','标题'],['date','日期'],['priority','优先级'],['created','创建时间'],['progress','任务进度']];
 export const GROUPS=[['section','清单分组'],['list','清单'],['date','日期'],['none','无']];
 export const ORDERS=[['asc','升序'],['desc','降序']];
 export const defaultOrder=sort=>['priority','created'].includes(sort)?'desc':'asc';
@@ -6,6 +7,7 @@ export function sortTasks(tasks,sort,order){
  if(sort==='manual')return tasks;
  const direction=order==='desc'?-1:1;
  return [...tasks].sort((a,b)=>{
+  if(sort==='progress'){const x=taskProgress(a),y=taskProgress(b);return x===null?y===null?0:1:y===null?-1:direction*(x-y)}
   if(sort==='date'&&(!a.date||!b.date)){
    if(!a.date!==!b.date)return a.date?-1:1;
    return b.priority-a.priority;

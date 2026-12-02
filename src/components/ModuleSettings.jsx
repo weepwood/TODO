@@ -12,6 +12,7 @@ export function ModuleSettings({value,onChange,timerActive}){
  <div className="settings-action-grid">{MODULE_PRESETS.map(([key,label])=><button type="button" key={key} className="secondary" onClick={()=>onChange(applyModulePreset(value,key))}>{label}</button>)}</div>
  </SettingsGroup>
  {groups.map(([name,rows])=><SettingsGroup key={name} title={name}>{rows.map(([key,label])=><div className="module-preference-row" key={key}><span>{label}{key==='focus'&&timerActive&&<small className="muted">计时仍在运行</small>}</span><Switch aria-label={'显示'+label} checked={moduleVisible(value,key)} onCheckedChange={visible=>onChange(setModuleVisible(value,key,visible))}/></div>)}</SettingsGroup>)}
+ <SettingsGroup title="任务能力"><div className="module-preference-row"><span>任务进度<small className="muted">显示进度与进度排序，关闭后保留原有进度和检查清单。</small></span><Switch aria-label="显示任务进度" checked={value.taskProgress} onCheckedChange={taskProgress=>onChange({...value,taskProgress})}/></div></SettingsGroup>
  <SettingsGroup title="后台行为" description="与入口显示独立控制。自动化执行继续使用自动化工作台已有总开关。"><div className="module-preference-row"><span>外部日历自动刷新<small className="muted">关闭后暂停定时及联网自动更新，保留已有订阅、日程和手动刷新。</small></span><Switch aria-label="外部日历自动刷新" checked={value.autoCalendarRefresh} onCheckedChange={autoCalendarRefresh=>onChange({...value,autoCalendarRefresh})}/></div></SettingsGroup>
  </>
 }

@@ -232,3 +232,12 @@
 @container work-area (max-width:340px){.v2 .task-row .task-row-meta{gap:3px;max-width:54%}.v2 .task-row-meta>.task-warning,.v2 .task-row-meta>.task-points{font-size:10px}}
 
 @media(max-width:600px){@container work-area (max-width:350px){.v2.compact-mobile .task-capture-toolbar>.quick-add{grid-column:1}.v2.compact-mobile .task-capture-toolbar>.task-view-trigger{grid-column:2;grid-row:1}}}
+
+.task-progress-value{display:inline-flex;align-items:center;gap:6px;min-width:0;font-variant-numeric:tabular-nums;white-space:nowrap}
+.task-progress-value progress{width:64px;height:6px;accent-color:var(--accent);vertical-align:middle}
+.task-progress-value.compact{font-size:11px;flex:none}
+.task-progress-value.compact progress{width:30px}
+.task-progress-editor{display:grid;gap:8px;min-width:0}
+.task-progress-editor .number-control{width:100%}
+.board-task-progress{padding:2px 10px 5px}
+@container work-area (max-width:540px){.task-progress-value.compact progress{display:none}}
