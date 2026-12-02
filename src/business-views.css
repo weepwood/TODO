@@ -142,3 +142,8 @@
 .board-field-options{display:flex;flex-wrap:wrap;gap:4px 14px;flex-basis:100%;padding:8px;border:1px solid var(--line);border-radius:var(--radius-control)}
 .board-field-options .custom-field-choice{min-height:32px}
 @media(max-width:860px),(pointer:coarse){.board-field-options .custom-field-choice{min-height:44px}}
+.board-wip-setting{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.board-wip-setting .number-control{max-width:94px}
+.board-wip-over{color:var(--danger,#b54a45);font-weight:600}
+.board-wip-note{margin:4px 0 8px;font-size:var(--font-caption)}
+.board-readonly-note{margin:4px 0 8px;overflow-wrap:anywhere}

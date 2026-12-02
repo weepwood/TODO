@@ -25,3 +25,35 @@ test('看板优先级、清单分组、卡片字段和持久化',async({page})=>
  await expect(page.locator('[data-lane-key="list:personal"] [data-board-task=a]')).toBeVisible();await expect(card.getByText('预计 45 分钟')).toBeVisible();
  await chooseOption(grouping,'status');await expect(page.locator('[data-lane-key=todo] [data-board-task=a]')).toBeVisible();
 });
+test('标签只读分组与WIP提示，保留任务数量和本机配置',async({page})=>{
+ const s=initialState();s.tags=[{id:'tag-a',name:'前端',color:'#6784da'},{id:'tag-b',name:'后端',color:'#9279bb'}];s.tasks=[{...newTask('多标签任务','work',dayKey(),'a'),tags:['tag-a','tag-b'],stage:'doing'},{...newTask('无标签任务','work',dayKey(),'b'),stage:'doing'}];
+ await page.addInitScript(d=>{if(!localStorage.getItem('todo-workbench-v1'))localStorage.setItem('todo-workbench-v1',JSON.stringify(d))},s);
+ await page.goto('/');await page.locator('.rail').getByRole('button',{name:'看板',exact:true}).click();
+ const limit=page.getByRole('spinbutton',{name:'进行中列 WIP 上限'});await limit.fill('1');await limit.press('Enter');
+ await expect(page.getByText('超出 WIP 上限 1 项')).toBeVisible();
+ const grouping=page.getByRole('combobox',{name:'看板分组'});await chooseOption(grouping,'tag');
+ await expect(page.locator('[data-board-task=a]')).toHaveCount(2);
+ await expect(page.locator('[data-lane-key="tag:empty"] [data-board-task=b]')).toBeVisible();
+ await expect(page.locator('[data-board-task=a]').first()).toHaveAttribute('draggable','false');
+ await expect(page.getByRole('combobox',{name:'分组 多标签任务'})).toHaveCount(0);
+ await page.reload();await page.locator('.rail').getByRole('button',{name:'看板',exact:true}).click();await expect(page.locator('[data-board-task=a]')).toHaveCount(2);
+ await chooseOption(grouping,'status');await expect(page.getByText('超出 WIP 上限 1 项')).toBeVisible();
+});
+test('清单属性分组、空值与关闭功能后安全回退',async({page})=>{
+ test.skip(process.env.TODO_TASK_FIELDS_QA!=='1','隔离QA');
+ const s=initialState(),f={id:'field:review',type:'boolean',name:'是否审查',options:[],archived:false};s.lists.find(l=>l.id==='work').customFields=[f];
+ s.tasks=[{...newTask('无需审查','work',dayKey(),'a'),customValues:[{listId:'work',fieldId:f.id,name:f.name,type:f.type,value:false}]},newTask('未填写','work',dayKey(),'b'),newTask('其他清单','personal',dayKey(),'c')];
+ await page.addInitScript(d=>{if(!localStorage.getItem('todo-workbench-v1'))localStorage.setItem('todo-workbench-v1',JSON.stringify(d))},s);
+ await page.goto('/');await page.locator('.rail').getByRole('button',{name:'看板',exact:true}).click();
+ await chooseOption(page.getByRole('combobox',{name:'看板分组'}),'field');
+ await chooseOption(page.getByRole('combobox',{name:'属性分组清单'}),'work');
+ await chooseOption(page.getByRole('combobox',{name:'看板分组属性'}),f.id);
+ await expect(page.locator('[data-lane-key="field:1"] [data-board-task=a]')).toBeVisible();
+ await expect(page.locator('[data-lane-key="field:empty"] [data-board-task=b]')).toBeVisible();
+ await expect(page.locator('[data-board-task=c]')).toHaveCount(0);
+ await expect(page.locator('[data-board-task=a]')).toHaveAttribute('draggable','false');
+ await page.screenshot({path:'test-results/board-advanced.png',animations:'disabled'});
+ await page.locator('.rail').getByRole('button',{name:'设置',exact:true}).click();await page.getByRole('navigation',{name:'设置分类'}).getByRole('button',{name:'功能管理'}).click();await page.getByRole('switch',{name:'显示自定义属性'}).click();await page.keyboard.press('Escape');
+ await expect(page.locator('[data-lane-key=todo] [data-board-task=c]')).toBeVisible();
+ await expect(page.getByRole('combobox',{name:'看板分组属性'})).toHaveCount(0);
+});
