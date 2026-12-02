@@ -1,0 +1,33 @@
+import {test,expect} from '@playwright/test';
+import {initialState,newTask,dayKey,shiftDay} from '../src/domain.js';
+import {chooseOption} from './select-helper.js';
+const qa=process.env.TODO_TASK_PERIOD_QA==='1';
+const seed=()=>{const s=initialState(),today=dayKey();s.tasks=[{...newTask('开发任务','work',today,'a'),checklist:[{id:'c1',text:'第一项',done:true},{id:'c2',text:'第二项',done:false}],...(qa?{taskPeriod:{start:shiftDay(today,-2),end:shiftDay(today,4)}}:{})},newTask('无安排','work','','b'),newTask('未来任务','work',shiftDay(today,40),'c'),newTask('个人任务','personal',today,'d')];return s};
+test('时间线周期、过滤、详情、日期导航与独立模块开关',async({page})=>{
+ const s=seed();await page.addInitScript(d=>{if(!localStorage.getItem('todo-workbench-v1'))localStorage.setItem('todo-workbench-v1',JSON.stringify(d))},s);
+ await page.goto('/');const rail=page.locator('.rail');await rail.getByRole('button',{name:'项目时间线',exact:true}).click();
+ const view=page.locator('[data-workspace-module=timeline]'),bar=view.locator('[data-timeline-bar=a]');
+ await expect(bar).toHaveClass(new RegExp(qa?'timeline-bar-period':'timeline-bar-plan'));
+ await expect(bar).toContainText('50%');
+ await expect(view.getByText('2 项在范围内 · 1 项在范围外 · 1 项未安排')).toBeVisible();
+ await chooseOption(view.getByRole('combobox',{name:'时间线清单'}),'work');await expect(view.locator('[data-timeline-task]')).toHaveCount(1);
+ await view.getByText('未安排任务 · 1 项',{exact:true}).click();await expect(view.getByRole('button',{name:/无安排/})).toBeVisible();
+ await page.screenshot({path:'test-results/project-timeline-desktop.png',animations:'disabled'});
+ await view.getByRole('button',{name:'查看任务 开发任务'}).click();await expect(page.getByRole('complementary',{name:'任务详情'})).toBeVisible();await page.getByRole('button',{name:'关闭详情'}).click();
+ await view.getByRole('button',{name:'下一时间段'}).click();await expect(bar).toHaveCount(0);await expect(view.locator('[data-timeline-task=c]')).toBeVisible();
+ await view.getByRole('button',{name:'今天',exact:true}).click();await expect(bar).toBeVisible();
+ await rail.getByRole('button',{name:'设置',exact:true}).click();await page.getByRole('navigation',{name:'设置分类'}).getByRole('button',{name:'功能管理'}).click();await page.getByRole('switch',{name:'显示项目时间线'}).click();await page.keyboard.press('Escape');
+ await expect(page.locator('[data-workspace-module=tasks]')).toBeVisible();await expect(rail.getByRole('button',{name:'项目时间线',exact:true})).toHaveCount(0);
+ const tasks=await page.evaluate(()=>JSON.parse(localStorage.getItem('todo-workbench-v1')).tasks);expect(tasks.map(t=>t.id)).toEqual(s.tasks.map(t=>t.id));expect(tasks[0].taskPeriod).toEqual(s.tasks[0].taskPeriod);
+});
+test('390px移动时间线内部滚动、任务名称固定及详情可达',async({page})=>{
+ await page.setViewportSize({width:390,height:844});const s=seed();
+ await page.addInitScript(d=>{if(!localStorage.getItem('todo-workbench-v1'))localStorage.setItem('todo-workbench-v1',JSON.stringify(d))},s);
+ await page.goto('/');await page.locator('.mobile-nav').getByRole('button',{name:'更多',exact:true}).click();await page.getByRole('button',{name:'项目时间线',exact:true}).click();
+ const scroll=page.getByRole('region',{name:'项目甘特时间线，可横向滚动'}),name=scroll.getByRole('button',{name:'查看任务 开发任务'});
+ await expect(scroll).toBeVisible();await expect.poll(()=>scroll.evaluate(el=>el.scrollWidth>el.clientWidth)).toBe(true);
+ const before=await name.boundingBox();await scroll.evaluate(el=>el.scrollLeft=300);await expect.poll(()=>scroll.evaluate(el=>el.scrollLeft)).toBeGreaterThan(0);const after=await name.boundingBox();expect(Math.abs(before.x-after.x)).toBeLessThan(2);
+ await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+ await page.screenshot({path:'test-results/project-timeline-mobile.png',animations:'disabled'});
+ await name.click();await expect(page.getByRole('complementary',{name:'任务详情'})).toBeVisible();
+});

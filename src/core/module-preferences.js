@@ -1,6 +1,6 @@
 // Local presentation preferences, deliberately separate from synchronized business data.
 export const MODULE_PREFS_KEY='todo-module-preferences-v1';
-export const OPTIONAL_MODULES=['calendar','board','matrix','planner','focus','habits','stats','workflow','goals','report'];
+export const OPTIONAL_MODULES=['calendar','board','matrix','timeline','planner','focus','habits','stats','workflow','goals','report'];
 export const MODULE_PRESETS=[
  ['minimal','极简模式',[]],
  ['schedule','日程管理',['calendar','planner']],
@@ -8,7 +8,10 @@ export const MODULE_PRESETS=[
  ['professional','专业模式',OPTIONAL_MODULES]
 ];
 export function normalizeModulePreferences(value){
- return {hidden:OPTIONAL_MODULES.filter(k=>Array.isArray(value?.hidden)&&value.hidden.includes(k)),autoCalendarRefresh:value?.autoCalendarRefresh!==false,taskProgress:value?.taskProgress!==false,customStatuses:value?.customStatuses!==false,taskPeriods:value?.taskPeriods!==false,customFields:value?.customFields!==false,taskMerge:value?.taskMerge!==false};
+ const hidden=OPTIONAL_MODULES.filter(k=>Array.isArray(value?.hidden)&&value.hidden.includes(k));
+ // Older configurations that deliberately hid workbenches should not gain a new entry.
+ if(value?.version!==2&&hidden.length&&!hidden.includes('timeline'))hidden.push('timeline');
+ return {version:2,hidden:OPTIONAL_MODULES.filter(k=>hidden.includes(k)),autoCalendarRefresh:value?.autoCalendarRefresh!==false,taskProgress:value?.taskProgress!==false,customStatuses:value?.customStatuses!==false,taskPeriods:value?.taskPeriods!==false,customFields:value?.customFields!==false,taskMerge:value?.taskMerge!==false};
 }
 export function readModulePreferences(storage){
  try{return normalizeModulePreferences(JSON.parse(storage.getItem(MODULE_PREFS_KEY)||'{}'))}catch{return normalizeModulePreferences(null)}

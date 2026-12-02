@@ -6,7 +6,7 @@ export function clampPanel(kind,value,viewport=1440,other=228){
  return Math.round(Math.min(max,Math.max(min,Number.isFinite(value)?value:DEFAULT[kind])));
 }
 export function usePanelLayout(storage,{module='tasks',detailVisible=true,sidebarVisible=true}={}){
- const [layouts,setLayouts]=useState(()=>{try{const raw=JSON.parse(storage.getItem(KEY)||'{}'),normalize=v=>({sidebar:clampPanel('sidebar',v?.sidebar,2000,350),detail:clampPanel('detail',v?.detail,2000,228)});return {tasks:normalize(raw),...Object.fromEntries(Object.entries(raw.modules||{}).filter(([key])=>['calendar','board','matrix','planner','focus','habits','stats','workflow','goals','report'].includes(key)).map(([key,v])=>[key,normalize(v)]))}}catch{return {tasks:DEFAULT}}});
+ const [layouts,setLayouts]=useState(()=>{try{const raw=JSON.parse(storage.getItem(KEY)||'{}'),normalize=v=>({sidebar:clampPanel('sidebar',v?.sidebar,2000,350),detail:clampPanel('detail',v?.detail,2000,228)});return {tasks:normalize(raw),...Object.fromEntries(Object.entries(raw.modules||{}).filter(([key])=>['calendar','board','matrix','timeline','planner','focus','habits','stats','workflow','goals','report'].includes(key)).map(([key,v])=>[key,normalize(v)]))}}catch{return {tasks:DEFAULT}}});
  const size=layouts[module]||layouts.tasks||DEFAULT;
  const [viewport,setViewport]=useState(()=>window.innerWidth);
  useEffect(()=>{const update=()=>setViewport(window.innerWidth);window.addEventListener('resize',update);return()=>window.removeEventListener('resize',update)},[]);

@@ -45,3 +45,6 @@
 
 ## 风险排序及专业四象限增量审查
 参考 Layout、Settings、Pickers、Feedback、Modality、Accessibility、Typography、Color、macOS/iOS平台差异。规则由短对话框集中配置，界面就近显示生效依据和只读原因；失效配置有提示，取消不写入。排序明确估计含义，遵循进度功能开关；桌面截图核对。嵌套选择器Escape优先级、移动端完整视觉、系统辅助技术和主题验收后移。
+
+## 项目时间线基础交互
+遵循 Layout、Accessibility、Typography、Color、Pickers、Feedback、Modality 及桌面/移动平台差异，固定行名与日期表头、语义化日期输入和明确范围摘要，周期/计划标记及进度数值并行，未安排任务渐进呈现；任务条与名称复用详情入口。390px内部滚动、固定列和页面宽度断言通过；实际截图发现日期末尾截断，增宽后复核。未执行全部主题、系统辅助技术及原生设备验收。
