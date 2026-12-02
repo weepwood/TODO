@@ -1,12 +1,13 @@
 import {androidNative} from '../platform/runtime.js';
 import {invoke} from '@tauri-apps/api/core';
-import React,{useState,useMemo} from 'react';
+import React,{useState,useMemo,useEffect} from 'react';
 import {Modal,Field,ActionButton} from '../ui.jsx';
 import {SmartSelect,SelectOption} from './SmartSelect.jsx';
 import {readAssociation,saveAssociation,obsidianURI,associationKey,historicalSearch} from '../core/local-knowledge.js';
-export function ObsidianAssociation({task,storage,locked}){
+export function ObsidianAssociation({task,storage,locked,onSummary}){
  const [row,setRow]=useState(()=>{try{return readAssociation(storage,task.id)}catch{return null}}),[vault,setVault]=useState(row?.vault||''),[file,setFile]=useState(row?.file||''),[message,setMessage]=useState('');
  const uri=row&&obsidianURI(row.vault,row.file);
+ useEffect(()=>{onSummary?.(!!uri)},[uri,onSummary]);
  return <details className="local-knowledge"><summary>Obsidian 本机关联</summary><p className="muted small">仅保存知识库名称及相对笔记路径，不扫描、写入或同步知识库。</p>{!locked&&<><Field label="知识库"><input aria-label="Obsidian 知识库" value={vault} onChange={e=>setVault(e.target.value)} maxLength={100}/></Field><Field label="笔记路径"><input aria-label="Obsidian 笔记路径" value={file} onChange={e=>setFile(e.target.value)} maxLength={500} placeholder="项目/记录.md"/></Field><ActionButton compact disabled={!obsidianURI(vault,file)} onClick={()=>{try{setRow(saveAssociation(storage,task.id,vault,file));setMessage('关联已保存')}catch(e){setMessage(e.message)}}}>保存笔记关联</ActionButton></>}
  {uri&&<div className="workspace-actions"><a href={uri} className="text-link" rel="noreferrer">打开笔记</a><button className="text-link" onClick={async()=>{try{await navigator.clipboard.writeText(uri);setMessage('链接已复制')}catch{setMessage('无法复制，请选择下方链接文本')}}}>复制链接</button>{!locked&&<button className="text-link" onClick={()=>{if(confirm('移除本机关联？不会删除笔记。'))try{storage.removeItem(associationKey(task.id));setRow(null);setMessage('已移除')}catch(e){setMessage(e.message)}}}>移除关联</button>}</div>}{uri&&<input aria-label="Obsidian 关联链接" value={uri} readOnly/>}{message&&<p role="status">{message}</p>}</details>
 }

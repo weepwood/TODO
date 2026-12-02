@@ -81,3 +81,6 @@
 
 ## 产品收敛02：快速录入与今日任务
 参考 Text fields、Buttons、Feedback、Modality、Layout、Accessibility、Typography、Color 与跨平台指导。保留输入上下文、连续录入和显式详情操作；解析预览按需出现，任务建议及批量入口渐进收纳，今日实际任务列表优先。1440px与390px截图复核后修复摘要断行，定向复验通过。系统输入法真实设备、所有主题及辅助技术未全面验收。
+
+## 产品收敛03：任务详情轻量化
+参考 Disclosure controls、Layout、Accessibility、Typography、Color、Feedback、Text fields、macOS/iOS与跨平台指导。按实际内容渐进展示高级属性、低频空分区与历史，折叠状态保留文字摘要、既有编辑及用户偏好；不重建基础控件。1440px与390px截图核对后压缩单列组织属性标签和值的排列，保留触摸尺寸。真实本机附件增删、草稿和计时折叠、排序、提醒取消回归通过；完整辅助技术与原生未验收。

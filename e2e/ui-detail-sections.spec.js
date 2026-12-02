@@ -79,6 +79,7 @@ test('详情内容区紧凑入口、备注预览、链接草稿及重复提醒�
  await page.goto('/');await page.locator('.task-body').filter({hasText:'内容精修验收'}).click();
  const detail=page.locator('.detail-content'),resources=detail.locator('[data-detail-section=resources]'),rem=detail.locator('[data-detail-section=plan]');
  await expect(rem.locator('.inspector-reminder-row')).toHaveCount(1);await expect(rem.locator('.inspector-reminder-row')).toContainText('×2');
+ await resources.getByRole('button',{name:'展开链接与附件'}).click();
  await expect(resources.getByRole('textbox')).toHaveCount(0);
  await expect(resources.getByRole('button',{name:'添加本机附件'})).toBeVisible();
  await resources.getByRole('button',{name:'添加链接',exact:true}).click();
@@ -116,6 +117,7 @@ test('活动与系列历史时间线按真实时间和计划日期分别显示',
 test('活动日志记录标题、属性、备注与刷新且不记录取消',async({page})=>{
  await page.setViewportSize({width:1440,height:900});await seed(page);
  const detail=page.locator('.detail-content'),panel=detail.locator('[data-detail-section=activity]'),timeline=panel.getByRole('group',{name:'任务活动时间线'});
+ await panel.getByRole('button',{name:'展开活动与系列历史'}).click();
  await expect(timeline).toContainText('创建任务');
  const row=page.locator('.task-row').filter({hasText:'分区验收'});
  await row.locator('.task-title-text').click();const title=page.getByRole('textbox',{name:'行内任务标题'});await title.fill('已改名称');await title.press('Enter');
@@ -139,6 +141,7 @@ test('活动时间线低强调筛选、信息提示及较长历史展开',async(
  state.tasks=[task];await page.addInitScript(d=>localStorage.setItem('todo-workbench-v1',JSON.stringify(d)),state);
  await page.setViewportSize({width:1440,height:900});await page.goto('/');await page.locator('[data-view-key=inbox]').click();await page.locator('.task-body').filter({hasText:'历史扩容验收'}).click();
  const panel=page.locator('[data-detail-section=activity]'),timeline=panel.getByRole('group',{name:'任务活动时间线'}),filter=panel.getByRole('combobox',{name:'筛选活动记录'}),info=panel.getByRole('button',{name:'活动记录说明'});
+ await panel.getByRole('button',{name:'展开活动与系列历史'}).click();
  await panel.scrollIntoViewIfNeeded();await page.mouse.move(0,0);
  await expect(filter).toHaveCSS('background-color','rgba(0, 0, 0, 0)');await expect(filter).toHaveCSS('border-top-color','rgba(0, 0, 0, 0)');
  await expect(timeline.getByRole('listitem')).toHaveCount(10);
@@ -169,8 +172,10 @@ test('独立检查清单子任务关联卡片及轻量进度',async({page})=>{
  await checks.getByRole('checkbox',{name:'检查一'}).check();await expect(progress).toHaveAttribute('aria-valuenow','1');
  await expect(checks.locator('.detail-section-meta')).toContainText('1/2');
  const input=checks.getByRole('textbox',{name:'新检查项'});await input.fill('第三项');await input.press('Enter');await expect(progress).toHaveAttribute('aria-valuemax','3');
+ await children.getByRole('button',{name:'展开子任务'}).click();
  const child=children.getByRole('textbox',{name:'新建子任务'});await child.fill('新子任务验收');await child.press('Enter');
  await expect(children.getByRole('button',{name:/新子任务验收/})).toBeVisible();
+ await relations.getByRole('button',{name:'展开关联任务'}).click();
  await relations.getByRole('combobox',{name:'前置任务',exact:true}).click();await page.getByRole('option',{name:'前置资料',exact:true}).click();
  await expect(relations.getByRole('button',{name:'前置资料',exact:true})).toBeVisible();
  await expect(relations).toContainText('前置任务未完成');
@@ -196,6 +201,7 @@ test('合并计划卡片、搜索选择与分组行内新建',async({page})=>{
  await group.click();await search.fill('学习');await search.press('Escape');await expect(group).toContainText('游戏计划');
  const plus=org.getByRole('button',{name:'新建分组',exact:true});const a=await group.boundingBox(),b=await plus.boundingBox();expect(b.x).toBeGreaterThanOrEqual(a.x+a.width-1);
  await plus.click();const dialog=page.getByRole('dialog',{name:'新建分组',exact:true});await dialog.getByRole('textbox',{name:'名称'}).fill('新增研究');await dialog.getByRole('button',{name:'保存',exact:true}).click();await expect(group).toContainText('新增研究');
+ await relations.getByRole('button',{name:'展开关联任务'}).click();
  const parent=relations.getByRole('combobox',{name:'父任务',exact:true});await parent.click();await page.getByRole('searchbox',{name:'搜索父任务'}).fill('资料甲');await page.getByRole('option',{name:'参考资料甲',exact:true}).click();await expect(parent).toContainText('参考资料甲');
  const dep=relations.getByRole('combobox',{name:'前置任务',exact:true});await dep.click();await page.getByRole('searchbox',{name:'搜索前置任务'}).fill('资料乙');await page.getByRole('option',{name:'前置资料乙',exact:true}).click();await expect(relations.getByRole('button',{name:'前置资料乙',exact:true})).toBeVisible();
  const lists=org.getByRole('combobox',{name:'清单',exact:true});await lists.click();await page.getByRole('searchbox',{name:'搜索清单'}).fill('收集箱');await page.getByRole('option',{name:'收集箱',exact:true}).click();await expect(group).toContainText('新增研究');await lists.click();await page.getByRole('searchbox',{name:'搜索清单'}).fill('专业');await page.getByRole('option',{name:'专业研究',exact:true}).click();

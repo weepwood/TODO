@@ -3,7 +3,7 @@ import React,{useEffect,useState,useRef,useMemo} from 'react';
 import {Paperclip,Download,Trash2,Plus,Eye} from 'lucide-react';
 import {addAttachment,listAttachments,removeAttachment,downloadAttachment,readAttachment} from './attachments.js';
 import {makeAttachmentArchive,parseAttachmentArchive,restoreAttachmentArchive} from './attachment-archive.js';
-export function Attachments({scope,taskId,tasks=[],locked=false,compact=false,onActivity}){
+export function Attachments({scope,taskId,tasks=[],locked=false,compact=false,onActivity,onSummary}){
  const [items,setItems]=useState([]),[error,setError]=useState(''),[busy,setBusy]=useState(false),[result,setResult]=useState('');const [preview,setPreview]=useState(null),[zoom,setZoom]=useState(false);const previewUrl=useRef(null);const input=useRef(null),archiveInput=useRef(null),generation=useRef(0),previewEpoch=useRef(0);
  const identity=useMemo(()=>({scope,taskId}),[scope,taskId]),active=useRef(identity);active.current=identity;const current=()=>active.current===identity;
  function closePreview(){previewEpoch.current++;setBusy(false);if(previewUrl.current)URL.revokeObjectURL(previewUrl.current);previewUrl.current=null;setPreview(null);setZoom(false)}
@@ -12,7 +12,7 @@ export function Attachments({scope,taskId,tasks=[],locked=false,compact=false,on
   const type=record.blob.type;if(!['image/png','image/jpeg','image/gif','image/webp','image/avif'].includes(type))throw Error('仅支持常见安全位图格式预览，请下载其他文件');
   if(previewUrl.current)URL.revokeObjectURL(previewUrl.current);const url=URL.createObjectURL(record.blob);previewUrl.current=url;setPreview({id:item.id,name:item.name,url});setZoom(false);
  }catch(e){if(current()&&g===generation.current&&epoch===previewEpoch.current)setError(e.message||String(e))}finally{if(current()&&g===generation.current&&epoch===previewEpoch.current)setBusy(false)}}
- async function refresh(){if(!current())return;const g=++generation.current;try{const list=await listAttachments(scope,taskId);if(current()&&g===generation.current)setItems(list)}catch(e){if(current()&&g===generation.current)setError(String(e.message||e))}}
+ async function refresh(){if(!current())return;const g=++generation.current;try{const list=await listAttachments(scope,taskId);if(current()&&g===generation.current){setItems(list);onSummary?.({count:list.length,error:false})}}catch(e){if(current()&&g===generation.current){setError(String(e.message||e));onSummary?.({count:null,error:true})}}}
  useEffect(()=>{refresh();return()=>{generation.current++}},[scope,taskId]);
  async function add(e){const file=e.target.files?.[0];e.target.value='';if(!file)return;setBusy(true);setError('');try{await addAttachment(scope,taskId,file);if(!current())return;onActivity?.(taskId,'attachmentAdded');await refresh()}catch(e){if(current())setError(e.message||String(e))}finally{if(current())setBusy(false)}}
  async function exportArchive(){setBusy(true);setError('');try{const archive=await makeAttachmentArchive(scope);if(!current())return;const url=URL.createObjectURL(new Blob([JSON.stringify(archive)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='todo-attachments-'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}catch(e){if(current())setError(e.message||String(e))}finally{if(current())setBusy(false)}}
