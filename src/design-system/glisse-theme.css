@@ -134,3 +134,74 @@
 @media(max-width:860px),(pointer:coarse){
  :root[data-material=glisse] .todo-glass-action.lg-button{min-height:var(--control-touch-height)}
 }
+
+/* Third pass: one bounded optical hierarchy, without a filter on every row. */
+:root[data-material=glisse]{
+ --todo-glass-panel:rgb(255 255 255 / .60);
+ --todo-glass-content:rgb(255 255 255 / .85);
+ --todo-glass-rim:rgb(255 255 255 / .82);
+ --todo-glass-edge:rgb(61 83 119 / .13);
+ --todo-glass-lens:color-mix(in srgb,var(--accent) 17%,#fff);
+ --todo-glass-card:color-mix(in srgb,var(--bg) 84%,transparent);
+ --todo-glass-shadow:0 1px 2px #253c5a0b,0 8px 24px #253c5a13;
+}
+:root[data-material=glisse][data-theme=dark]{
+ --todo-glass-panel:rgb(27 32 44 / .70);
+ --todo-glass-content:rgb(25 29 39 / .87);
+ --todo-glass-rim:rgb(255 255 255 / .14);
+ --todo-glass-edge:rgb(0 0 0 / .24);
+ --todo-glass-lens:color-mix(in srgb,var(--accent) 27%,#252a38);
+ --todo-glass-card:color-mix(in srgb,var(--panel) 90%,transparent);
+ --todo-glass-shadow:0 1px 2px #0003,0 8px 24px #0003;
+}
+@media(prefers-color-scheme:dark){
+ :root[data-material=glisse][data-theme=system]{
+ --todo-glass-panel:rgb(27 32 44 / .70);--todo-glass-content:rgb(25 29 39 / .87);
+ --todo-glass-rim:rgb(255 255 255 / .14);--todo-glass-edge:rgb(0 0 0 / .24);
+ --todo-glass-lens:color-mix(in srgb,var(--accent) 27%,#252a38);
+ --todo-glass-card:color-mix(in srgb,var(--panel) 90%,transparent);--todo-glass-shadow:0 1px 2px #0003,0 8px 24px #0003;
+ }}
+:root[data-material=glisse] .app.v2:not(.compact-mobile)>:is(.sidebar,.workspace,.details){
+ border-color:var(--todo-glass-rim);
+ box-shadow:inset 0 1px 0 var(--todo-glass-rim),var(--todo-glass-shadow);
+}
+:root[data-material=glisse] .todo-glass-layer{
+ box-shadow:inset 0 1px 0 var(--todo-glass-rim),inset 0 0 0 1px var(--todo-glass-edge),0 3px 10px #0000000a;
+ border-radius:18px;
+}
+:root[data-material=glisse] .app.v2>.rail{position:relative;isolation:isolate}
+.todo-glisse-nav-lens{
+ position:absolute;left:0;top:0;z-index:0;pointer-events:none;opacity:0;
+ border-radius:14px;background:linear-gradient(145deg,var(--todo-glass-rim),transparent 45%),var(--todo-glass-lens);
+ box-shadow:inset 0 0 0 1px var(--todo-glass-rim),inset 0 -1px 0 var(--todo-glass-edge),0 2px 8px #18294118;
+}
+:root[data-material=glisse] .rail[data-glisse-lens-ready=true]>.todo-glisse-nav-lens{opacity:1}
+:root[data-material=glisse] .rail[data-glisse-lens-ready=true]>button{position:relative;z-index:1}
+:root[data-material=glisse] .rail[data-glisse-lens-ready=true]>button.active{background:transparent;color:var(--accent-text)}
+:root[data-material=glisse] .rail[data-glisse-lens-ready=true]>.mobile-nav-indicator{visibility:hidden}
+:root[data-material=glisse] .compact-mobile .todo-glisse-nav-lens{border-radius:19px}
+:root[data-material=glisse] .module-content :is(.stat-card,.focus-card,.board-column:not([data-drag-over=true]),.calendar-agenda,.planner .unscheduled){
+ background:var(--todo-glass-card);border-color:var(--todo-glass-edge);
+ box-shadow:inset 0 1px 0 var(--todo-glass-rim),0 2px 8px #18294109;
+}
+@media(prefers-reduced-motion:no-preference){
+ :root[data-material=glisse] body:not(.resizing-panels) .app.v2:not(.compact-mobile){transition-timing-function:cubic-bezier(.22,.82,.25,1)}
+ :root[data-material=glisse] :is(.dropdown,.smart-select-content,.date-popover,.time-picker-popover,.datetime-popover,.color-picker-popover)[data-state=open]{
+  animation:glisse-pop-in var(--motion-popup) cubic-bezier(.2,.8,.25,1) both;
+ }
+ :root[data-material=glisse] :is(.dropdown,.smart-select-content,.date-popover,.time-picker-popover,.datetime-popover,.color-picker-popover)[data-state=closed]{
+  animation:glisse-pop-out var(--motion-fast) ease-in both;
+ }
+ @keyframes glisse-pop-in{from{opacity:0;scale:.96}to{opacity:1;scale:1}}
+ @keyframes glisse-pop-out{to{opacity:0;scale:.98}}
+}
+@media(prefers-reduced-transparency:reduce),(prefers-contrast:more),(forced-colors:active){
+ :root[data-material=glisse]{--todo-glass-panel:var(--panel);--todo-glass-content:var(--bg);--todo-glass-rim:var(--line);--todo-glass-edge:var(--line);--todo-glass-card:var(--panel);--todo-glass-shadow:none}
+ :root[data-material=glisse] .app.v2:not(.compact-mobile)>:is(.sidebar,.workspace,.details),
+ :root[data-material=glisse] .module-content :is(.stat-card,.focus-card,.board-column,.calendar-agenda,.planner .unscheduled){box-shadow:none}
+}
+/* Keep the host's icon-only compact capture button and accessible name. */
+:root[data-material=glisse] .v2.compact-mobile .toolbar .toolbar-add.todo-glass-action{
+ font-size:0;gap:0;padding:0;justify-content:center;
+}
+:root[data-material=glisse] .v2.compact-mobile .toolbar .toolbar-add.todo-glass-action>svg{width:22px;height:22px}
