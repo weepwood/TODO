@@ -1,3 +1,4 @@
+import {prepareMenuMorph} from './design-system/glisse-menu-morph.js';
 import {useGlisse} from './design-system/glisse-runtime.jsx';
 import {useTouchGesture} from './components/useTouchGesture.js';
 import {FeedbackField,FieldMessage} from './design-system/FieldFeedback.jsx';
@@ -22,8 +23,13 @@ function MenuItems({api:Api,items}){
 }
 export function Menu({items,trigger,open,onOpenChange,onCloseAutoFocus,className=''}){
  const [local,setLocal]=useState(false),shown=open??local,change=onOpenChange??setLocal;
+ const triggerRef=useRef(null);
+ const {library,flat}=useGlisse();
+ const morphRef=React.useCallback(node=>{
+  if(node&&library&&!flat)return prepareMenuMorph(node,triggerRef.current);
+ },[library,flat]);
  useTransientPopover(shown,()=>change(false));
- return <Dropdown.Root open={shown} onOpenChange={change}><Dropdown.Trigger asChild>{trigger||<button className="icon-button" aria-label="更多操作"><MoreHorizontal size={18}/></button>}</Dropdown.Trigger><Dropdown.Portal><Dropdown.Content className={'dropdown '+className} onCloseAutoFocus={onCloseAutoFocus} {...popoverGeometry}><MenuItems api={Dropdown} items={items}/></Dropdown.Content></Dropdown.Portal></Dropdown.Root>
+ return <Dropdown.Root open={shown} onOpenChange={change}><Dropdown.Trigger ref={triggerRef} asChild>{trigger||<button className="icon-button" aria-label="更多操作"><MoreHorizontal size={18}/></button>}</Dropdown.Trigger><Dropdown.Portal><Dropdown.Content ref={morphRef} className={'dropdown '+className} onCloseAutoFocus={onCloseAutoFocus} {...popoverGeometry}><MenuItems api={Dropdown} items={items}/></Dropdown.Content></Dropdown.Portal></Dropdown.Root>
 }
 export function Empty({title='暂无任务',hint='添加一项任务开始吧。',Icon}){return <div className="empty">{Icon&&<div className="empty-icon"><Icon size={28}/></div>}<h3>{title}</h3><p>{hint}</p></div>}
 export function Field({label,children,...feedback}){if(Object.keys(feedback).length)return <FeedbackField label={label} {...feedback}>{children}</FeedbackField>;return <label className="field"><span>{label}</span>{children}</label>}

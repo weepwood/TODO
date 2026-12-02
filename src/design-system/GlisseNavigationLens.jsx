@@ -1,10 +1,13 @@
-import {useLayoutEffect,useRef} from 'react';
+import {useLayoutEffect,useRef,useState} from 'react';
+import {useGlisse} from './glisse-runtime.jsx';
 import {advanceSpring} from './glisse-spring.js';
 
 // Decorative only; native buttons keep focus, roles and all click handlers.
 // No DOM sampling of task content, no continuously running idle animation.
 export function GlisseNavigationLens({activeKey}){
  const lens=useRef(null),motion=useRef(null);
+ const {library,flat}=useGlisse(),Glass=library?.Glass;
+ const [settled,setSettled]=useState(false);
  useLayoutEffect(()=>{
   const node=lens.current,rail=node.parentElement;
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
@@ -25,21 +28,22 @@ export function GlisseNavigationLens({activeKey}){
     state.position[i]=p;state.velocity[i]=v;settled&&=p===state.target[i]&&v===0;
    }
    paint();
-   if(!settled)state.frame=requestAnimationFrame(step);else state.last=0;
+   if(!settled)state.frame=requestAnimationFrame(step);else {state.last=0;setSettled(true)};
   };
   const measure=()=>{
    const button=rail.querySelector(':scope > button.active');
-   if(!button){stop();delete rail.dataset.glisseLensReady;state.position=null;return}
+   if(!button){stop();delete rail.dataset.glisseLensReady;state.position=null;setSettled(false);return}
    const r=rail.getBoundingClientRect(),b=button.getBoundingClientRect();
    const target=[b.left-r.left-rail.clientLeft+rail.scrollLeft,b.top-r.top-rail.clientTop+rail.scrollTop,b.width,b.height];
    if(!state.position||reduced.matches){
-    stop();state.target=target;state.position=[...target];state.velocity.fill(0);paint();return;
+    stop();state.target=target;state.position=[...target];state.velocity.fill(0);paint();setSettled(true);return;
    }
    if(state.target?.every((v,i)=>Math.abs(v-target[i])<.1)){
     paint();
     if(!state.frame&&state.position.some((v,i)=>v!==state.target[i]||state.velocity[i]!==0))state.frame=requestAnimationFrame(step);
     return;
    }
+   setSettled(false);
    state.target=target;
    if(!state.frame)state.frame=requestAnimationFrame(step);
   };
@@ -49,5 +53,5 @@ export function GlisseNavigationLens({activeKey}){
   reduced.addEventListener('change',measure);
   return()=>{observer.disconnect();reduced.removeEventListener('change',measure);stop();delete rail.dataset.glisseLensReady};
  },[activeKey]);
- return <span ref={lens} className="todo-glisse-nav-lens" aria-hidden="true"/>;
+ return <div ref={lens} className="todo-glisse-nav-lens" aria-hidden="true">{Glass&&!flat&&settled&&<Glass variant="clear" className="todo-glisse-nav-optic" aria-hidden="true"/>}</div>;
 }
