@@ -1,0 +1,61 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {nextComplexMonth,validMonthlyRule,hasComplexRecurrence} from '../src/core/monthly-recurrence.js';
+import {initialState,newTask,completeTask,reconcile,migrateState,reopenTask} from '../src/core/domain.js';
+import {calendarProjection} from '../src/core/calendar-projection.js';
+import {seriesControl} from '../src/core/series-control.js';
+import {assertCloudCapacity} from '../src/services/sync-durability.js';
+import {scheduleChanges,scheduleSnapshot} from '../src/core/task-schedule.js';
+const last=ordinal=>({mode:'last-day',ordinal});
+const weekday=(ordinal,weekday)=>({mode:'weekday',ordinal,weekday});
+const task=(date,monthlyRule,fields={})=>({...newTask('复杂月度','inbox',date),repeat:'monthly-rule',monthlyRule,...fields});
+test('倒数第N天、闰月、缺失日期与间隔格点',()=>{
+ assert.equal(nextComplexMonth('2028-01-30',last(2)),'2028-02-28');
+ assert.equal(nextComplexMonth('2027-01-30',last(2)),'2027-02-27');
+ assert.equal(nextComplexMonth('2027-01-01',last(31)),'2027-03-01');
+ assert.equal(nextComplexMonth('2027-02-01',last(31),12),null);
+ assert.equal(nextComplexMonth('2027-01-30',last(2),2),'2027-03-30');
+ assert.equal(nextComplexMonth('9998-12-01',last(1)),null);
+ assert.equal(nextComplexMonth('2027-02-30',last(1)),null);
+ assert.equal(validMonthlyRule(last(32)),false);
+});
+test('每月第N个星期几与不存在的第五个星期',()=>{
+ assert.equal(nextComplexMonth('2027-01-11',weekday(2,1)),'2027-02-08');
+ assert.equal(nextComplexMonth('2027-01-31',weekday(5,0)),'2027-05-30');
+ assert.equal(nextComplexMonth('2027-01-11',weekday(2,1),3),'2027-04-12');
+ assert.equal(validMonthlyRule(weekday(6,1)),false);
+ assert.equal(validMonthlyRule(weekday(1,7)),false);
+});
+test('真实生成、预测、次数和结束边界、暂停与恢复一致',()=>{
+ const t=task('2028-01-30',last(2),{repeatCount:3,reminderAt:'2028-01-30T09:00'});
+ assert.deepEqual(calendarProjection([t],'2028-01-01','2028-05-01').rows.map(r=>r.date),['2028-02-28','2028-03-30']);
+ const a=completeTask([t],t.id,'2028-01-30'),next=a[1];
+ assert.equal(next.date,'2028-02-28');assert.equal(next.reminderAt,'2028-02-28T09:00');assert.equal(next.occurrenceIndex,2);
+ const b=completeTask(a,next.id,next.date);assert.equal(b[2].date,'2028-03-30');assert.equal(completeTask(b,b[2].id,b[2].date).length,3);
+ const held=seriesControl([t],t.id,'pause');assert.equal(completeTask(held,t.id),held);
+ assert.equal(seriesControl(held,t.id,'resume')[0].repeatCount,3);
+ const skipped=reconcile([{...t,miss:'skip',repeatCount:0}],'2028-03-01');assert.equal(skipped[1].date,'2028-03-30');assert.equal(skipped[1].occurrenceIndex,3);
+ assert.equal(completeTask([{...t,repeatUntil:'2028-02-20'}],t.id).length,1);
+ const finished=completeTask([{...t,repeatCount:1}],t.id);
+ assert.equal(reopenTask(finished,t.id)[0].monthlyRule,null);
+});
+test('实验数据只能显式在隔离验证读取，云上传与模板均拒绝',()=>{
+ const t=task('2027-01-30',last(2)),state={...initialState(),tasks:[t]},before=JSON.stringify(state);
+ assert.throws(()=>migrateState(state),/隔离 QA/);
+ assert.deepEqual(migrateState(state,{allowComplexRecurrence:true}).tasks[0].monthlyRule,last(2));
+ assert.equal(JSON.stringify(state),before);
+ assert.throws(()=>assertCloudCapacity(state),/禁止上传/);
+ const templateState={...initialState(),templates:[{id:'t',name:t.title,task:t}]};
+ assert.equal(hasComplexRecurrence(templateState),true);assert.throws(()=>assertCloudCapacity(templateState),/禁止上传/);
+ assert.throws(()=>migrateState({...state,tasks:[{...t,monthlyRule:last(99)}]},{allowComplexRecurrence:true}),/规则无效/);
+ assert.throws(()=>migrateState({...state,tasks:[{...t,repeat:'monthly'}]},{allowComplexRecurrence:true}),/规则无效/);
+ assert.ok(assertCloudCapacity(initialState())>0);
+});
+test('复杂规则草稿保持日期锚点独立、拒绝旧值和锁定规则',()=>{
+ const t=task('2027-01-30',last(2)),draft={...scheduleSnapshot(t),date:'2027-02-05'};
+ assert.deepEqual(scheduleChanges(t,t,draft).fields,{date:'2027-02-05',anchor:5});
+ const changed={...scheduleSnapshot(t),monthlyRule:weekday(2,1)};
+ assert.ok(scheduleChanges(t,t,changed,{locked:true}).error);
+ assert.ok(scheduleChanges(t,{...t,monthlyRule:last(3)},changed).error);
+ assert.deepEqual(scheduleChanges(t,t,changed).fields,{monthlyRule:weekday(2,1)});
+});

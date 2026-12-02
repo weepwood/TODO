@@ -17,7 +17,7 @@ export function seriesControl(tasks,id,action){
 }
 export function protectHeldRules(task,fields){
  if(!task.seriesHold)return fields;
- return Object.fromEntries(Object.entries(fields).filter(([k])=>!(k==='date'&&!fields.date)&&!['repeat','seriesStart','interval','weekdays','repeatUntil','repeatCount','miss','reset','seriesHold'].includes(k)));
+ return Object.fromEntries(Object.entries(fields).filter(([k])=>!(k==='date'&&!fields.date)&&!['repeat','monthlyRule','seriesStart','interval','weekdays','repeatUntil','repeatCount','miss','reset','seriesHold'].includes(k)));
 }
 
 export function seriesDirectory(tasks){
@@ -74,7 +74,7 @@ export function unsafeSeriesPull(base,remote){
 export function previewSeriesBatch(tasks,keys,action){
  if(!['pause','resume'].includes(action)||!Array.isArray(keys)||keys.length>100||new Set(keys).size!==keys.length)return [];
  const wanted=new Set(keys);
- return seriesDirectory(tasks).filter(r=>wanted.has(r.key)&&r.state===(action==='pause'?'running':'paused')&&seriesControl(tasks,r.task.id,action)!==tasks).map(r=>({key:r.key,id:r.task.id,title:r.task.title,repeatCount:r.task.repeatCount,miss:r.task.miss,hold:r.task.seriesHold??null,index:r.task.occurrenceIndex||1,rule:[r.task.repeat,r.task.interval,r.task.weekdays,r.task.repeatUntil,r.task.reset,r.task.date]}));
+ return seriesDirectory(tasks).filter(r=>wanted.has(r.key)&&r.state===(action==='pause'?'running':'paused')&&seriesControl(tasks,r.task.id,action)!==tasks).map(r=>({key:r.key,id:r.task.id,title:r.task.title,repeatCount:r.task.repeatCount,miss:r.task.miss,hold:r.task.seriesHold??null,index:r.task.occurrenceIndex||1,rule:[r.task.repeat,r.task.monthlyRule??null,r.task.interval,r.task.weekdays,r.task.repeatUntil,r.task.reset,r.task.date]}));
 }
 export function applySeriesBatch(tasks,rows,action){
  if(!rows.length||JSON.stringify(previewSeriesBatch(tasks,rows.map(r=>r.key),action))!==JSON.stringify(rows))return tasks;

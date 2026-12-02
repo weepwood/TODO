@@ -1,0 +1,36 @@
+// New rule type is deliberately incompatible with old generators. Never
+// disguise it as a legacy monthly rule (which would create wrong dates).
+export const COMPLEX_MONTHLY='monthly-rule';
+export const complexRecurrenceQA=import.meta.env?.VITE_TODO_COMPLEX_RECURRENCE_QA==='1'&&import.meta.env?.VITE_SUPABASE_URL==='https://example.invalid'&&import.meta.env?.VITE_TODO_EXTERNAL_API==='0'&&typeof location!=='undefined'&&['127.0.0.1','localhost'].includes(location.hostname)&&['4178','4330'].includes(location.port)&&!globalThis.__TAURI_INTERNALS__;
+export function validMonthlyRule(rule){
+ return !!rule&&typeof rule==='object'&&!Array.isArray(rule)&&(
+  rule.mode==='last-day'&&Object.keys(rule).length===2&&Number.isInteger(rule.ordinal)&&rule.ordinal>=1&&rule.ordinal<=31||
+  rule.mode==='weekday'&&Object.keys(rule).length===3&&Number.isInteger(rule.ordinal)&&rule.ordinal>=1&&rule.ordinal<=5&&Number.isInteger(rule.weekday)&&rule.weekday>=0&&rule.weekday<=6);
+}
+export function hasComplexRecurrence(state){
+ const tasks=Array.isArray(state?.tasks)?state.tasks:[],templates=Array.isArray(state?.templates)?state.templates:[];
+ return tasks.some(t=>t?.repeat===COMPLEX_MONTHLY||t?.monthlyRule!=null)||templates.some(t=>t?.task?.repeat===COMPLEX_MONTHLY||t?.task?.monthlyRule!=null);
+}
+export function monthlyRuleLabel(rule){
+ if(!validMonthlyRule(rule))return '复杂月度';
+ return rule.mode==='last-day'?'月末倒数第 '+rule.ordinal+' 天':'第 '+rule.ordinal+' 个星期'+'日一二三四五六'[rule.weekday];
+}
+// Gregorian calendar calculation independent of timezone, including DST.
+// Missing ordinal days/weekdays skip the entire selected month. The next
+// candidate stays on the original interval lattice; cap to one 400-year cycle.
+export function nextComplexMonth(date,rule,interval=1){
+ if(!validMonthlyRule(rule)||typeof date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(date))return null;
+ const [year,month,day]=date.split('-').map(Number);
+ const base=new Date(Date.UTC(year,month-1,day));
+ if(year<1900||year>9998||base.toISOString().slice(0,10)!==date)return null;
+ const n=Math.max(1,Math.min(365,Math.trunc(Number(interval)||1)));
+ for(let i=1;i<=4800;i++){
+  const first=new Date(Date.UTC(year,month-1+n*i,1));
+  const y=first.getUTCFullYear(),m=first.getUTCMonth();
+  if(y>9998)return null;
+  const days=new Date(Date.UTC(y,m+1,0)).getUTCDate();
+  const d=rule.mode==='last-day'?days-rule.ordinal+1:1+(rule.weekday-first.getUTCDay()+7)%7+(rule.ordinal-1)*7;
+  if(d>=1&&d<=days)return new Date(Date.UTC(y,m,d)).toISOString().slice(0,10);
+ }
+ return null;
+}

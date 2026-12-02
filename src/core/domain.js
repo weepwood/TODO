@@ -1,3 +1,4 @@
+import {COMPLEX_MONTHLY,complexRecurrenceQA,validMonthlyRule,nextComplexMonth,hasComplexRecurrence} from './monthly-recurrence.js';
 import {validImportRuns} from './import-receipt-validation.js';
 import {validHabitSchedule,validHabitVersions} from './habit-plan.js';
 import {validQueueRun,validQueueHistory} from './focus-queue.js';
@@ -32,6 +33,7 @@ export function initialState(){return {version:2,theme:'system',folders:[],lists
 export function newTask(title,listId='inbox',date='',taskId=id()){return {id:taskId,title:title.trim(),notes:'',listId,sectionId:null,tags:[],date,time:'',duration:30,reminderAt:'',remindedAt:null,priority:0,stage:'todo',repeat:'none',interval:1,miss:'keep',reset:'00:00',anchor:date?Number(date.slice(-2)):null,seriesId:null,previousId:null,checklist:[],status:'pending',deletedAt:null,createdAt:new Date().toISOString(),completedAt:null,weekdays:[],seriesStart:date||'',occurrenceIndex:1,repeatUntil:'',repeatCount:0,extraReminders:[],parentId:null,dependsOn:[]}}
 const series=t=>t.seriesId||t.id;
 export function nextOccurrence(task,key){
+ if(task.repeat===COMPLEX_MONTHLY)return nextComplexMonth(key,task.monthlyRule,task.interval);
  if(task.repeat==='workdays')return nextWeekday(key,[1,2,3,4,5],1,task.seriesStart||task.date);
  if(task.repeat==='weekdays')return nextWeekday(key,task.weekdays?.length?task.weekdays:[new Date(key+'T12:00:00').getDay()],task.interval||1,task.seriesStart||task.date);
  return nextDate(key,task.repeat,task.anchor||Number(task.date.slice(-2)),task.interval)
@@ -67,7 +69,7 @@ export function completeTask(tasks,taskId,today=dayKey()){
 export function reconcile(tasks,today=dayKey(),now=null){
  let result=tasks;const held=seriesSafetyKeys(tasks);
  for(const task of tasks){
-  if(task.deletedAt||task.status!=='pending'||held.has(series(task))||!['daily','weekly','monthly','workdays','weekdays'].includes(task.repeat)||task.miss!=='skip'||!validDate(task.date))continue;
+  if(task.deletedAt||task.status!=='pending'||held.has(series(task))||!['daily','weekly','monthly','workdays','weekdays',COMPLEX_MONTHLY].includes(task.repeat)||task.miss!=='skip'||!validDate(task.date))continue;
   const boundary=now?effectiveDay(now,task.reset||'00:00'):today;if(task.date>=boundary)continue;
   const {next,index}=advanceOccurrence(task,task.date,task.occurrenceIndex||1,boundary);
   result=result.map(t=>t.id===task.id?{...t,status:'skipped'}:t);
@@ -75,7 +77,7 @@ export function reconcile(tasks,today=dayKey(),now=null){
  }
  return result
 }
-export function seriesPatch(tasks,taskId,fields){const task=tasks.find(t=>t.id===taskId);if(!task||seriesSafetyKeys(tasks).has(series(task)))return tasks;const allowed=['repeat','seriesStart','interval','weekdays','repeatUntil','repeatCount','miss','reset'];const rules=Object.fromEntries(Object.entries(fields).filter(([k])=>allowed.includes(k)));return tasks.map(t=>series(t)===series(task)&&t.status==='pending'&&!t.deletedAt&&!t.seriesHold?{...t,...rules}:t)}
+export function seriesPatch(tasks,taskId,fields){const task=tasks.find(t=>t.id===taskId);if(!task||seriesSafetyKeys(tasks).has(series(task)))return tasks;const allowed=['repeat','monthlyRule','seriesStart','interval','weekdays','repeatUntil','repeatCount','miss','reset'];const rules=Object.fromEntries(Object.entries(fields).filter(([k])=>allowed.includes(k)));return tasks.map(t=>series(t)===series(task)&&t.status==='pending'&&!t.deletedAt&&!t.seriesHold?{...t,...rules}:t)}
 export function dueReminderEvents(tasks,now=new Date()){
  const events=[];for(const t of tasks){if(t.deletedAt||t.status!=='pending')continue;if(t.reminderAt&&!t.remindedAt&&new Date(t.reminderAt)<=now)events.push({taskId:t.id,id:'primary',at:t.reminderAt,title:t.title});for(const r of t.extraReminders||[])if(!r.sentAt&&new Date(r.at)<=now)events.push({taskId:t.id,id:r.id,at:r.at,title:t.title})}return events
 }
@@ -85,7 +87,7 @@ export function reopenTask(tasks,taskId){
  const t=tasks.find(x=>x.id===taskId);
  if(!t||t.deletedAt||t.status==='pending')return tasks;
  if(tasks.some(x=>series(x)===series(t)&&x.id!==t.id&&!x.deletedAt&&(x.date>t.date||x.previousId===t.id||(x.occurrenceIndex||1)>(t.occurrenceIndex||1))))return tasks;
- return tasks.map(x=>x.id===taskId?{...x,status:'pending',stage:'todo',completedAt:null,repeat:'none',...(x.seriesHold?{seriesHold:null}:{})}:x)
+ return tasks.map(x=>x.id===taskId?{...x,status:'pending',stage:'todo',completedAt:null,repeat:'none',...(x.monthlyRule?{monthlyRule:null}:{}),...(x.seriesHold?{seriesHold:null}:{})}:x)
 }
 export function matches(t,view,today=dayKey()){
  if(view==='trash')return !!t.deletedAt;
@@ -107,9 +109,10 @@ const obj=x=>!!x&&typeof x==='object'&&!Array.isArray(x);
 const unique=items=>new Set(items.map(x=>x.id)).size===items.length;
 function check(condition,message){if(!condition)throw new Error(message)}
 function records(a,name){check(Array.isArray(a)&&a.length<=100000&&a.every(x=>obj(x)&&str(x.id)&&x.id.length>0)&&unique(a),name+' 数据无效');return a}
-export function migrateState(input){
+export function migrateState(input,{allowComplexRecurrence=complexRecurrenceQA}={}){
  check(obj(input)&&[1,2].includes(input.version),'不支持的数据版本');
  const base=initialState(),v={...base,...input,version:2};
+ check(allowComplexRecurrence||!hasComplexRecurrence(v),'复杂月度实验数据仅可在隔离 QA 构建读取，请勿覆盖原备份');
  if(v.queueHistory!==undefined)check(validQueueHistory(v.queueHistory),'连续会话历史无效');
  if(v.importRuns!==undefined)check(validImportRuns(v.importRuns),'导入事务记录无效');
  if(v.pointsProgram!==undefined)check(validPointsProgram(v.pointsProgram),'积分目标或兑换数据无效');
@@ -122,11 +125,12 @@ export function migrateState(input){
  v.lists=v.lists.map(l=>({...l,folderId:v.folders.some(f=>f.id===l.folderId)?l.folderId:null,sections:records(l.sections??[],'分组')}));
  for(const l of v.lists)for(const s of l.sections)check(str(s.name)&&s.name.trim(),'分组名称无效');
  v.tasks=records(v.tasks,'任务').map(t=>{
-  check(str(t.title)&&str(t.notes)&&str(t.createdAt)&&['pending','completed','skipped'].includes(t.status)&&(!t.date||validDate(t.date))&&['none','daily','weekly','monthly','completion','workdays','weekdays'].includes(t.repeat)&&['keep','skip'].includes(t.miss)&&Number.isInteger(t.priority)&&t.priority>=0&&t.priority<=3,'任务字段无效');
+  check(str(t.title)&&str(t.notes)&&str(t.createdAt)&&['pending','completed','skipped'].includes(t.status)&&(!t.date||validDate(t.date))&&['none','daily','weekly','monthly','completion','workdays','weekdays',COMPLEX_MONTHLY].includes(t.repeat)&&['keep','skip'].includes(t.miss)&&Number.isInteger(t.priority)&&t.priority>=0&&t.priority<=3,'任务字段无效');
   check(Array.isArray(t.checklist)&&t.checklist.every(c=>obj(c)&&str(c.id)&&str(c.text)&&typeof c.done==='boolean')&&unique(t.checklist),'检查项无效');
   const list=v.lists.find(l=>l.id===t.listId)||v.lists.find(l=>l.id==='inbox');
   const n={...newTask(t.title,list.id,t.date||'',t.id),...t,listId:list.id,sectionId:list.sections.some(s=>s.id===t.sectionId)?t.sectionId:null};
   check(Array.isArray(n.tags)&&n.tags.every(str)&&validTime(n.reset)&&(!n.time||validTime(n.time))&&Number.isFinite(n.duration)&&n.duration>=1&&n.duration<=1440&&['todo','doing','done'].includes(n.stage)&&(!n.reminderAt||/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(n.reminderAt)&&validDate(n.reminderAt.slice(0,10))&&validTime(n.reminderAt.slice(11))),'任务时间或扩展字段无效');
+  check(n.repeat===COMPLEX_MONTHLY?allowComplexRecurrence&&validMonthlyRule(n.monthlyRule)&&validDate(n.date):n.monthlyRule==null,'复杂月度规则无效');
   check(validBlock(n),'规划占位无效');
   if(n.planLocked&&n.planMinutes==null)n.planMinutes=Math.round(n.duration);
   check(validDeadline(n.deadline),'任务截止时间无效');
@@ -146,6 +150,7 @@ export function migrateState(input){
  check(v.focusConfig.planStrategy===undefined||PLAN_STRATEGIES.includes(v.focusConfig.planStrategy),'番茄拆分策略无效');
  v.focusConfig={...v.focusConfig,ignoreShortSessions:v.focusConfig.ignoreShortSessions!==false,...planningConfig(v.focusConfig)};
  v.templates=records(v.templates,'模板');for(const t of v.templates)check(str(t.name)&&obj(t.task)&&str(t.task.title)&&str(t.task.notes)&&(t.task.points===undefined||validPoints(t.task.points))&&Array.isArray(t.task.checklist)&&t.task.checklist.every(c=>obj(c)&&str(c.text)),'模板无效');
+ for(const t of v.templates)check(t.task.repeat===COMPLEX_MONTHLY?allowComplexRecurrence&&validMonthlyRule(t.task.monthlyRule):t.task.monthlyRule==null,'模板复杂月度规则无效');
  v.habits=records(v.habits,'习惯');for(const h of v.habits)check(str(h.name)&&Array.isArray(h.days)&&h.days.every(validDate)&&validHabitSchedule(h.planWeekdays)&&validHabitVersions(h.planVersions)&&(h.includeInPlan===undefined||typeof h.includeInPlan==='boolean'),'习惯无效');
  v.sessions=records(v.sessions,'专注记录');for(const s of v.sessions)check(str(s.startedAt)&&Number.isFinite(s.seconds)&&s.seconds>=0&&(s.queueRunId===undefined||str(s.queueRunId)&&s.queueRunId.length<=100),'专注记录无效');
  if(v.timer!==null)check(obj(v.timer)&&['focus','stopwatch','break'].includes(v.timer.mode)&&Number.isFinite(v.timer.elapsed)&&v.timer.elapsed>=0&&Number.isFinite(v.timer.target)&&v.timer.target>=0&&(v.timer.startedAt===null||Number.isFinite(v.timer.startedAt))&&str(v.timer.createdAt),'计时器无效');

@@ -1,3 +1,4 @@
+import {monthlyRuleLabel} from './monthly-recurrence.js';
 // Bounded task-owned activity metadata. Never store note bodies, URLs or file names.
 // IDs and timestamps are supplied by the caller, not generated inside a reducer.
 export const ACTIVITY_LIMIT=300;
@@ -12,10 +13,10 @@ const short=v=>String(v??'未设置').slice(0,160);
 const fields=[
  ['title','修改任务名称','property'],['priority','修改优先级','property'],['stage','修改状态','property'],['listId','移动清单','property'],['sectionId','修改分组','property'],
  ['date','调整计划日期','schedule'],['deadline','调整截止期限','schedule'],['time','调整计划时间','schedule'],['duration','修改预计时长','schedule'],['planMinutes','修改规划占位','schedule'],['planSegments','修改补充时间段','schedule'],['planLocked','修改时间块锁定','schedule'],['points','修改任务积分','property'],['reminderAt','修改提醒','schedule'],['extraReminders','修改额外提醒','schedule'],
- ['repeat','修改重复规则','schedule'],['interval','修改重复间隔','schedule'],['weekdays','修改重复星期','schedule'],['repeatUntil','修改重复截止','schedule'],['repeatCount','修改重复次数','schedule'],['miss','修改过期处理','schedule'],['reset','修改重置时间','schedule'],['seriesHold','修改系列暂停状态','schedule'],
+ ['repeat','修改重复规则','schedule'],['monthlyRule','修改复杂月度规则','schedule'],['interval','修改重复间隔','schedule'],['weekdays','修改重复星期','schedule'],['repeatUntil','修改重复截止','schedule'],['repeatCount','修改重复次数','schedule'],['miss','修改过期处理','schedule'],['reset','修改重置时间','schedule'],['seriesHold','修改系列暂停状态','schedule'],
  ['tags','修改标签','content'],['notes','修改备注','content'],['checklist','修改检查清单','content'],['links','修改关联链接','content'],['parentId','修改父任务','relation'],['dependsOn','修改前置任务','relation']
 ];
-const names={none:'不重复',daily:'每天',weekly:'每周',monthly:'每月',workdays:'工作日',weekdays:'指定星期',completion:'完成后按天',todo:'待处理',doing:'进行中',done:'已完成',keep:'保留',skip:'跳过'};
+const names={none:'不重复',daily:'每天',weekly:'每周',monthly:'每月','monthly-rule':'复杂月度',workdays:'工作日',weekdays:'指定星期',completion:'完成后按天',todo:'待处理',doing:'进行中',done:'已完成',keep:'保留',skip:'跳过'};
 const norm=(k,v)=>k==='points'?(v||0):k==='extraReminders'?(v||[]).map(r=>({id:r.id,at:r.at})):['tags','dependsOn','links','checklist','weekdays','planSegments'].includes(k)?v||[]:v??'';
 function describe(k,v,state,task){
  if(k==='priority')return ['无优先级','低优先级','中优先级','高优先级'][v]||'未设置';
@@ -30,6 +31,7 @@ function describe(k,v,state,task){
  if(k==='dependsOn')return short(v.map(id=>state.tasks.find(t=>t.id===id)?.title||id).join('、')||'无');
  if(k==='planSegments')return short(v.length+' 段 · '+v.reduce((n,r)=>n+r.minutes,0)+' 分钟');
  if(k==='seriesHold')return v?'已暂停':'未暂停';
+ if(k==='monthlyRule')return v?monthlyRuleLabel(v):'未设置';
  if(k==='weekdays')return short(v.join('、')||'默认');
  return short(['repeat','stage','miss'].includes(k)&&typeof v==='string'&&Object.hasOwn(names,v)?names[v]:(v===''?'未设置':v));
 }

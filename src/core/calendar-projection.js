@@ -14,7 +14,7 @@ export function calendarProjection(tasks,start,end,{today=start,maxRows=4000,max
  }
  for(const t of tasks){
   const key=t.seriesId||t.id;
-  if(t.deletedAt||t.status!=='pending'||held.has(key)||!validDate(t.date)||!['daily','weekly','monthly','workdays','weekdays'].includes(t.repeat))continue;
+  if(t.deletedAt||t.status!=='pending'||held.has(key)||!validDate(t.date)||!['daily','weekly','monthly','workdays','weekdays','monthly-rule'].includes(t.repeat))continue;
   let date=t.date,index=t.occurrenceIndex||1;
   while(date<end){
    if(++steps>maxSteps)return {rows,truncated:true};
