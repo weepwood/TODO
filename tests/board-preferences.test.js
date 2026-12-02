@@ -1,11 +1,11 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {initialState,newTask} from '../src/core/domain.js';
-import {normalizeBoardPreferences,readBoardPreferences,boardGroups,boardGroupPatch,readOnlyBoardGroups,fieldGroupContext,boardWip} from '../src/core/board-preferences.js';
+import {normalizeBoardPreferences,readBoardPreferences,boardGroups,boardGroupPatch,readOnlyBoardGroups,fieldGroupContext,boardWip,readBoardState,writeBoardState,saveBoardPreset,matchingBoardPresets,boardColumnValues} from '../src/core/board-preferences.js';
 test('看板设置兼容默认值并清除无效字段',()=>{
- assert.deepEqual(readBoardPreferences({getItem:()=>'{bad'}),{wipLimit:0,fieldList:'',fieldId:'',group:'status',fields:['date','list','points','progress']});
- assert.deepEqual(normalizeBoardPreferences({group:'unknown',fields:['date','date','bad']}),{wipLimit:0,fieldList:'',fieldId:'',group:'status',fields:['date']});
- assert.deepEqual(normalizeBoardPreferences({group:'priority',fields:[]}),{wipLimit:0,fieldList:'',fieldId:'',group:'priority',fields:[]});
+ assert.deepEqual(readBoardPreferences({getItem:()=>'{bad'}),{statusList:'',customColumns:[],wipLimit:0,fieldList:'',fieldId:'',group:'status',fields:['date','list','points','progress']});
+ assert.deepEqual(normalizeBoardPreferences({group:'unknown',fields:['date','date','bad']}),{statusList:'',customColumns:[],wipLimit:0,fieldList:'',fieldId:'',group:'status',fields:['date']});
+ assert.deepEqual(normalizeBoardPreferences({group:'priority',fields:[]}),{statusList:'',customColumns:[],wipLimit:0,fieldList:'',fieldId:'',group:'priority',fields:[]});
 });
 test('优先级及清单互斥分组，跨列更新只改变相应属性',()=>{
  const s=initialState(),t={...newTask('任务','work','','t'),priority:2,customStage:{listId:'work',id:'custom:a'}};
@@ -42,4 +42,30 @@ test('WIP 是进行中列的可关闭软提示',()=>{
  assert.deepEqual(boardWip(2,'doing',2),{limit:2,count:2,over:false,full:true});
  assert.equal(boardWip(2,'doing',3).over,true);
  assert.equal(normalizeBoardPreferences({wipLimit:101}).wipLimit,0);
+});
+
+test('旧本机配置兼容，命名预设独立快照、重复名称拒绝、持久化与删除',()=>{
+ let stored=JSON.stringify({group:'priority',wipLimit:3});const storage={getItem:()=>stored,setItem:(_,v)=>{stored=v}};
+ const old=readBoardState(storage);assert.equal(old.prefs.group,'priority');assert.deepEqual(old.presets,[]);
+ const first=saveBoardPreset([], {id:'a',name:' 开发 ',prefs:old.prefs});
+ assert.equal(first[0].name,'开发');assert.equal(first[0].prefs.wipLimit,3);
+ const prefs=normalizeBoardPreferences({...old.prefs,group:'tag',wipLimit:5});
+ const rows=saveBoardPreset(first,{id:'b',name:'学习',prefs});assert.equal(rows.length,2);
+ assert.equal(saveBoardPreset(rows,{id:'c',name:'开发',prefs}),rows);
+ assert.equal(saveBoardPreset(rows,{id:'',name:'坏值',prefs}),rows);
+ const renamed=saveBoardPreset(rows,{...rows[0],name:'项目'});
+ assert.equal(renamed[0].name,'项目');assert.deepEqual(renamed[0].prefs,first[0].prefs);
+ assert.deepEqual(matchingBoardPresets(prefs,renamed).map(p=>p.id),['b']);
+ writeBoardState(storage,{prefs,presets:renamed});assert.deepEqual(readBoardState(storage),{prefs,presets:renamed});
+ writeBoardState(storage,{prefs,presets:renamed.filter(p=>p.id!=='b')});assert.deepEqual(readBoardState(storage).prefs,prefs);
+});
+test('卡片属性按清单绑定，保留零和false，归档或异清单不展示',()=>{
+ const s=initialState(),list=s.lists.find(l=>l.id==='work');
+ list.customFields=[{id:'field:n',name:'预算',type:'number',options:[],archived:false},{id:'field:b',name:'审查',type:'boolean',options:[],archived:false}];
+ const t={...newTask('任务','work','','a'),customValues:[{listId:'work',fieldId:'field:n',value:0},{listId:'work',fieldId:'field:b',value:false}]};
+ const prefs=normalizeBoardPreferences({customColumns:[{listId:'work',fieldId:'field:n'},{listId:'work',fieldId:'field:n'},{listId:'work',fieldId:'field:b'}]});
+ assert.equal(prefs.customColumns.length,2);
+ assert.deepEqual(boardColumnValues(t,s.lists,prefs.customColumns).map(c=>c.value),['0','否']);
+ assert.deepEqual(boardColumnValues({...t,listId:'personal'},s.lists,prefs.customColumns),[]);
+ list.customFields[0].archived=true;assert.deepEqual(boardColumnValues(t,s.lists,prefs.customColumns).map(c=>c.value),['否']);
 });

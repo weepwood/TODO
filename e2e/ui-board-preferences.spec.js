@@ -57,3 +57,38 @@ test('清单属性分组、空值与关闭功能后安全回退',async({page})=>
  await expect(page.locator('[data-lane-key=todo] [data-board-task=c]')).toBeVisible();
  await expect(page.getByRole('combobox',{name:'看板分组属性'})).toHaveCount(0);
 });
+test('命名看板保存、切换、重命名与删除不改变任务',async({page})=>{
+ const s=initialState();s.tasks=[newTask('工作任务','work',dayKey(),'a')];
+ await page.addInitScript(d=>{if(!localStorage.getItem('todo-workbench-v1'))localStorage.setItem('todo-workbench-v1',JSON.stringify(d))},s);
+ await page.goto('/');await page.locator('.rail').getByRole('button',{name:'看板',exact:true}).click();
+ const grouping=page.getByRole('combobox',{name:'看板分组'});
+ const trigger=page.getByRole('button',{name:/^看板预设/}),dialog=page.getByRole('dialog',{name:'看板预设'});
+ const save=async name=>{await trigger.click();await dialog.getByRole('button',{name:'保存当前看板'}).click();await dialog.getByRole('textbox',{name:'看板预设名称'}).fill(name);await dialog.getByRole('button',{name:'保存预设',exact:true}).click();await dialog.getByRole('button',{name:'关闭',exact:true}).click();await expect(trigger).toBeFocused()};
+ await save('开发看板');await chooseOption(grouping,'priority');await save('优先级看板');
+ await trigger.click();await dialog.getByRole('button',{name:'应用看板 开发看板'}).click();
+ await expect(page.locator('[data-lane-key=todo] [data-board-task=a]')).toBeVisible();
+ await trigger.click();await dialog.getByRole('button',{name:'重命名看板 开发看板'}).click();await dialog.getByRole('textbox',{name:'看板预设名称'}).fill('项目看板');await dialog.getByRole('button',{name:'保存预设',exact:true}).click();await expect(dialog.getByRole('button',{name:'应用看板 项目看板'})).toBeVisible();
+ await page.screenshot({path:'test-results/board-named-presets.png',animations:'disabled'});
+ await dialog.getByRole('button',{name:'删除看板 优先级看板'}).click();await dialog.getByRole('button',{name:'取消删除'}).click();await expect(dialog.getByRole('button',{name:'应用看板 优先级看板'})).toBeVisible();
+ await dialog.getByRole('button',{name:'删除看板 优先级看板'}).click();await dialog.getByRole('button',{name:'确认删除预设'}).click();await expect(dialog.getByRole('button',{name:'应用看板 优先级看板'})).toHaveCount(0);
+ await dialog.getByRole('button',{name:'关闭',exact:true}).click();await page.reload();await page.locator('.rail').getByRole('button',{name:'看板',exact:true}).click();
+ await expect(trigger).toContainText('项目看板');await expect(page.locator('[data-lane-key=todo] [data-board-task=a]')).toBeVisible();
+ const tasks=await page.evaluate(()=>JSON.parse(localStorage.getItem('todo-workbench-v1')).tasks);expect(tasks[0].id).toBe('a');expect(tasks[0].stage).toBe('todo');expect(tasks[0].listId).toBe('work');
+});
+test('卡片属性显示与预设恢复，开关不删除配置',async({page})=>{
+ test.skip(process.env.TODO_TASK_FIELDS_QA!=='1','隔离QA');
+ const s=initialState(),f={id:'field:n',type:'number',name:'预算',options:[],archived:false};s.lists.find(l=>l.id==='work').customFields=[f];
+ s.tasks=[{...newTask('零预算','work',dayKey(),'a'),customValues:[{listId:'work',fieldId:f.id,name:f.name,type:f.type,value:0}]},newTask('其他','personal',dayKey(),'b')];
+ await page.addInitScript(d=>{if(!localStorage.getItem('todo-workbench-v1'))localStorage.setItem('todo-workbench-v1',JSON.stringify(d))},s);
+ await page.goto('/');await page.locator('.rail').getByRole('button',{name:'看板',exact:true}).click();
+ await page.getByRole('button',{name:'卡片字段',exact:true}).click();await chooseOption(page.getByRole('combobox',{name:'卡片属性清单'}),'work');
+ await page.getByRole('checkbox',{name:'预算',exact:true}).check();
+ await expect(page.locator('[data-board-task=a] .board-custom-value')).toHaveText('预算0');
+ await expect(page.locator('[data-board-task=b] .board-custom-value')).toHaveCount(0);
+ const trigger=page.getByRole('button',{name:/^看板预设/}),dialog=page.getByRole('dialog',{name:'看板预设'});
+ await trigger.click();await dialog.getByRole('button',{name:'保存当前看板'}).click();await dialog.getByRole('textbox',{name:'看板预设名称'}).fill('预算看板');await dialog.getByRole('button',{name:'保存预设',exact:true}).click();await dialog.getByRole('button',{name:'关闭',exact:true}).click();
+ await page.getByRole('button',{name:'移除卡片属性 预算'}).click();await expect(page.locator('.board-custom-value')).toHaveCount(0);
+ await trigger.click();await dialog.getByRole('button',{name:'应用看板 预算看板'}).click();await expect(page.locator('[data-board-task=a] .board-custom-value')).toHaveText('预算0');
+ await page.locator('.rail').getByRole('button',{name:'设置',exact:true}).click();await page.getByRole('navigation',{name:'设置分类'}).getByRole('button',{name:'功能管理'}).click();await page.getByRole('switch',{name:'显示自定义属性'}).click();await page.keyboard.press('Escape');
+ await expect(page.locator('.board-custom-value')).toHaveCount(0);await expect(page.getByText('部分已保存设置当前不可用，仍保留原配置')).toBeVisible();
+});
