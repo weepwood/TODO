@@ -1,12 +1,12 @@
-import React,{useState} from 'react';
-import {Ellipsis,Settings,Bell,Command,Workflow,FileText,Target} from 'lucide-react';
+import React,{useRef,useState} from 'react';
+import {Ellipsis,Settings,Bell,Command} from 'lucide-react';
 import {Modal} from '../../ui.jsx';
-const primaryOrder=['tasks','calendar','planner','stats'];
-export function MobileNav({modules,module,onModule,onDialog,canOpenModule=()=>true}){
- const [more,setMore]=useState(false);const primary=primaryOrder.filter(key=>modules.some(m=>m[0]===key));
+const shortLabels={timeline:'时间线',planner:'每日规划',workflow:'自动化',goals:'目标',report:'回顾'};
+export function MobileNav({modules,pinned,module,onModule,onDialog}){
+ const [more,setMore]=useState(false),trigger=useRef(null);const primary=pinned.filter(key=>modules.some(m=>m[0]===key)),secondary=modules.filter(([key])=>!primary.includes(key)),activeMore=secondary.some(([key])=>key===module);
  return <nav className="rail mobile-nav" aria-label="移动端主导航" style={{"--nav-index":Math.max(0,primary.includes(module)?primary.indexOf(module):primary.length),"--nav-count":primary.length+1}}><span className="mobile-nav-indicator" aria-hidden="true"/>
- {primary.map(key=>{const [,label,Icon]=modules.find(m=>m[0]===key);return <button key={key} className={module===key?'active':''} aria-label={label} aria-pressed={module===key} onClick={()=>onModule(key)}><Icon size={21}/><span>{label}</span></button>})}
- <button aria-label="更多" aria-haspopup="dialog" aria-expanded={more} aria-pressed={!primary.includes(module)} className={!primary.includes(module)?'active':''} onClick={()=>setMore(true)}><Ellipsis size={21}/><span>更多</span></button>
- <Modal open={more} title="工作空间" sheet className="mobile-more-sheet" onClose={()=>setMore(false)}><div className="mobile-more-grid">{modules.filter(m=>!primary.includes(m[0])).map(([key,label,Icon])=><button className="secondary" key={key} aria-label={label} aria-pressed={module===key} onClick={()=>{setMore(false);onModule(key)}}><Icon size={21}/>{label}</button>)}{[['workflow','自动化工作台',Workflow],['report','回顾报告',FileText],['goals','目标管理',Target]].filter(([key])=>canOpenModule(key)).map(([key,label,Icon])=><button className="secondary" key={key} aria-label={label} aria-pressed={module===key} onClick={()=>{setMore(false);onModule(key)}}><Icon size={21}/>{label}</button>)}{[['settings','设置',Settings],['notifications','提醒',Bell],['command','命令面板',Command]].map(([key,label,Icon])=><button className="secondary" key={key} aria-label={label} onClick={()=>{setMore(false);onDialog(key)}}><Icon size={21}/>{label}</button>)}</div></Modal>
+ {primary.map(key=>{const [,label,Icon]=modules.find(m=>m[0]===key);return <button key={key} type="button" className={module===key?'active':''} aria-label={label} aria-pressed={module===key} onClick={()=>onModule(key)}><Icon size={21}/><span>{shortLabels[key]||label}</span></button>})}
+ <button ref={trigger} type="button" aria-label="更多" aria-haspopup="dialog" aria-expanded={more} aria-pressed={activeMore} className={activeMore?'active':''} onClick={()=>setMore(true)}><Ellipsis size={21}/><span>更多</span></button>
+ <Modal open={more} title="工作空间" sheet className="mobile-more-sheet" onClose={()=>setMore(false)} onCloseAutoFocus={e=>{e.preventDefault();trigger.current?.focus()}}><div className="mobile-more-grid">{secondary.map(([key,label,Icon])=><button className="secondary" key={key} aria-label={label} aria-pressed={module===key} onClick={()=>{setMore(false);onModule(key)}}><Icon size={21}/>{label}</button>)}{[['settings','设置',Settings],['notifications','提醒',Bell],['command','命令面板',Command]].map(([key,label,Icon])=><button className="secondary" key={key} aria-label={label} onClick={()=>{setMore(false);onDialog(key)}}><Icon size={21}/>{label}</button>)}</div></Modal>
  </nav>
 }

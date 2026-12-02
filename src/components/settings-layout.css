@@ -103,3 +103,11 @@
 .custom-field-config-row>div{flex:1;min-width:0;overflow-wrap:anywhere}
 .custom-field-config-row strong{font-weight:500}
 .custom-field-config-row small{display:block;margin-top:3px}
+.module-pin-summary{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.module-pin-row{display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--line);min-width:0}
+.module-pin-row:last-child{border-bottom:0}
+.module-pin-row .module-preference-row{flex:1;min-width:0;border:0;padding:6px 0}
+.module-pin-actions{display:flex;gap:4px;flex:none}
+.module-pin-actions button{display:inline-flex;align-items:center;justify-content:center;gap:3px;min-width:52px}
+.module-pin-actions button[aria-pressed=true]{color:var(--accent-text);background:var(--active);border-color:var(--accent)}
+@media(max-width:860px),(pointer:coarse){.module-pin-row{flex-wrap:wrap;gap:2px;padding-bottom:5px}.module-pin-row .module-preference-row{flex-basis:100%}.module-pin-actions{margin-left:auto}.module-pin-actions button{min-height:44px}}

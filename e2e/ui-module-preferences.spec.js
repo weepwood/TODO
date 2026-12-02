@@ -2,6 +2,8 @@ import {test,expect} from '@playwright/test';
 import {initialState,newTask,dayKey} from '../src/domain.js';
 import {startFocusTimer} from '../src/core/focus-engine.js';
 const key='todo-module-preferences-v1';
+// This suite explicitly exercises fresh and legacy preferences rather than the shared legacy fixture.
+test.use({storageState:{cookies:[],origins:[{origin:'http://127.0.0.1:4178',localStorage:[{name:'todo-detail-mode-v1',value:'edit'}]}]}});
 async function settings(page,mobile=false){
  if(mobile)await page.locator('.mobile-nav').getByRole('button',{name:'更多',exact:true}).click();
  await page.getByRole('button',{name:'设置',exact:true}).click();

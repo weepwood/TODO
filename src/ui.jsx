@@ -16,7 +16,7 @@ function MenuItems({api:Api,items}){
   if(item.group)return <Api.Group key={i} className="menu-action-group"><Api.Label className="menu-action-heading">{item.group}</Api.Label><div className={item.quick?'menu-quick-grid':''} data-columns={item.quick?item.items.length:undefined}><MenuItems api={Api} items={item.items}/></div></Api.Group>;
   if(item.items)return <Api.Sub key={i}><Api.SubTrigger className="dropdown-item menu-action" disabled={item.disabled}>{content}<ChevronRight className="menu-action-arrow" size={14}/></Api.SubTrigger><Api.Portal><Api.SubContent className="dropdown menu-action-sub" sideOffset={5} collisionPadding={12}><MenuItems api={Api} items={item.items}/></Api.SubContent></Api.Portal></Api.Sub>;
   if(!item.icon&&item.checked===undefined)return <Api.Item key={i} className={'dropdown-item '+(item.danger?'danger':'')} disabled={item.disabled} onSelect={item.run}>{item.label}</Api.Item>;
-  return <Api.Item key={i} className={'dropdown-item menu-action '+(item.danger?'danger':'')} data-checked={item.checked||undefined} disabled={item.disabled} onSelect={item.run} aria-label={typeof item.label==='string'?item.label:undefined} title={item.tooltip||(typeof item.label==='string'?item.label:undefined)}>{content}</Api.Item>;
+  return <Api.Item key={i} className={'dropdown-item menu-action '+(item.danger?'danger':'')} data-checked={item.checked||undefined} aria-current={item.current?'page':undefined} disabled={item.disabled} onSelect={item.run} aria-label={typeof item.label==='string'?item.label:undefined} title={item.tooltip||(typeof item.label==='string'?item.label:undefined)}>{content}</Api.Item>;
  });
 }
 export function Menu({items,trigger,open,onOpenChange,onCloseAutoFocus,className=''}){

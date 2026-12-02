@@ -75,3 +75,6 @@
 
 ## 日历显示配置
 参考 Settings、Layout、Typography、Color、Accessibility、Charts、Charting data、Feedback、macOS/iOS及跨平台指导。使用既有Modal、Segmented、SmartSelect和原生颜色输入，低频配置独立收纳；草稿预览、显式保存及取消、原配置恢复。保留任务清单语义配色，图例区分清单色与固定色，不以颜色作为唯一识别依据。浅色桌面/390px深色移动及更多门户截图复核，统一门户配色与密度。未全面验收系统辅助技术、全部颜色对比率、其他主题及原生。
+
+## 产品收敛01：功能分级与导航
+参考 Sidebars、Tab bars、Menus、Layout、Accessibility、Typography、Color、macOS/iOS及跨平台指导。独立桌面与移动导航固定，默认高频入口、保留更多及命令检索，旧配置保持稳定。复用Radix菜单/底部面板，未固定当前页选中反馈、菜单当前页标识、Esc焦点恢复、移动完整名称与短标签、容量反馈；实际1440px/390px/320px截图核对，缩短设置说明。所有主题、系统辅助技术与原生未完整验收。
