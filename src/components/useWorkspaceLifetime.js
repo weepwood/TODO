@@ -1,3 +1,4 @@
+import {sweepHabitReminders} from '../core/habit-lifecycle.js';
 import {requireMobileNotificationPermission} from '../platform/android/notifications.js';
 import {invoke} from '@tauri-apps/api/core';
 import {canRetryTaskNotice,recentRetryNotices} from '../core/reminder-delivery.js';
@@ -28,11 +29,11 @@ export function useWorkspaceClock(data,setSystemData,setToday,uid,setToast,stora
  useWorkspaceNotices(data.notifications,uid,setToast,committedData,storage);
 }
 function useWorkspaceTick(committedData,setSystemData,setToday){
- useEffect(()=>{let lastTasks=null,lastFollowups=null,lastMinute=null;const tick=()=>{const date=new Date(),at=date.getTime(),minute=Math.floor(at/60000),sweep=committedData.current.tasks!==lastTasks||committedData.current.reminderFollowUps!==lastFollowups||minute!==lastMinute||committedData.current.reminderFollowUps?.some(r=>Date.parse(r.nextAt)<=at);lastTasks=committedData.current.tasks;lastFollowups=committedData.current.reminderFollowUps;lastMinute=minute;if(sweep)setToday(dayKey(date));if(!sweep&&!focusDue(committedData.current.timer,at))return;setSystemData(d=>{
+ useEffect(()=>{let lastTasks=null,lastHabits=null,lastFollowups=null,lastMinute=null;const tick=()=>{const date=new Date(),at=date.getTime(),minute=Math.floor(at/60000),sweep=committedData.current.tasks!==lastTasks||committedData.current.habits!==lastHabits||committedData.current.reminderFollowUps!==lastFollowups||minute!==lastMinute||committedData.current.reminderFollowUps?.some(r=>Date.parse(r.nextAt)<=at);lastTasks=committedData.current.tasks;lastHabits=committedData.current.habits;lastFollowups=committedData.current.reminderFollowUps;lastMinute=minute;if(sweep)setToday(dayKey(date));if(!sweep&&!focusDue(committedData.current.timer,at))return;setSystemData(d=>{
   if(!sweep)return settleFocus(d,date.getTime());
   let tasks=protectLockedTasks(d,{...d,tasks:reconcile(d.tasks,dayKey(date),date)}).tasks;const due=dueReminderEvents(tasks,date);let notifications=d.notifications;
   if(due.length){tasks=markReminderEvents(tasks,due,date.toISOString());const existing=new Set(notifications.map(n=>n.id));notifications=[...notifications,...due.map(t=>({id:'reminder:'+JSON.stringify(t.relative?[t.taskId,t.id,t.at,'relative']:[t.taskId,t.id,t.at]),title:t.title,taskId:t.taskId,reminderAt:t.at,at:date.toISOString()})).filter(n=>!existing.has(n.id))].slice(-100)}
-  const next=tasks===d.tasks&&notifications===d.notifications?d:{...d,tasks,notifications};return settleFocus(sweepFollowups(next,date.getTime()),date.getTime())},'system')};
+  const next=tasks===d.tasks&&notifications===d.notifications?d:{...d,tasks,notifications};return settleFocus(sweepHabitReminders(sweepFollowups(next,date.getTime()),date),date.getTime())},'system')};
  const handle=setInterval(tick,1000),wake=()=>{lastMinute=null;tick()};window.addEventListener('focus',wake);document.addEventListener('visibilitychange',wake);tick();return()=>{clearInterval(handle);window.removeEventListener('focus',wake);document.removeEventListener('visibilitychange',wake)}},[]);
 }
 function useWorkspaceNotices(notifications,uid,setToast,committedData,storage){

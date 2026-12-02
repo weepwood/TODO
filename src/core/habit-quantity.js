@@ -1,7 +1,8 @@
+import {habitActive} from './habit-lifecycle.js';
 // Quantitative habits retain the legacy days projection for reports and planner.
 // New records are authoritative; never convert old boolean records to amounts.
 import {validDate,shiftDay} from './domain.js';
-export const habitQuantityQA=import.meta.env?.VITE_TODO_HABIT_QUANTITY_QA==='1'&&import.meta.env?.VITE_SUPABASE_URL==='https://example.invalid'&&import.meta.env?.VITE_TODO_EXTERNAL_API==='0'&&typeof location!=='undefined'&&['localhost','127.0.0.1'].includes(location.hostname)&&['4178','4333','4334'].includes(location.port)&&!globalThis.__TAURI_INTERNALS__;
+export const habitQuantityQA=import.meta.env?.VITE_TODO_HABIT_QUANTITY_QA==='1'&&import.meta.env?.VITE_SUPABASE_URL==='https://example.invalid'&&import.meta.env?.VITE_TODO_EXTERNAL_API==='0'&&typeof location!=='undefined'&&['localhost','127.0.0.1'].includes(location.hostname)&&['4178','4333','4334','4335'].includes(location.port)&&!globalThis.__TAURI_INTERNALS__;
 export const MAX_HABIT_LOGS=10000,MAX_HABIT_AMOUNT=1000000;
 const amountValid=n=>Number.isInteger(n)&&n>=1&&n<=MAX_HABIT_AMOUNT;
 const keyValid=s=>typeof s==='string'&&s.length>0&&s.length<=100;
@@ -30,16 +31,16 @@ export function appendHabit(data,{id,name,weeklyGoal,quantity,today}){
 export function setHabitChecked(data,id,date,checked,today){
  if(!validDate(date)||!validDate(today)||date>today||typeof checked!=='boolean')return data;
  const h=data.habits.find(h=>h.id===id);
- if(!h||h.quantity||h.days.includes(date)===checked)return data;
+ if(!h||h.quantity||!habitActive(h,today)||checked&&!habitActive(h,date)||h.days.includes(date)===checked)return data;
  return {...data,habits:data.habits.map(x=>x===h?{...h,days:checked?[...h.days,date]:h.days.filter(d=>d!==date)}:x)};
 }
 export function changeHabitLog(data,habitId,{action,id,date,amount,expected,today}){
  const h=data.habits.find(h=>h.id===habitId),q=h?.quantity;
- if(!q||!validDate(today)||!keyValid(id))return data;
+ if(!q||!validDate(today)||!habitActive(h,today)||!keyValid(id))return data;
  const existing=q.records.find(r=>r.id===id);
  let records;
  if(action==='add'){
-  if(existing||q.records.length>=MAX_HABIT_LOGS||!validDate(date)||date<q.startedOn||date>today||!amountValid(amount))return data;
+  if(existing||!habitActive(h,date)||q.records.length>=MAX_HABIT_LOGS||!validDate(date)||date<q.startedOn||date>today||!amountValid(amount))return data;
   records=[...q.records,{id,date,amount}];
  }else{
   if(!existing||!expected||existing.date!==expected.date||existing.amount!==expected.amount||existing.date>today)return data;
@@ -55,7 +56,7 @@ export function changeHabitLog(data,habitId,{action,id,date,amount,expected,toda
 // never changed by editing the goal. Units and raw records remain unchanged.
 export function changeHabitTarget(data,id,{target,today,expected}){
  const h=data.habits.find(h=>h.id===id),q=h?.quantity;
- if(!q||!validDate(today)||today<q.startedOn||!amountValid(target)||JSON.stringify(q.targetVersions??null)!==JSON.stringify(expected??null))return data;
+ if(!q||!validDate(today)||!habitActive(h,today)||today<q.startedOn||!amountValid(target)||JSON.stringify(q.targetVersions??null)!==JSON.stringify(expected??null))return data;
  const from=shiftDay(today,1);
  if(!validDate(from)||q.targetVersions?.at(-1)?.from>from||q.records.some(r=>r.date>=from))return data;
  const targetVersions=[...(q.targetVersions||[]).filter(r=>r.from!==from),{from,target}],next={...h,quantity:{...q,targetVersions}};

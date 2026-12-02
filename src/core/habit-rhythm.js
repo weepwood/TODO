@@ -1,3 +1,4 @@
+import {habitActive} from './habit-lifecycle.js';
 import {validDate,shiftDay} from './domain.js';
 
 const weekdays=[0,1,2,3,4,5,6];
@@ -11,7 +12,7 @@ export function hasHabitRhythm(state){return Array.isArray(state?.habits)&&state
 // changes start next Monday, so completed weeks retain their original rules.
 export function changeHabitRhythm(data,id,{days,goal,today,expected}){
  const h=data.habits.find(h=>h.id===id);
- if(!h||!validDate(today)||(h.quantity&&today<h.quantity.startedOn)||JSON.stringify(h.rhythm??null)!==JSON.stringify(expected??null))return data;
+ if(!h||!validDate(today)||!habitActive(h,today)||(h.quantity&&today<h.quantity.startedOn)||JSON.stringify(h.rhythm??null)!==JSON.stringify(expected??null))return data;
  const from=h.rhythm?shiftDay(monday(today),7):today;
  if(!validDate(from)||h.rhythm?.at(-1)?.from>from)return data;
  const rows=[...(h.rhythm||[]).filter(r=>r.from!==from),{from,days:Array.isArray(days)?[...days]:days,goal}],next={...h,rhythm:rows};
@@ -25,17 +26,17 @@ export function habitRhythmStats(h,today){
  let streak=0;
  // Today can still be completed. Non-scheduled days never break the streak.
  for(let d=today;d>=first;d=shiftDay(d,-1)){
-  const r=rhythmAt(h,d);if(!r||!r.days.includes(weekday(d)))continue;
+  const r=rhythmAt(h,d);if(!r||!habitActive(h,d)||!r.days.includes(weekday(d)))continue;
   if(checked.has(d))streak++;else if(d!==today)break;
  }
  const start=monday(today),weekDates=Array.from({length:7},(_,i)=>shiftDay(start,i));
- const count=dates=>dates.filter(d=>d<=today&&rhythmAt(h,d)?.days.includes(weekday(d))&&checked.has(d)).length;
- const weekCompleted=count(weekDates),fullWeek=start>=first;
+ const count=dates=>dates.filter(d=>d<=today&&habitActive(h,d)&&rhythmAt(h,d)?.days.includes(weekday(d))&&checked.has(d)).length;
+ const weekCompleted=count(weekDates),fullWeek=start>=first&&weekDates.every(d=>habitActive(h,d));
  let weeks=0;
  // A current incomplete week is still open; only count it once achieved.
  if(fullWeek&&weekCompleted>=current.goal)weeks++;
  for(let w=shiftDay(start,-7);w>=first;w=shiftDay(w,-7)){
-  const r=rhythmAt(h,w);if(!r||count(Array.from({length:7},(_,i)=>shiftDay(w,i)))<r.goal)break;
+  const r=rhythmAt(h,w),dates=Array.from({length:7},(_,i)=>shiftDay(w,i));if(dates.some(d=>!habitActive(h,d)))continue;if(!r||count(dates)<r.goal)break;
   weeks++;
  }
  return {streak,weeks,weekCompleted,goal:current.goal,fullWeek};

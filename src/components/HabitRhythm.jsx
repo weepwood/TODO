@@ -7,7 +7,7 @@ export function HabitRhythm({habit,today,update}){
  const [open,setOpen]=useState(false),[days,setDays]=useState([]),[goal,setGoal]=useState(7),[expected,setExpected]=useState(null);
  const stats=habitRhythmStats(habit,today),pending=habit.rhythm?.at(-1),future=pending?.from>today;
  function show(){const r=pending||{days:[1,2,3,4,5,6,0],goal:habit.weeklyGoal||7};setDays([...r.days]);setGoal(Math.min(r.days.length,Math.max(1,r.goal)));setExpected(habit.rhythm??null);setOpen(true)}
- return <div className="habit-rhythm"><button type="button" className="text-link" onClick={show}>习惯周期</button>{stats&&<small>连续 {stats.streak} 个计划日 · 连续达标 {stats.weeks} 周 · 本周 {stats.weekCompleted}/{stats.goal}{!stats.fullWeek?'（首周不计连续周）':''}</small>}{future&&<small>{pending.from} 起采用新周期</small>}
+ return <div className="habit-rhythm"><button type="button" className="text-link" onClick={show}>习惯周期</button>{stats&&<small>连续 {stats.streak} 个计划日 · 连续达标 {stats.weeks} 周 · 本周 {stats.weekCompleted}/{stats.goal}{!stats.fullWeek?'（不完整周不计连续周）':''}</small>}{future&&<small>{pending.from} 起采用新周期</small>}
  {open&&<Modal open onClose={()=>setOpen(false)} title={habit.name+' · 习惯周期'}>
   <p className="muted small">首次设置从今天起生效；以后从下周一生效。休息日不打断连续计划日，只有完整覆盖的周计入连续达标周；休息日的额外打卡不计周期目标。此周期独立于每日规划星期及近七天目标。未完成的今天及尚未结束的本周不提前判失败。</p>
   <div className="habit-plan-weekdays" role="group" aria-label="习惯计划星期">{[1,2,3,4,5,6,0].map((d,i)=><button type="button" key={d} className="secondary compact" aria-label={'习惯星期'+'一二三四五六日'[i]} aria-pressed={days.includes(d)} disabled={days.includes(d)&&days.length===1} onClick={()=>{const next=days.includes(d)?days.filter(v=>v!==d):[...days,d];setDays(next);setGoal(g=>Math.min(g,next.length))}}>{'一二三四五六日'[i]}</button>)}</div>

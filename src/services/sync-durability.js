@@ -1,3 +1,4 @@
+import {hasHabitLifecycle} from '../core/habit-lifecycle.js';
 import {hasHabitRhythm} from '../core/habit-rhythm.js';
 import {hasQuantityHabits} from '../core/habit-quantity.js';
 import {hasRelativeReminders} from '../core/relative-reminders.js';
@@ -5,7 +6,7 @@ import {hasComplexRecurrence} from '../core/monthly-recurrence.js';
 import {STORAGE_KEY} from '../core/domain.js';
 export const CLOUD_WORKSPACE_MAX_BYTES=3500000;
 export function assertCloudCapacity(state){
- if(hasQuantityHabits(state)||hasHabitRhythm(state))throw Error("定量习惯实验数据禁止上传云端");
+ if(hasQuantityHabits(state)||hasHabitRhythm(state)||hasHabitLifecycle(state))throw Error("定量习惯实验数据禁止上传云端");
  if(state.reminderFollowUps!==undefined)throw Error('稍后与持续提醒实验数据禁止上传云端');
  if(hasRelativeReminders(state))throw Error('相对提醒实验数据禁止上传云端，请保留隔离备份');
  if(hasComplexRecurrence(state))throw Error('复杂月度实验数据禁止上传云端，请保留隔离备份');
