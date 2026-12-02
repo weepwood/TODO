@@ -69,3 +69,6 @@
 
 ## 时间线预设、进度与显示配置
 参考 Settings、Modality、Charts、Charting data、Accessibility、Layout、Typography、Color、Feedback、macOS/iOS与跨平台原则。高频操作保留、低频开关渐进展开，预设显式管理与确认覆盖/删除，匹配由实际状态而非选择记忆推导；项目统计区分完成率/覆盖范围内加权进度，窄屏两列。桌面与390px截图核对，折叠时删除节点的焦点回退已复验。完整辅助技术、所有主题及原生未验收。
+
+## 日历多图层
+参考 Settings、Charts、Charting data、Accessibility、Layout、Typography、Color、Feedback 及 macOS/iOS 跨平台指导。保留高频日期/内容筛选，低频图层开关折叠；记录以文字前缀区分而非仅用颜色，默认行为不变，历史标记明确只读。检查桌面和390px截图，调整专注时长优先顺序。未全面验收系统辅助技术、全部主题与原生设备。

@@ -1,3 +1,4 @@
+import {calendarLayerKind} from './calendar-layers.js';
 import {nextOccurrence,validDate,shiftDay,dayKey} from './domain.js';
 import {seriesSafetyKeys} from './series-control.js';
 
@@ -30,7 +31,7 @@ export function calendarProjection(tasks,start,end,{today=start,maxRows=4000,max
 }
 
 export function calendarEventMatches(event,filter,owners){
- const p=event.extendedProps||{},kind=p.forecast?'forecast':p.deadlineFor?'deadline':p.periodFor?'period':p.task?'task':'external';
+ const p=event.extendedProps||{},kind=calendarLayerKind(event);
  if(filter.kind!=='all'&&kind!==filter.kind)return false;
  if(!filter.listId&&!filter.tagId)return true;
  const owner=owners.get(p.ownerId||p.periodFor||p.deadlineFor||(p.task?event.id:null));

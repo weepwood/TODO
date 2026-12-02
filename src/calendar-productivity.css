@@ -22,3 +22,10 @@
 .calendar-main .workspace-event-period{border-style:dashed;opacity:.86}
 .calendar-main .workspace-event-period{opacity:1;background:color-mix(in srgb,var(--block-color,var(--accent)) 18%,var(--bg));color:var(--text)}
 .calendar-main .workspace-event-period :is(.fc-event-title,.fc-event-main,.fc-event-title-container){color:var(--text)!important}
+.calendar-layers{flex-basis:100%;min-width:0;font-size:var(--font-caption)}
+.calendar-layers summary{cursor:pointer;width:fit-content;color:var(--muted);padding:5px 0}
+.calendar-layers>div{display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px;padding:8px;background:var(--surface-subtle);border:1px solid var(--line);border-radius:var(--radius-control)}
+.calendar-layers>small{display:block;margin-top:6px;line-height:1.5}
+.calendar-main :is(.workspace-event-completed,.workspace-event-habit,.workspace-event-focus){border-style:solid}
+.calendar-main :is(.workspace-event-completed,.workspace-event-habit,.workspace-event-focus) :is(.fc-event-title,.fc-event-main,.fc-event-title-container){color:var(--text)!important}
+@media(max-width:860px),(pointer:coarse){.calendar-layers summary,.calendar-layers label{min-height:44px}.calendar-layers>div{gap:4px 12px}}
