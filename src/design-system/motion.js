@@ -43,3 +43,23 @@ export function popupStagger(count,duration,keyboard=false){
  const capacity=Math.max(1,Math.floor((duration-start-fade)/popoverMotion.stagger)+1);
  return Array.from({length:Math.min(count,capacity,8)},(_,i)=>({delay:start+i*popoverMotion.stagger,duration:fade}));
 }
+
+// List-only bounded paths. Samples are linear WAAPI segments; carrying the
+// current segment's velocity preserves the direction of an interrupted move.
+export const taskListMotion=Object.freeze({limit:80,maxDistance:480,maxExits:4,enter:180,exit:150,min:200,max:340,samples:32});
+export function taskListPath(delta,velocity=0){
+ const {min,max,samples}=taskListMotion;
+ if(!Number.isFinite(delta)||!Number.isFinite(velocity)||Math.abs(delta)>taskListMotion.maxDistance)return null;
+ const duration=Math.round(Math.min(max,Math.max(min,200+Math.abs(delta)*.35)));
+ // Cubic Hermite displacement: x(0)=delta, x(1)=0, x'(1)=0.
+ // Initial speed is limited to bound overshoot on immediate reversals.
+ const bound=Math.max(24,Math.abs(delta)*3),slope=Math.max(-bound,Math.min(bound,velocity*duration));
+ const positions=Array.from({length:samples+1},(_,i)=>{if(i===samples)return 0;if(i===0)return delta;const t=i/samples;return delta*(2*t**3-3*t*t+1)+slope*(t**3-2*t*t+t)});
+ return {duration,positions};
+}
+export function sampleTaskListPath(path,time){
+ const {positions,duration}=path,n=positions.length-1,t=Math.min(n,Math.max(0,(Number.isFinite(time)?time:0)/duration*n));
+ if(t===n)return {offset:0,velocity:0};
+ const i=Math.floor(t),fraction=t-i,a=positions[i],b=positions[i+1];
+ return {offset:a+(b-a)*fraction,velocity:(b-a)*n/duration};
+}

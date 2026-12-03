@@ -114,3 +114,11 @@
 
 :root[data-font=small] .v2 .inline-title-editor input{font-size:12px}
 :root[data-font=large] .v2 .inline-title-editor input,.v2.compact-mobile .inline-title-editor input{font-size:15px}
+
+/* Decorative exit shell: outside the scrolling layout, clipped to the list,
+   never a second task row or a keyboard/pointer target. */
+.task-list-exit-layer{position:fixed;z-index:1;overflow:hidden;pointer-events:none;user-select:none}
+.task-list-exit-visual{position:absolute;display:flex;align-items:center;gap:8px;box-sizing:border-box;padding:0 8px;border-bottom:1px solid;border-radius:6px;overflow:hidden;pointer-events:none}
+.task-list-exit-visual::before{content:attr(data-exit-check);display:grid;place-items:center;width:15px;height:15px;flex:none;border:1px solid currentColor;border-radius:4px;opacity:.65}
+.task-list-exit-visual::after{content:attr(data-exit-title);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+@media(prefers-reduced-motion:reduce){.task-list-exit-layer{display:none}}

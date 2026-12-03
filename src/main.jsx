@@ -349,7 +349,7 @@ function App({session,hydration}){
  }
  // Commands and relation links can select a task inside a collapsed group.
  useEffect(()=>{if(module!=='tasks'||!selected||query)return;const bucket=buckets.find(b=>b.items.some(t=>t.id===selected));if(bucket&&collapsedBucket(bucket))viewPrefs.setGroupCollapsed(bucket.completed?'completed':group,bucket.id,false)},[selected,module,view,group]);
- useTaskListMotion(taskContentRef,{scope:module+'|'+view+'|'+group+'|'+query,order:visible.length<=80?JSON.stringify(displayedBuckets.map(b=>[b.id,b.items.map(t=>t.id)])):'large',enabled:module==='tasks'&&listMode==='list'&&!large&&visible.length<=80&&!sortingTasks,layoutKey:[detailVisible,detailClosing,compactLayout,appearance.value.density,appearance.value.font,checked.length,selectionMode].join('|')});
+ useTaskListMotion(taskContentRef,{visibleIds:visible.length<=80?visible.map(t=>t.id):[],scope:module+'|'+view+'|'+group+'|'+query,order:visible.length<=80?JSON.stringify(displayedBuckets.map(b=>[b.id,b.items.map(t=>t.id)])):'large',enabled:module==='tasks'&&listMode==='list'&&!large&&visible.length<=80&&!sortingTasks,layoutKey:[detailVisible,detailClosing,compactLayout,appearance.value.density,appearance.value.font,checked.length,selectionMode].join('|')});
 
  const [bulkPoints,setBulkPoints]=useState("0");
  const checkedIds=new Set(checked),selectedVisible=displayedTasks.filter(t=>checkedIds.has(t.id)),selectedIds=new Set(selectedVisible.map(t=>t.id));const bulk=fields=>setData(d=>({...d,tasks:d.tasks.map(t=>selectedIds.has(t.id)&&t.status==='pending'&&!t.deletedAt&&blockPatch(t,fields)?{...t,...blockPatch(t,fields)}:t)}),'bulk');
