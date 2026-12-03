@@ -35,6 +35,7 @@ function transact(db,mode,operation){
 export async function loadOrMigrate(db,legacy){
  const source=legacySnapshot(legacy);
  return transact(db,'readwrite',(existing,store)=>{
+  assertLegacyWriter(legacy);if(!same(legacySnapshot(legacy),source))throw Error('原始工作空间已变化，请重新打开');
   if(existing){const row=validateRecord(existing);if(row.mode!=='active')throw Error('试验工作空间已回滚，请导出恢复记录');if(!same(source,row.source))throw Error('原始工作空间已变化，禁止自动覆盖或回退');return row}
   if(!source[STORAGE_KEY]&&Object.keys(source).length)throw Error('原始主数据缺失，保留现有备份并等待人工恢复');
   const values=validate({...source,[STORAGE_KEY]:source[STORAGE_KEY]??JSON.stringify(initialState())});
@@ -43,10 +44,11 @@ export async function loadOrMigrate(db,legacy){
 }
 export function readRawPilotRecord(db){return transact(db,'readonly',row=>row??null)}
 export function readPilotRecord(db){return transact(db,'readonly',row=>row?validateRecord(row):null)}
-export function commitPilotSnapshot(db,expected,values){
- validate(values);
+export function commitPilotSnapshot(db,expected,values,legacy=null){
+ values=validate({...values});
  return transact(db,'readwrite',(existing,store)=>{
   const row=validateRecord(existing);
+  if(legacy){assertLegacyWriter(legacy);if(!same(legacySnapshot(legacy),row.source))throw Error('原始工作空间已变化，请导出当前草稿并重新打开')}
   if(row.mode!=='active'||row.revision!==expected||row.revision===Number.MAX_SAFE_INTEGER)throw Error('工作空间版本冲突，保留当前草稿并导出后重新打开');
   const next={...row,revision:row.revision+1,values:{...values}};store.put(next);return next;
  });
@@ -56,6 +58,7 @@ export function commitPilotSnapshot(db,expected,values){
 export function rollbackPilot(db,legacy,expected){
  const source=legacySnapshot(legacy);
  return transact(db,'readwrite',(existing,store)=>{
+  assertLegacyWriter(legacy);if(!same(legacySnapshot(legacy),source))throw Error('原始工作空间已变化，不能无损回退');
   const row=validateRecord(existing);
   if(row.mode!=='active'||row.revision!==expected||row.revision===Number.MAX_SAFE_INTEGER||!same(source,row.source)||!same(row.values,source))throw Error('回滚将丢失修改或原始数据已变化，请先导出并人工恢复');
   const retired={...row,revision:row.revision+1,mode:'retired'};store.put(retired);return retired;
@@ -64,6 +67,6 @@ export function rollbackPilot(db,legacy,expected){
 export async function createWebPilotStore(db,legacy,onStatus){
  assertLegacyWriter(legacy);
  let row=await loadOrMigrate(db,legacy);
- const storage=createNativeStore(row.values,async values=>{assertLegacyWriter(legacy);if(!same(legacySnapshot(legacy),row.source))throw Error('原始工作空间已变化，请导出当前草稿并重新打开');row=await commitPilotSnapshot(db,row.revision,values)},onStatus);
+ const storage=createNativeStore(row.values,async values=>{assertLegacyWriter(legacy);if(!same(legacySnapshot(legacy),row.source))throw Error('原始工作空间已变化，请导出当前草稿并重新打开');row=await commitPilotSnapshot(db,row.revision,values,legacy)},onStatus);
  return {...storage,readCommitted:()=>readPilotRecord(db)};
 }

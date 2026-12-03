@@ -47,7 +47,7 @@
 
 .v2 .detail-content .field{display:grid;grid-template-columns:minmax(76px,1fr) minmax(0,1.3fr);gap:8px;align-items:center}
 .v2 .detail-content .field>:last-child{justify-self:stretch;min-width:0;max-width:100%}
-.v2 .detail-content .date-trigger{justify-content:space-between;min-height:32px}
+
 
 /* Bounded date and time controls. Command palette layout belongs to command-points.css. */
 .date-direct{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:4px 2px 8px}.date-direct input{flex:1;padding:5px 6px}.date-direct small{flex-basis:100%;color:var(--danger)}
@@ -79,7 +79,7 @@
 @media(prefers-reduced-motion:reduce){.v2 .task-row{transition:none!important}}
 
 /* Alpha module summaries, empty states and interruptible detail exit. */
-.column-empty{min-height:82px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:5px;padding:12px;border:1px dashed var(--line);border-radius:7px;color:var(--muted);font-size:12px;text-align:center}
+.column-empty{min-height:82px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:5px;padding:12px;border:0;color:var(--muted);font-size:12px;text-align:center}
 .column-empty small{font-size:11px}
 .habits-view .empty,.focus-view .empty{padding:30px 16px;border:1px dashed var(--line);border-radius:9px;margin-top:12px}
 .stat-note{margin:6px 0 0}

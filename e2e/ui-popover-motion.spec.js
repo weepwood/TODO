@@ -5,62 +5,36 @@ async function seed(page,width=1440,theme='light'){
  await page.addInitScript(d=>{if(!localStorage.getItem('todo-workbench-v1'))localStorage.setItem('todo-workbench-v1',JSON.stringify(d))},d);await page.goto('/');
 }
 async function gallery(page){await expect(page.locator('.rail')).toBeVisible();if(await page.locator('.rail').getByRole('button',{name:'更多',exact:true}).isVisible()){await page.locator('.rail').getByRole('button',{name:'更多',exact:true}).click();await page.getByRole('dialog',{name:'工作空间'}).getByRole('button',{name:'设置',exact:true}).click()}else await page.locator('.rail').getByRole('button',{name:'设置',exact:true}).click();await page.getByRole('navigation',{name:'设置分类'}).getByRole('button',{name:'组件展厅',exact:true}).click()}
-const bounds=loc=>loc.evaluate(el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height}});
-const compare=(a,b,t=2)=>{for(const k of ['x','y','w','h'])expect(Math.abs(a[k]-b[k]),k).toBeLessThan(t)};
-async function frame(p,t){
- return p.evaluate(async(el,t)=>{const surface=el.parentElement.querySelector(':scope > .anchored-popup-surface')||el;const a=surface.getAnimations().find(a=>a.effect?.target===surface);if(!a)throw Error('missing popup animation');a.pause();await a.ready;a.currentTime=t;const r=surface.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,duration:a.effect.getTiming().duration,opacity:getComputedStyle(surface).opacity,frames:a.effect.getKeyframes(),side:el.dataset.side,rows:[...el.querySelectorAll('[role=option],[role=menuitem],.date-presets')].map(n=>n.getAnimations().map(a=>a.effect.getTiming().delay))}},t)
-}
-async function resume(p){await p.evaluate(el=>(el.parentElement.querySelector(':scope > .anchored-popup-surface')||el).getAnimations().forEach(a=>a.play()))}
-test('普通下拉实际锚点、首末帧、即时关闭与焦点恢复',async({page})=>{
- await seed(page);await gallery(page);const trigger=page.getByRole('combobox',{name:'演示下拉'});await trigger.scrollIntoViewIfNeeded();const source=await bounds(trigger);await trigger.click();
- const popup=page.locator('.smart-select-content[data-state=open]');await expect(popup).toHaveAttribute('data-popup-moving','true');const first=await frame(popup,0);expect(first.duration).toBe(260);expect(first.opacity).toBe('1');
- await frame(popup,130);await page.screenshot({path:'test-results/popover-motion-desktop-mid.png'});const end=await frame(popup,260);expect(end.h).toBeGreaterThan(first.h);expect(first.x).toBeGreaterThanOrEqual(end.x-1);expect(first.x+first.w).toBeLessThanOrEqual(end.x+end.w+1);expect(first.side==='top'?Math.abs(first.y+first.h-end.y-end.h):Math.abs(first.y-end.y)).toBeLessThan(2);expect(first.w).toBeLessThanOrEqual(source.w+2);
- await resume(popup);await expect(popup).not.toHaveAttribute('data-popup-moving','true');compare(await bounds(popup),end);
- await page.keyboard.press('Escape');await expect(popup).toHaveCount(0);await expect(trigger).toBeFocused();
- await page.keyboard.press('Enter');await expect(popup).toHaveAttribute('data-popup-moving','true');expect((await frame(popup,0)).duration).toBe(160);
- await expect(popup.getByRole('option',{name:'选项一'})).toBeFocused();await page.keyboard.press('ArrowDown');await expect(popup.getByRole('option',{name:'选项二'})).toBeFocused();await page.keyboard.press('Enter');await expect(trigger).toContainText('选项二');await expect(popup).toHaveCount(0);
+const allClosed=p=>expect(p.locator('[data-anchored-popup][data-state=closed],.anchored-popup-surface,.menu-motion-highlight')).toHaveCount(0);
+async function geometry(loc){return loc.evaluate(el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el);return {x:r.x,y:r.y,w:r.width,h:r.height,opacity:Number(s.opacity),scroll:el.scrollWidth,client:el.clientWidth}})}
+async function phase(loc,name,time){return loc.evaluate(async(el,{name,time})=>{const a=el.getAnimations().find(a=>a.animationName===name);if(!a)throw Error('missing '+name);a.pause();await a.ready;a.currentTime=time;const r=el.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,opacity:Number(getComputedStyle(el).opacity),duration:a.effect.getTiming().duration,keys:a.effect.getKeyframes()}},{name,time})}
+test('普通下拉：短淡入、原生键盘及即时关闭释放锁',async({page})=>{
+ await seed(page);await gallery(page);const trigger=page.getByRole('combobox',{name:'演示下拉'});await trigger.click();const popup=page.locator('.smart-select-content[data-state=open]');await expect(popup).toBeVisible();await expect(page.locator('.anchored-popup-surface')).toHaveCount(0);await page.keyboard.press('Escape');await expect(popup).toHaveCount(0);await expect(trigger).toBeFocused();await trigger.press('Enter');await expect(popup.getByRole('option',{name:'选项一'})).toBeFocused();await page.keyboard.press('ArrowDown');await expect(popup.getByRole('option',{name:'选项二'})).toBeFocused();await page.keyboard.press('Enter');await expect(trigger).toContainText('选项二');await allClosed(page);
 });
-test('日期浮层同一触发器关闭与重新打开、取消不写入数据',async({page})=>{
- await seed(page);await gallery(page);const trigger=page.getByRole('button',{name:'演示日期',exact:true});await trigger.scrollIntoViewIfNeeded();await trigger.click();const popup=page.getByRole('dialog',{name:'演示日期选择器'});
- await expect(popup).toHaveAttribute('data-popup-moving','true');const beforeClose=await frame(popup,100);
- await trigger.click();const closed=page.locator('.date-popover[data-state=closed]');await expect(closed).toHaveCount(1);compare(await frame(closed,0),beforeClose,3);
- const beforeReopen=await frame(closed,100);
- await trigger.click();await expect(popup).toBeVisible();await expect(popup).toHaveAttribute('data-popup-moving','true');compare(await frame(popup,0),beforeReopen,3);await resume(popup);
- await page.keyboard.press('Escape');await expect(popup).toHaveCount(0);await expect(trigger).toBeFocused();
+test('日期关闭：完整浮层淡出，不缩小、不残留，快速重开保持焦点',async({page})=>{
+ await seed(page);await gallery(page);const trigger=page.getByRole('button',{name:'演示日期',exact:true});await trigger.click();const popup=page.getByRole('dialog',{name:'演示日期选择器'});await expect(popup).toBeVisible();const before=await geometry(popup);await trigger.click();const closed=page.locator('.date-popover[data-state=closed]');await expect(closed).toHaveCount(1);const f=await phase(closed,'overlay-fade-out',50);expect(f.duration).toBe(100);expect(f.opacity).toBeGreaterThan(0);expect(f.opacity).toBeLessThan(1);for(const k of ['x','y','w','h'])expect(Math.abs(f[k]-before[k]),k).toBeLessThan(2);expect(f.keys.every(k=>!k.transform)).toBe(true);await expect(closed).toHaveAttribute('inert','');await trigger.click();await expect(popup).toBeVisible();await page.keyboard.press('Escape');await allClosed(page);await expect(trigger).toBeFocused();
 });
-test('实际任务菜单高亮和右键坐标，键盘及嵌套菜单原有语义',async({page})=>{
- await seed(page);await page.locator('[data-view-key=work]').click();const trigger=page.getByRole('button',{name:'分组、排序与顺序'});await trigger.click();
- const popup=page.locator('.task-view-menu[data-state=open]');await expect(popup).toHaveAttribute('data-popup-moving','true');await expect(popup).not.toHaveAttribute('data-popup-moving','true');
- await page.keyboard.press('ArrowDown');await expect(popup.locator('[data-highlighted]')).toHaveCount(1);await page.keyboard.press('ArrowDown');await expect(popup).toHaveAttribute('data-menu-highlight-moving','true');const highlight=popup.locator('.menu-motion-highlight');await expect(highlight).toHaveCount(1);expect(await highlight.evaluate(el=>getComputedStyle(el).pointerEvents)).toBe('none');await expect(popup).not.toHaveAttribute('data-menu-highlight-moving','true');await expect(popup.locator('[data-highlighted]')).toHaveCount(1);
- await page.keyboard.press('Escape');await expect(popup).toHaveCount(0);
- const row=page.locator('[data-row-id=a]'),r=await bounds(row);await row.click({button:'right',position:{x:20,y:15}});
- const context=page.locator('.task-action-menu[data-state=open]');await expect(context).toHaveAttribute('data-popup-moving','true');const f=await frame(context,0);expect(Math.abs(f.x+f.w/2-r.x-20)).toBeLessThan(15);expect(Math.abs(f.y+f.h/2-r.y-15)).toBeLessThan(15);
- await resume(context);await page.keyboard.press('Escape');await expect(context).toHaveCount(0);
+test('任务菜单键盘与右键：无额外高亮绘制层，保持操作',async({page})=>{
+ await seed(page);await page.locator('[data-view-key=work]').click();const trigger=page.getByRole('button',{name:'分组、排序与顺序'});await trigger.click();const popup=page.locator('.task-view-menu[data-state=open]');await expect(popup).toBeVisible();await page.keyboard.press('ArrowDown');await page.keyboard.press('ArrowDown');await expect(popup.locator('[data-highlighted]')).toHaveCount(1);await expect(popup.locator('.menu-motion-highlight')).toHaveCount(0);await page.keyboard.press('Escape');await allClosed(page);await page.locator('[data-row-id=a]').click({button:'right'});await expect(page.locator('.task-action-menu[data-state=open]')).toBeVisible();await page.keyboard.press('Escape');await allClosed(page);
 });
-test('减弱动态仅淡入，嵌套提醒逐层取消',async({page})=>{
- await seed(page);await gallery(page);await page.emulateMedia({reducedMotion:'reduce'});
- const trigger=page.getByRole('button',{name:'演示提醒',exact:true});await trigger.click();const reminder=page.getByRole('dialog',{name:'演示提醒编辑'});await expect(reminder).toHaveAttribute('data-popup-moving','true');
- const f=await frame(reminder,0);expect(f.duration).toBe(150);expect(f.frames.every(k=>!k.transform)).toBe(true);await resume(reminder);
- await reminder.getByRole('button',{name:'演示提醒日期',exact:true}).click();const date=page.getByRole('dialog',{name:'演示提醒日期选择器'});await expect(date).toBeVisible();
- await page.evaluate(()=>window.dispatchEvent(new Event('todo-close-transient',{cancelable:true})));await expect(date).toHaveCount(0);await expect(reminder).toBeVisible();
- await page.evaluate(()=>window.dispatchEvent(new Event('todo-close-transient',{cancelable:true})));await expect(reminder).toHaveCount(0);
+test('减少动态：嵌套提醒逐层取消且无残留',async({page})=>{
+ await seed(page);await gallery(page);await page.emulateMedia({reducedMotion:'reduce'});await page.getByRole('button',{name:'演示提醒',exact:true}).click();const reminder=page.getByRole('dialog',{name:'演示提醒编辑'});await expect(reminder).toBeVisible();expect(await reminder.evaluate(e=>getComputedStyle(e).animationName)).toBe('none');await reminder.getByRole('button',{name:'演示提醒日期',exact:true}).click();const date=page.getByRole('dialog',{name:'演示提醒日期选择器'});await expect(date).toBeVisible();await page.evaluate(()=>window.dispatchEvent(new Event('todo-close-transient',{cancelable:true})));await expect(date).toHaveCount(0);await expect(reminder).toBeVisible();await page.evaluate(()=>window.dispatchEvent(new Event('todo-close-transient',{cancelable:true})));await expect(reminder).toHaveCount(0);await allClosed(page);
+});
+for(const w of [320,390,1440])test('截止期限完整宽度、日期保存及父子关闭 '+w,async({page})=>{
+ await seed(page,w,w===390?'dark':'light');await page.locator('.task-body').filter({hasText:'锚点测试任务'}).click();const plan=page.locator('[data-detail-section=plan]');const trigger=plan.getByRole('button',{name:'截止日期',exact:true});await trigger.click();const popup=page.getByRole('dialog',{name:'截止日期设置'});await expect(popup).toBeVisible();const r=await geometry(popup),inner=await geometry(popup.locator('.date-picker-inline'));expect(r.scroll).toBeLessThanOrEqual(r.client+1);expect(inner.scroll).toBeLessThanOrEqual(inner.client+1);expect(r.x).toBeGreaterThanOrEqual(0);expect(r.x+r.w).toBeLessThanOrEqual(w+1);await popup.getByRole('button',{name:'明天',exact:true}).click();await popup.getByRole('button',{name:'截止时间选择器'}).click();const time=page.getByRole('dialog',{name:'截止时间选择器'});await expect(time).toBeVisible();await trigger.evaluate(e=>e.click());await expect(page.locator('.time-picker-popover')).toHaveCount(0);await allClosed(page);await trigger.click();await expect(popup).toBeVisible();await popup.getByRole('button',{name:'明天',exact:true}).click();await popup.getByRole('button',{name:'保存截止'}).click();await allClosed(page);await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem('todo-workbench-v1')).tasks[0].deadline)).toBeTruthy();
+});
+test('计划日期确认及取消：同一浮层退场，数据不误写',async({page})=>{
+ await seed(page);await page.locator('.task-body').filter({hasText:'锚点测试任务'}).click();const plan=page.locator('[data-detail-section=plan]'),trigger=plan.getByRole('button',{name:'计划日期',exact:true});const value=await trigger.innerText();await trigger.click();let popup=page.getByRole('dialog',{name:'计划日期选择器'});await popup.getByRole('button',{name:'明天',exact:true}).click();await page.keyboard.press('Escape');await allClosed(page);await expect(trigger).toHaveText(value);await trigger.click();await popup.getByRole('button',{name:'明天',exact:true}).click();await popup.getByRole('button',{name:'确定',exact:true}).click();await allClosed(page);await expect(trigger).not.toHaveText(value);
+});
+test('父级设置关闭后子层不残留，WAAPI缺失仍有原生CSS退出',async({page})=>{
+ await page.addInitScript(()=>{Element.prototype.animate=undefined});await seed(page);await gallery(page);const trigger=page.getByRole('button',{name:'演示提醒',exact:true});await trigger.click();const reminder=page.getByRole('dialog',{name:'演示提醒编辑'});await reminder.getByRole('button',{name:'演示提醒日期',exact:true}).click();await expect(page.getByRole('dialog',{name:'演示提醒日期选择器'})).toBeVisible();await page.locator('.settings-dialog .dialog-head button[aria-label=关闭]').evaluate(e=>e.click());await expect(page.locator('[data-anchored-popup]')).toHaveCount(0);await expect(page.locator('.settings-dialog')).toHaveCount(0);await allClosed(page);await page.locator('.rail').getByRole('button',{name:'设置',exact:true}).click();await expect(page.getByRole('navigation',{name:'设置分类'})).toBeVisible();
 });
 
-test('320/390触摸尺寸：浮层形变保持最终真实点击矩形，条目不锁输入',async({browser})=>{
- const ctx=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true,baseURL:'http://127.0.0.1:4178'});
- try{
-  const page=await ctx.newPage();await seed(page,390,'dark');await gallery(page);
-  const trigger=page.getByRole('button',{name:'演示颜色',exact:true});await trigger.scrollIntoViewIfNeeded();await trigger.tap();
-  const popup=page.locator('.color-picker-popover[data-state=open]');await expect(popup).toHaveAttribute('data-popup-moving','true');
-  const start=await frame(popup,0);expect(start.duration).toBe(390);const hit=await bounds(popup);const middle=await frame(popup,195);compare(await bounds(popup),hit);expect(middle.h).toBeGreaterThan(start.h);
-  await page.screenshot({path:'test-results/popover-motion-mobile-mid.png'});await resume(popup);await expect(popup).not.toHaveAttribute('data-popup-moving','true');
-  await popup.getByRole('button',{name:'#4d9a79',exact:true}).tap();await expect(trigger).toContainText('#4d9a79');await expect(popup).toHaveCount(0);
-  await page.setViewportSize({width:320,height:750});await trigger.tap();await expect(popup).toBeVisible();const box=await bounds(popup);expect(box.x).toBeGreaterThanOrEqual(0);expect(box.x+box.w).toBeLessThanOrEqual(321);await page.keyboard.press('Escape');await expect(popup).toHaveCount(0);
- }finally{await ctx.close()}
-});
 
-test('WAAPI缺失时原有浮层直接落位且可取消',async({page})=>{
- await page.addInitScript(()=>{Element.prototype.animate=undefined});await seed(page);await gallery(page);
- const trigger=page.getByRole('button',{name:'演示日期',exact:true});await trigger.click();const popup=page.getByRole('dialog',{name:'演示日期选择器'});await expect(popup).toBeVisible();await expect(popup).not.toHaveAttribute('data-popup-moving','true');
- await page.keyboard.press('Escape');await expect(popup).toHaveCount(0);await expect(trigger).toBeFocused();
+test('截止期限退出保留真实正文、整体淡出；确认只执行一次',async({page})=>{
+ await seed(page);await page.locator('.task-body').filter({hasText:'锚点测试任务'}).click();const trigger=page.locator('[data-detail-section=plan]').getByRole('button',{name:'截止日期',exact:true});
+ await trigger.click();const popup=page.getByRole('dialog',{name:'截止日期设置'});await expect(popup).toBeVisible();await popup.getByRole('button',{name:'明天',exact:true}).click();
+ // Sample the first closed frame via a mutation observer, before Presence unmounts.
+ const result=await popup.evaluate(e=>new Promise(resolve=>{const observer=new MutationObserver(()=>{if(e.dataset.state!=='closed')return;observer.disconnect();const s=getComputedStyle(e);resolve({hasCalendar:!!e.querySelector('.rdp-month_grid'),hasFooter:!!e.querySelector('.dialog-actions'),animation:s.animationName,pointer:s.pointerEvents,transform:s.transform})});observer.observe(e,{attributes:true,attributeFilter:['data-state']});[...e.querySelectorAll('button')].find(b=>b.textContent==='保存截止').click()}));
+ expect(result).toEqual({hasCalendar:true,hasFooter:true,animation:'overlay-fade-out',pointer:'none',transform:'none'});await allClosed(page);await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem('todo-workbench-v1')).tasks[0].deadline)).toBeTruthy();
 });

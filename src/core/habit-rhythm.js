@@ -1,8 +1,8 @@
 import {habitActive} from './habit-lifecycle.js';
-import {validDate,shiftDay} from './domain.js';
+import {validDate,shiftDay,civilWeekday} from './domain.js';
 
 const weekdays=[0,1,2,3,4,5,6];
-const weekday=d=>new Date(d+'T12:00:00').getDay();
+const weekday=d=>civilWeekday(d);
 export const monday=d=>shiftDay(d,-((weekday(d)+6)%7));
 export const validRhythm=h=>h.rhythm===undefined||Array.isArray(h.rhythm)&&h.rhythm.length>=1&&h.rhythm.length<=366&&h.rhythm.every((r,i)=>r&&Object.keys(r).length===3&&validDate(r.from)&&(!h.quantity||r.from>=h.quantity.startedOn)&&Array.isArray(r.days)&&r.days.length>=1&&r.days.length<=7&&new Set(r.days).size===r.days.length&&r.days.every(d=>weekdays.includes(d))&&Number.isInteger(r.goal)&&r.goal>=1&&r.goal<=r.days.length&&(!i||r.from>h.rhythm[i-1].from&&weekday(r.from)===1));
 export function rhythmAt(h,date){return h.rhythm?.findLast(r=>r.from<=date)||null}

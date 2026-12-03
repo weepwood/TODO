@@ -1,3 +1,4 @@
+import {nativeTransitionActive} from './services/native-transition.js';
 import {useState,useEffect,useRef,useCallback} from 'react';
 const KEY='todo-calendar-feeds-v1';
 export function validateFeedUrl(value){const u=new URL(value);if(u.protocol!=='https:'||u.username||u.password)throw Error('仅支持无嵌入认证信息的 HTTPS 链接');return u.href}
@@ -15,14 +16,14 @@ export function useCalendarFeeds(storage,update,blocked,autoRefresh=true){
  const active=useRef(true),running=useRef(new Map()),current=useRef(feeds),blockedRef=useRef(blocked),autoRef=useRef(autoRefresh);current.current=feeds;blockedRef.current=blocked;autoRef.current=autoRefresh;
  const write=next=>{storage.setItem(KEY,JSON.stringify(next));current.current=next;setFeeds(next)};
  const refresh=useCallback(async(feed,adhoc=false,automatic=false)=>{
-  if(automatic&&!autoRef.current)return;
+  if(nativeTransitionActive()||automatic&&!autoRef.current)return;
   if(blockedRef.current)throw Error('本地数据异常，暂不能更新订阅');
   if(running.current.has(feed.name))return;
   const controller=new AbortController();controller.automatic=automatic;running.current.set(feed.name,controller);
   const timer=setTimeout(()=>controller.abort(),12000);
   setStatus(s=>({...s,[feed.name]:{...s[feed.name],loading:true,error:''}}));
   try{const {parseCalendar}=await import('./ical-import.js');const text=await fetchFeed(feed.url,controller.signal);const items=parseCalendar(text,feed.name);
-   if(!active.current||controller.signal.aborted||blockedRef.current||automatic&&!autoRef.current||(!adhoc&&!current.current.some(f=>f.name===feed.name&&f.url===feed.url)))return;
+   if(nativeTransitionActive()||!active.current||controller.signal.aborted||blockedRef.current||automatic&&!autoRef.current||(!adhoc&&!current.current.some(f=>f.name===feed.name&&f.url===feed.url)))return;
    update(d=>{if(controller.signal.aborted||blockedRef.current||automatic&&!autoRef.current)return d;const existing=(d.calendarEvents||[]).filter(e=>e.source===feed.name);if(JSON.stringify(existing)===JSON.stringify(items))return d;return {...d,calendarEvents:[...(d.calendarEvents||[]).filter(e=>e.source!==feed.name),...items]}});
    setStatus(s=>({...s,[feed.name]:{loading:false,last:Date.now(),count:items.length,error:''}}));
   }catch(e){if(active.current&&!controller.signal.aborted)setStatus(s=>({...s,[feed.name]:{...s[feed.name],loading:false,error:'日历更新失败，请检查网络或跨域限制'}}));throw Error('日历更新失败，请检查网络或跨域限制')}

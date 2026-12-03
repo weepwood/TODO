@@ -3,16 +3,16 @@ import {Modal,Field} from '../ui.jsx';
 import {SmartSelect,SelectOption} from './SmartSelect.jsx';
 import {defaultMatrix,normalizeMatrix,matrixRuleAvailable} from '../core/matrix-preferences.js';
 export function MatrixRules({data,value,onChange,compact,error}){
- const [draft,setDraft]=useState(null),trigger=useRef(null),open=()=>setDraft({...value}),close=()=>setDraft(null);
+ const [draft,setDraft]=useState(null),[shown,setShown]=useState(false),trigger=useRef(null),open=()=>{setDraft({...value});setShown(true)},close=()=>setShown(false);
  const valid=draft&&matrixRuleAvailable(draft,data),available=matrixRuleAvailable(value,data);
  const rule=available?value:{...value,importance:'priority'};
  const importance=rule.importance==='priority'?'优先级 ≥ '+['无','低','中','高'][rule.priority]:rule.importance==='tag'?'标签：'+data.tags.find(t=>t.id===rule.tagId)?.name:'清单：'+data.lists.find(l=>l.id===rule.listId)?.name;
  const urgency={plan:'计划日期',deadline:'截止期限',either:'计划日期或截止期限'}[rule.urgency];
  return <div className="matrix-rule-bar">
- <button type="button" ref={trigger} className="secondary compact" aria-haspopup="dialog" aria-expanded={!!draft} onClick={open}>象限规则</button>
+ <button type="button" ref={trigger} className="secondary compact" aria-haspopup="dialog" aria-expanded={shown} onClick={open}>象限规则</button>
  <small className="muted">{importance} · {urgency} ≤ {rule.days?'未来 '+rule.days+' 天':'今天'}</small>
  {!available&&<small role="status" className="muted">原规则对象不可用，暂按优先级分类，保留原设置。</small>}{error&&<small role="alert">规则保存失败</small>}
- <Modal open={!!draft} title="四象限规则" sheet={compact} className="task-period-dialog" dismissOnOutside={false} onClose={close} onCloseAutoFocus={e=>{e.preventDefault();trigger.current?.focus()}}>{draft&&<div className="custom-field-form">
+ <Modal open={shown} onExited={()=>setDraft(null)} title="四象限规则" sheet={compact} className="task-period-dialog" dismissOnOutside={false} onClose={close} onCloseAutoFocus={e=>{e.preventDefault();trigger.current?.focus()}}>{draft&&<div className="custom-field-form">
  <p className="muted small">规则只改变分类，不修改任务。非默认规则通过任务详情编辑属性，不能直接跨象限移动。</p>
  <Field label="重要性依据"><SmartSelect aria-label="重要性依据" value={draft.importance} onValueChange={importance=>setDraft(v=>({...v,importance}))}><SelectOption value="priority">优先级</SelectOption><SelectOption value="tag">指定标签</SelectOption><SelectOption value="list">指定清单</SelectOption></SmartSelect></Field>
  {draft.importance==='priority'?<Field label="最低重要优先级"><SmartSelect aria-label="最低重要优先级" value={String(draft.priority)} onValueChange={v=>setDraft(d=>({...d,priority:Number(v)}))}>{[[1,'低'],[2,'中'],[3,'高']].map(([k,n])=><SelectOption key={k} value={String(k)}>{n}</SelectOption>)}</SmartSelect></Field>:draft.importance==='tag'?<Field label="重要标签"><SmartSelect aria-label="重要标签" value={draft.tagId} onValueChange={tagId=>setDraft(d=>({...d,tagId}))}><SelectOption value="">选择标签</SelectOption>{data.tags.map(t=><SelectOption key={t.id} value={t.id}>{t.name}</SelectOption>)}</SmartSelect></Field>:<Field label="重要清单"><SmartSelect aria-label="重要清单" value={draft.listId} onValueChange={listId=>setDraft(d=>({...d,listId}))}><SelectOption value="">选择清单</SelectOption>{data.lists.map(l=><SelectOption key={l.id} value={l.id}>{l.name}</SelectOption>)}</SmartSelect></Field>}

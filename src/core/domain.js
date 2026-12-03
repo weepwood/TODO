@@ -1,3 +1,4 @@
+import {validInstant} from './wall-time.js';
 import {taskFieldsQA,hasCustomFields,validFieldDefinitions,validCustomValues} from './task-custom-fields.js';
 import {taskPeriodQA,hasTaskPeriods,validTaskPeriod,repeatTaskPeriod} from './task-period.js';
 import {taskStatusQA,hasCustomStatuses,validStatusConfig,validCustomStage} from './task-status.js';
@@ -22,13 +23,17 @@ import {validHold,seriesSafetyKeys} from './series-control.js';
 import {validPoints} from './points.js';
 import {validPointsProgram} from './points-program.js';
 import {validSmartLists} from './smart-lists.js';
-import {nextWeekday,offsetDate,blockers,canLink} from './advanced.js';
+import {nextWeekday,offsetDate,blockers,acyclicTaskLinks} from './advanced.js';
 export const STORAGE_KEY='todo-workbench-v1';
 export const BACKUP_KEY='todo-workbench-backup';
 export const id=()=>globalThis.crypto.randomUUID();
 export const dayKey=(date=new Date())=>[date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
-export function shiftDay(key,days){const [y,m,d]=key.split('-').map(Number);const date=new Date(y,m-1,d,12);date.setDate(date.getDate()+days);return dayKey(date)}
-export function validDate(s){return typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&s.slice(0,4)>='1900'&&s.slice(0,4)<='9998'&&dayKey(new Date(s+'T12:00:00'))===s}
+// Calendar labels use Gregorian arithmetic, independent of time-zone gaps.
+const civilDate=key=>{const [y,m,d]=key.split('-').map(Number);const date=new Date(0);date.setUTCFullYear(y,m-1,d);return date};
+const civilKey=d=>[d.getUTCFullYear(),String(d.getUTCMonth()+1).padStart(2,'0'),String(d.getUTCDate()).padStart(2,'0')].join('-');
+export const civilWeekday=key=>civilDate(key).getUTCDay();
+export function shiftDay(key,days){const date=civilDate(key);date.setUTCDate(date.getUTCDate()+days);return civilKey(date)}
+export function validDate(s){return typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&s.slice(0,4)>='1900'&&s.slice(0,4)<='9998'&&civilKey(civilDate(s))===s}
 export const validTime=s=>typeof s==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(s);
 export const intervalOf=n=>Math.max(1,Math.min(365,Math.trunc(Number(n)||1)));
 export function effectiveDay(now=new Date(),reset='00:00'){const [h,m]=reset.split(':').map(Number);return shiftDay(dayKey(now),now.getHours()*60+now.getMinutes()<h*60+m?-1:0)}
@@ -36,7 +41,7 @@ export function nextDate(key,repeat,anchor=Number(key.slice(-2)),interval=1){
  const n=intervalOf(interval);
  if(repeat==='daily'||repeat==='completion')return shiftDay(key,n);
  if(repeat==='weekly')return shiftDay(key,n*7);
- if(repeat==='monthly'){const [y,m]=key.split('-').map(Number);const next=new Date(y,m-1+n,1,12);next.setDate(Math.min(anchor,new Date(next.getFullYear(),next.getMonth()+1,0,12).getDate()));return dayKey(next)}
+ if(repeat==='monthly'){const [y,m]=key.split('-').map(Number);const next=new Date(Date.UTC(y,m-1+n,1));next.setUTCDate(Math.min(anchor,new Date(Date.UTC(next.getUTCFullYear(),next.getUTCMonth()+1,0)).getUTCDate()));return civilKey(next)}
  return null
 }
 export function initialState(){return {version:2,theme:'system',folders:[],lists:[{id:'inbox',name:'收集箱',color:'#778396',folderId:null,sections:[]},{id:'work',name:'工作',color:'#6784da',folderId:null,sections:[]},{id:'personal',name:'个人',color:'#47a58d',folderId:null,sections:[]}],tags:[],tasks:[],templates:[],habits:[],sessions:[],timer:null,notifications:[],calendarEvents:[],focusConfig:{focus:25,break:5,longBreak:15,cycles:4,autoContinue:false,ignoreShortSessions:true,smartPlan:true,deductFocus:true,planStrategy:"merge",planAutoContinue:false}}}
@@ -45,13 +50,13 @@ const series=t=>t.seriesId||t.id;
 export function nextOccurrence(task,key){
  if(task.repeat===COMPLEX_MONTHLY)return nextComplexMonth(key,task.monthlyRule,task.interval);
  if(task.repeat==='workdays')return nextWeekday(key,[1,2,3,4,5],1,task.seriesStart||task.date);
- if(task.repeat==='weekdays')return nextWeekday(key,task.weekdays?.length?task.weekdays:[new Date(key+'T12:00:00').getDay()],task.interval||1,task.seriesStart||task.date);
+ if(task.repeat==='weekdays')return nextWeekday(key,task.weekdays?.length?task.weekdays:[civilWeekday(key)],task.interval||1,task.seriesStart||task.date);
  return nextDate(key,task.repeat,task.anchor||Number(task.date.slice(-2)),task.interval)
 }
 export function addOccurrence(tasks,task,date,index=(task.occurrenceIndex||1)+1){
  if(task.seriesHold||!validDate(date)||(task.repeatUntil&&date>task.repeatUntil)||(task.repeatCount>0&&index>task.repeatCount)||tasks.some(t=>series(t)===series(task)&&t.date===date&&(task.repeat!=='completion'||t.status==='pending'||t.previousId===task.id)))return tasks;
  const {activity,customStage,taskPeriod,customValues,...content}=task;
- return [...tasks,{...content,...repeatTaskPeriod(task,date),...resetProgress(task),...(task.relativeReminders?{relativeReminders:task.relativeReminders.map(r=>({...r,sentFor:null}))}:{}),id:id(),seriesId:series(task),seriesStart:task.seriesStart||task.date,occurrenceIndex:index,previousId:task.id,date,...(task.planLocked!==undefined?{planLocked:false}:{}),...(task.planMinutes!==undefined?{planMinutes:null}:{}),...(task.planSegments!==undefined?{planSegments:[]}:{}),...(task.deadline!==undefined?{deadline:repeatDeadline(task,date)}:{}),status:'pending',stage:'todo',deletedAt:null,createdAt:new Date().toISOString(),completedAt:null,remindedAt:null,reminderAt:offsetDate(task.reminderAt,task.date,date),extraReminders:(task.extraReminders||[]).map(r=>({id:id(),at:offsetDate(r.at,task.date,date),sentAt:null})),checklist:task.checklist.map(c=>({...c,id:id(),done:false}))}]
+ return [...tasks,{...content,...repeatTaskPeriod(task,date),...resetProgress(task),...(task.relativeReminders?{relativeReminders:task.relativeReminders.map(r=>({...r,sentFor:null}))}:{}),id:id(),seriesId:series(task),seriesStart:task.seriesStart||task.date,occurrenceIndex:index,previousId:task.id,date,...(task.planLocked!==undefined?{planLocked:false}:{}),...(task.planMinutes!==undefined?{planMinutes:null}:{}),...(task.planSegments!==undefined?{planSegments:[]}:{}),...(task.deadline!==undefined?{deadline:repeatDeadline(task,date)}:{}),status:'pending',stage:'todo',deletedAt:null,createdAt:new Date().toISOString(),completedAt:null,remindedAt:null,reminderAt:offsetDate(task.reminderAt,task.date,date),extraReminders:(task.extraReminders||[]).map(r=>offsetDate(r.at,task.date,date)).filter(Boolean).map(at=>({id:id(),at,sentAt:null})),checklist:task.checklist.map(c=>({...c,id:id(),done:false}))}]
 }
 // Fast-forward fixed daily/weekly series without iterating over years of missed dates.
 export function advanceOccurrence(task,next,index,boundary){
@@ -97,14 +102,36 @@ export function dueReminderEvents(tasks,now=new Date()){
 }
 export function markReminderEvents(tasks,events,at){
  const grouped=new Map();for(const e of events){if(!grouped.has(e.taskId))grouped.set(e.taskId,[]);grouped.get(e.taskId).push(e)}
- return tasks.map(t=>{const rows=grouped.get(t.id);if(!rows)return t;const ids=new Set(rows.filter(e=>!e.relative).map(e=>e.id));return {...markRelativeReminders(t,rows.filter(e=>e.relative)),remindedAt:ids.has('primary')?at:t.remindedAt,extraReminders:(t.extraReminders||[]).map(r=>ids.has(r.id)?{...r,sentAt:at}:r)}})
+ let changed=false;
+ const result=tasks.map(t=>{
+  const rows=grouped.get(t.id);if(!rows||t.deletedAt||t.status!=='pending')return t;
+  const matches=(id,stamp)=>rows.some(e=>!e.relative&&e.id===id&&e.at===stamp);
+  const next=markRelativeReminders(t,rows.filter(e=>e.relative));
+  const primary=!t.remindedAt&&t.reminderAt&&matches('primary',t.reminderAt);
+  const extras=(t.extraReminders||[]).map(r=>!r.sentAt&&matches(r.id,r.at)?{...r,sentAt:at}:r);
+  if(next===t&&!primary&&!extras.some((r,i)=>r!==t.extraReminders[i]))return t;
+  changed=true;return {...next,remindedAt:primary?at:t.remindedAt,extraReminders:extras}
+ });
+ return changed?result:tasks
 }
 // Do not rewrite historical recurring chains; reopening is allowed only when there is no live later instance.
 export function reopenTask(tasks,taskId){
  const t=tasks.find(x=>x.id===taskId);
  if(!t||t.deletedAt||t.status==='pending')return tasks;
- if(tasks.some(x=>series(x)===series(t)&&x.id!==t.id&&!x.deletedAt&&(x.date>t.date||x.previousId===t.id||(x.occurrenceIndex||1)>(t.occurrenceIndex||1))))return tasks;
+ if(tasks.some(x=>series(x)===series(t)&&x.id!==t.id&&!x.deletedAt&&(x.status==='pending'||x.date>t.date||x.previousId===t.id||(x.occurrenceIndex||1)>(t.occurrenceIndex||1))))return tasks;
  return tasks.map(x=>x.id===taskId?{...x,status:'pending',stage:'todo',customStage:undefined,completedAt:null,repeat:'none',...(x.monthlyRule?{monthlyRule:null}:{}),...(x.seriesHold?{seriesHold:null}:{})}:x)
+}
+// Trash preserves historical instances; restoring a pending instance must
+// not create a second live task in the same series.
+export function restoreTask(tasks,taskId){
+ const t=tasks.find(x=>x.id===taskId);
+ if(!t?.deletedAt)return tasks;
+ if(t.status==='pending'&&tasks.some(x=>x.id!==t.id&&!x.deletedAt&&x.status==='pending'&&series(x)===series(t)))return tasks;
+ return tasks.map(x=>x===t?{...x,deletedAt:null}:x);
+}
+export function purgeTask(state,taskId){
+ if(!state.tasks.some(t=>t.id===taskId&&t.deletedAt))return state;
+ return {...state,tasks:state.tasks.filter(t=>t.id!==taskId)};
 }
 export function matches(t,view,today=dayKey()){
  if(view==='trash')return !!t.deletedAt;
@@ -173,7 +200,7 @@ export function migrateState(input,{allowComplexRecurrence=complexRecurrenceQA,a
   n.tags=n.tags.filter(x=>v.tags.some(tag=>tag.id===x));n.interval=intervalOf(n.interval);return n
  });
  const taskIds=new Set(v.tasks.map(t=>t.id));for(const t of v.tasks){if(t.parentId&&!taskIds.has(t.parentId))t.parentId=null;t.dependsOn=t.dependsOn.filter(x=>taskIds.has(x));}
- for(const t of v.tasks){if(t.parentId&&!canLink(v.tasks,t.id,t.parentId,'parentId'))throw Error('子任务循环');for(const dep of t.dependsOn)if(!canLink(v.tasks,t.id,dep))throw Error('任务依赖循环')}
+ check(acyclicTaskLinks(v.tasks,'parentId'),'子任务循环');check(acyclicTaskLinks(v.tasks),'任务依赖循环');
  v.calendarEvents=records(v.calendarEvents,'日历事件');for(const e of v.calendarEvents)check(str(e.title)&&str(e.start)&&Number.isFinite(Date.parse(e.start))&&(!e.end||Number.isFinite(Date.parse(e.end))),'日历事件无效');
  check(obj(v.focusConfig)&&['focus','break','longBreak','cycles'].every(k=>Number.isFinite(v.focusConfig[k])&&v.focusConfig[k]>=1&&v.focusConfig[k]<=180),'专注设置无效');
  check(v.focusConfig.ignoreShortSessions===undefined||typeof v.focusConfig.ignoreShortSessions==='boolean','短时专注设置无效');
@@ -188,14 +215,19 @@ export function migrateState(input,{allowComplexRecurrence=complexRecurrenceQA,a
  for(const t of v.templates)check(validRelativeReminders(t.task.relativeReminders),'模板相对提醒规则无效');
  for(const t of v.templates)check(t.task.repeat===COMPLEX_MONTHLY?allowComplexRecurrence&&validMonthlyRule(t.task.monthlyRule):t.task.monthlyRule==null,'模板复杂月度规则无效');
  v.habits=records(v.habits,'习惯');for(const h of v.habits)check(str(h.name)&&Array.isArray(h.days)&&h.days.every(validDate)&&validHabitSchedule(h.planWeekdays)&&validHabitVersions(h.planVersions)&&(h.includeInPlan===undefined||typeof h.includeInPlan==='boolean')&&validQuantityHabit(h)&&validRhythm(h)&&validLifecycle(h)&&validHabitReminder(h),'习惯无效');
- v.sessions=records(v.sessions,'专注记录');for(const s of v.sessions)check(str(s.startedAt)&&Number.isFinite(s.seconds)&&s.seconds>=0&&(s.queueRunId===undefined||str(s.queueRunId)&&s.queueRunId.length<=100),'专注记录无效');
- if(v.timer!==null)check(obj(v.timer)&&['focus','stopwatch','break'].includes(v.timer.mode)&&Number.isFinite(v.timer.elapsed)&&v.timer.elapsed>=0&&Number.isFinite(v.timer.target)&&v.timer.target>=0&&(v.timer.startedAt===null||Number.isFinite(v.timer.startedAt))&&str(v.timer.createdAt),'计时器无效');
+ v.sessions=records(v.sessions,'专注记录');for(const s of v.sessions)check(str(s.startedAt)&&Number.isFinite(Date.parse(s.startedAt))&&Number.isFinite(s.seconds)&&s.seconds>=0&&(s.queueRunId===undefined||str(s.queueRunId)&&s.queueRunId.length<=100),'专注记录无效');
+ if(v.timer!==null)check(obj(v.timer)&&['focus','stopwatch','break'].includes(v.timer.mode)&&Number.isFinite(v.timer.elapsed)&&v.timer.elapsed>=0&&Number.isFinite(v.timer.target)&&v.timer.target>=0&&(v.timer.startedAt===null||validInstant(v.timer.startedAt))&&str(v.timer.createdAt)&&Number.isFinite(Date.parse(v.timer.createdAt))&&(v.timer.startedAt===null||v.timer.mode==='stopwatch'||validInstant(v.timer.startedAt+Math.max(0,v.timer.target-v.timer.elapsed)*1000)),'计时器无效');
  check(validFocusCredits(v),'专注习惯关联无效');
  if(v.timer!==null){check(validHabitBinding(v.timer.habitBinding)&&(!v.timer.habitBinding||v.timer.mode!=='break'&&!v.timer.queueRun),'专注习惯绑定无效');check(v.timer.queueRun===undefined||validQueueRun(v.timer.queueRun),'连续专注会话无效');check(v.timer.phaseAt===undefined||str(v.timer.phaseAt)&&Number.isFinite(Date.parse(v.timer.phaseAt)),'计时阶段标识无效');check(v.timer.planned===undefined||typeof v.timer.planned==='boolean','番茄规划计时无效');check(v.timer.planBaseline===undefined||Number.isFinite(v.timer.planBaseline)&&v.timer.planBaseline>=0,'番茄规划基线无效');}
  check(Array.isArray(v.notifications)&&v.notifications.every(x=>obj(x)&&str(x.id)&&str(x.title)&&(x.habitId===undefined||str(x.habitId)&&x.taskId===undefined&&typeof x.at==='string'&&Number.isFinite(Date.parse(x.at))&&typeof x.reminderAt==='string'&&validDate(x.reminderAt.slice(0,10))&&/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d$/.test(x.reminderAt))),'通知无效');
  check(['system','light','dark'].includes(v.theme),'主题无效');return v
 }
-export function readState(storage){const raw=storage.getItem(STORAGE_KEY);return raw?migrateState(JSON.parse(raw)):initialState()}
+export function readState(storage){
+ const raw=storage.getItem(STORAGE_KEY);
+ if(raw!==null)return migrateState(JSON.parse(raw));
+ if([BACKUP_KEY,BACKUP_KEY+'-corrupt','todo-native-migration-backup','todo-conflict-backup','todo-field-merge-backup'].some(key=>storage.getItem(key)!=null))throw Error('工作空间主数据缺失，请保留备份并恢复');
+ return initialState();
+}
 export function saveState(storage,state){const old=storage.getItem(STORAGE_KEY);const next=JSON.stringify(state);if(old===next)return;if(old&&(!storage.getItem(BACKUP_KEY)||Date.now()-Number(storage.getItem(BACKUP_KEY+'-at')||0)>=3600000)){storage.setItem(BACKUP_KEY,old);storage.setItem(BACKUP_KEY+'-at',String(Date.now()))}storage.setItem(STORAGE_KEY,next)}
 export function timerSeconds(timer,now=Date.now()){return Math.max(0,timer.elapsed)+(timer.startedAt===null?0:Math.max(0,Math.floor((now-timer.startedAt)/1000)))}
 export function dueReminders(tasks,now=new Date()){return tasks.filter(t=>!t.deletedAt&&t.status==='pending'&&t.reminderAt&&!t.remindedAt&&new Date(t.reminderAt)<=now)}

@@ -19,10 +19,6 @@
 .v2 .bulk-bar{gap:12px}
 .v2 .task-row[data-dragging=true]{box-shadow:var(--shadow);z-index:5;position:relative;background:var(--bg)}
 .mobile-sidebar-scrim,.mobile-toolbar-title,.mobile-nav-indicator{display:none}
-.date-control{display:inline-flex;align-items:center;gap:4px;max-width:100%;min-width:0}
-.date-control>input{min-width:0;width:142px;height:var(--ui-control);border:1px solid var(--line);border-radius:8px;padding-inline:9px;background:var(--bg)}
-.date-control>.date-trigger{width:var(--ui-control);min-width:var(--ui-control);height:var(--ui-control);overflow:hidden;justify-content:flex-start;gap:24px;padding:8px;font-size:0}
-.date-control>.date-trigger svg:last-child{display:none}
 .date-popover{padding:12px;max-width:calc(100vw - 24px);max-height:var(--radix-popover-content-available-height);overflow:auto}
 
 
@@ -32,10 +28,6 @@ input[type=checkbox]{appearance:none;-webkit-appearance:none;display:inline-grid
 input[type=checkbox]:checked{background:var(--accent);border-color:var(--accent)}
 input[type=checkbox]:checked::after{content:"";width:7px;height:4px;border:solid white;border-width:0 0 2px 2px;transform:translateY(-1px) rotate(-45deg)}
 input[type=checkbox]:disabled{opacity:.5;cursor:default}
-.update-panel>label input[type=checkbox]{width:34px;height:20px;border-radius:999px;display:inline-block;position:relative;border-color:var(--line);background:var(--hover)}
-.update-panel>label input[type=checkbox]::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--bg);border:1px solid var(--line);transform:none}
-.update-panel>label input[type=checkbox]:checked{background:var(--accent);border-color:var(--accent)}
-.update-panel>label input[type=checkbox]:checked::after{transform:translateX(14px)}
 
 .calendar-main .fc{--fc-border-color:var(--line)}
 .calendar-main .fc .fc-toolbar-title{font-weight:650;letter-spacing:-.02em}
@@ -68,7 +60,6 @@ input[type=checkbox]:disabled{opacity:.5;cursor:default}
  .v2 .task-row .task-check:active:not(:disabled){transform:scale(.9)}
  .v2 .task-check{transition:transform 120ms var(--ui-ease),background-color 120ms,border-color 120ms}
  .toast{animation:todo-feedback 160ms var(--ui-ease) both}
- .update-panel>label input[type=checkbox]::after{transition:transform 150ms var(--ui-ease)}
  @keyframes todo-feedback{from{opacity:0;translate:0 8px}to{opacity:1;translate:0 0}}
 }
 @media(max-width:1100px){.points-chart-grid{grid-template-columns:minmax(0,1fr)}}
@@ -97,13 +88,11 @@ input[type=checkbox]:disabled{opacity:.5;cursor:default}
  .v2.compact-mobile .detail-content .field>span{font-size:13px}
  .dialog.mobile-capture-sheet{top:auto;left:0;right:0;bottom:0;width:100%;max-width:none;transform:none;border-radius:18px 18px 0 0;max-height:calc(100dvh - 16px);padding-bottom:max(20px,env(safe-area-inset-bottom,0px))}
  .dialog.mobile-capture-sheet .dialog-actions{gap:8px;flex-wrap:wrap}
- .date-control>input,.date-control>.date-trigger{height:44px}
- .date-control>.date-trigger{width:44px;min-width:44px;padding:13px}
  .calendar-info .secondary,.planner-toolbar .secondary,.planner-toolbar .primary{min-height:44px}
  .calendar-info .date-control,.planner-toolbar .date-control{flex:none}
  .calendar-main .fc .fc-toolbar{flex-wrap:wrap;gap:10px}
  .calendar-main .fc .fc-toolbar-title{font-size:17px}
- .calendar-main .fc .fc-button{min-height:40px;font-size:12px}
+ .calendar-main .fc .fc-button{font-size:12px}
  .calendar-main .fc .fc-daygrid-day-number{padding:5px}
  .calendar-agenda{position:static;max-height:none}
  .planner .planner-overview{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;padding:12px}
@@ -114,5 +103,5 @@ input[type=checkbox]:disabled{opacity:.5;cursor:default}
 
  .stats .points-dashboard{margin-top:20px}
 }
-@media(prefers-reduced-motion:reduce){.v2 .task-check,.toast,.mobile-nav-indicator,.dialog.mobile-capture-sheet,.update-panel>label input[type=checkbox]::after{animation:none!important;transition:none!important}}
+@media(prefers-reduced-motion:reduce){.v2 .task-check,.toast,.mobile-nav-indicator,.dialog.mobile-capture-sheet{animation:none!important;transition:none!important}}
 @media(forced-colors:active){input[type=checkbox]:checked{background:Highlight;border-color:Highlight}input[type=checkbox]:checked::after{border-color:HighlightText}}

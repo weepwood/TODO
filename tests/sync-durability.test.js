@@ -24,3 +24,11 @@ test('云容量仍按 UTF-8 字节判定，不被本机扩容绕过',()=>{
  assert.ok(assertCloudCapacity({title:'中文'})>JSON.stringify({title:'中文'}).length);
  assert.throws(()=>assertCloudCapacity({notes:'汉'.repeat(1200000)}),/3.5 MB/);
 });
+
+test('普通Web同步必须核对实际写入的本地快照，不能发布尚未保存或配额失败的修改',async()=>{
+ const a=initialState(),b={...a,theme:'dark'};let raw=JSON.stringify(a);
+ const s={getItem:key=>key===STORAGE_KEY?raw:null};
+ assert.equal(await prepareSyncSnapshot(s,b,()=>true),false);
+ raw=null;assert.equal(await prepareSyncSnapshot(s,b,()=>true),false);
+ raw=JSON.stringify(b);assert.equal(await prepareSyncSnapshot(s,b,()=>true),true);
+});

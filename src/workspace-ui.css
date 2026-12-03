@@ -1,5 +1,5 @@
 /* Reminder editing and workspace refinements reuse the current semantic tokens. */
-.datetime-trigger{display:flex;align-items:center;gap:8px;min-width:0;max-width:100%;min-height:var(--control-height);padding:6px 9px;border:1px solid var(--line);border-radius:var(--radius-control);background:var(--bg);font-size:var(--control-font);text-align:left;font-variant-numeric:tabular-nums}
+
 .datetime-trigger svg{flex:none;color:var(--muted)}.datetime-trigger span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .datetime-trigger[data-state=open],.datetime-trigger:focus-visible{border-color:var(--accent)}
 .datetime-popover{z-index:var(--popup-z-control);width:min(320px,calc(100vw - 24px));max-height:var(--radix-popover-content-available-height);overflow:auto;padding:14px;transform-origin:var(--radix-popover-content-transform-origin)}
@@ -8,7 +8,7 @@
 .datetime-time-label .time-control{width:100%}.datetime-time-label .time-control input{flex:1}
 .datetime-actions{display:flex;justify-content:flex-end;gap:6px;margin-top:16px;flex-wrap:wrap}
 .datetime-actions button{font-size:12px}
-.datetime-date-label .date-trigger{width:100%;min-width:0;min-height:36px;background:var(--panel);border-color:transparent;border-radius:var(--radius-control)}
+.datetime-date-label .date-trigger{width:100%;min-width:0}
 .datetime-date-label .date-trigger[data-state=open],.datetime-date-label .date-trigger:focus-visible{border-color:var(--accent)}
 .extra-reminder .datetime-trigger{flex:1}
 .v2 .detail-content .field .number-control{width:100%}
@@ -34,3 +34,5 @@
 @media(max-width:860px){.v2.compact-mobile .bulk-bar[data-has-selection=true]>.text-link{min-height:44px}.v2.compact-mobile .bulk-bar .bulk-points input{height:44px;font-size:16px}}
 
 .datetime-date-label .date-trigger svg:last-child{margin-left:auto}
+
+.native-transition-notice{position:fixed;inset:0;z-index:2147483647;display:grid;place-items:center;background:var(--panel);color:var(--text);font-size:14px;pointer-events:auto}

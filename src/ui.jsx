@@ -1,13 +1,51 @@
 import {useTouchGesture} from './components/useTouchGesture.js';
 import {FeedbackField,FieldMessage} from './design-system/FieldFeedback.jsx';
 import {NumberControl} from "./design-system/Controls.jsx";
-import {useTransientPopover,popoverGeometry,useAnchoredPopoverMotion} from "./design-system/popover.js";
-import React,{useEffect,useRef,useState,useId} from 'react';
+import {useTransientPopover,popoverGeometry,useAnchoredPopoverMotion,OverlayScope} from "./design-system/popover.js";
+import React,{useEffect,useRef,useState,useId,useCallback,useLayoutEffect} from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import * as Dropdown from '@radix-ui/react-dropdown-menu';
 import * as Context from '@radix-ui/react-context-menu';
 import {X,MoreHorizontal,ChevronRight,Check} from "lucide-react";
-export function Modal({open,onClose,title,children,description,className='',sheet=false,dismissOnOutside=true,onCloseAutoFocus}){const parts=className.includes('professional-form-dialog')?React.Children.toArray(children):null;const footer=parts?.at(-1)?.props?.className==='dialog-actions'?parts.pop():null;const gesture=useTouchGesture({enabled:open&&sheet,kind:'sheet',onAction:onClose});return <Dialog.Root open={open} onOpenChange={v=>!v&&onClose()}><Dialog.Portal><Dialog.Overlay className="overlay"/><Dialog.Content onPointerDownOutside={dismissOnOutside?undefined:e=>e.preventDefault()} onCloseAutoFocus={onCloseAutoFocus} className={'dialog '+className+(footer?' structured-dialog':'')} style={sheet?{'--sheet-drag':gesture.offset+'px','--gesture-release':gesture.release+'px'}:undefined} data-sheet={sheet||undefined} data-sheet-dragging={sheet&&gesture.phase==='dragging'||undefined} {...(!description?{'aria-describedby':undefined}:{})}>{sheet&&<div className="sheet-grabber" aria-hidden="true" {...gesture.handlers}><span/></div>}<div className="dialog-head"><Dialog.Title>{title}</Dialog.Title><Dialog.Close className="icon-button" aria-label="关闭"><X size={18}/></Dialog.Close></div>{description&&<Dialog.Description className="dialog-description">{description}</Dialog.Description>}{footer?<><div className="dialog-body">{parts}</div>{footer}</>:children}</Dialog.Content></Dialog.Portal></Dialog.Root>}
+let dialogSequence=0;
+const dialogCloseRequests=new WeakMap();
+function finishDialogHandoff(node){
+ if(!node?.isConnected||node.dataset.state!=='open')return;
+ for(const old of document.querySelectorAll('.dialog[data-state=closed],.overlay[data-state=closed]')){
+  old.dataset.dialogHandoff='true';for(const a of old.getAnimations?.()||[]){if(a.animationName)try{a.finish()}catch{}}
+ }
+}
+export function Modal({open,onClose,title,children,description,className='',sheet=false,dismissOnOutside=true,onCloseAutoFocus,onExited,onPresented}){
+ const parts=className.includes('professional-form-dialog')?React.Children.toArray(children):null;
+ const footer=parts?.at(-1)?.props?.className==='dialog-actions'?parts.pop():null;
+ const gesture=useTouchGesture({enabled:open&&sheet,kind:'sheet',onAction:onClose});
+ const content=useRef(null),order=useRef(0),latest=useRef({open,onClose,onCloseAutoFocus,onExited,onPresented}),origin=useRef(null);latest.current={open,onClose,onCloseAutoFocus,onExited,onPresented};
+ const ref=useCallback(node=>{content.current=node;if(node){latest.current.onPresented?.();dialogCloseRequests.set(node,()=>{if(latest.current.open)latest.current.onClose()});order.current=++dialogSequence;node.dataset.dialogOrder=String(order.current);const active=document.activeElement;if(active instanceof HTMLElement&&active!==document.body&&!node.contains(active))origin.current=active;queueMicrotask(()=>finishDialogHandoff(node))}},[]);
+ useLayoutEffect(()=>{
+  if(!open||!content.current)return;
+  // When another dialog takes over, do not leave the old visual surface
+  // covering it. Finish only already-closed surfaces, not live ancestors.
+  const node=content.current;order.current=++dialogSequence;node.dataset.dialogOrder=String(order.current);
+  const finish=()=>finishDialogHandoff(node);
+  finish();const frame=requestAnimationFrame(finish);return()=>cancelAnimationFrame(frame);
+ },[open]);
+ const escape=e=>{
+  // Radix retains the closing DismissableLayer until Presence finishes.
+  // A subsequent deliberate Escape belongs to the next live dialog.
+  if(latest.current.open)return;
+  e.preventDefault();if(e.repeat||e.isComposing)return;
+  const next=[...document.querySelectorAll('.dialog[data-state=open]')].sort((a,b)=>Number(b.dataset.dialogOrder)-Number(a.dataset.dialogOrder))[0];
+  if(next)dialogCloseRequests.get(next)?.();
+ };
+ const closeFocus=e=>{
+  const current=latest.current;
+  if((current.open&&content.current?.isConnected&&content.current.dataset.state==='open')||[...document.querySelectorAll('.dialog[data-state=open]')].some(n=>Number(n.dataset.dialogOrder)>order.current)){e.preventDefault()}
+  else if(current.onCloseAutoFocus)current.onCloseAutoFocus(e);
+  else{const target=origin.current,active=document.activeElement;if(target?.isConnected&&!target.closest('[inert],[aria-hidden=true]')&&target.getClientRects().length&&(!active||active===document.body||!active.isConnected)){e.preventDefault();target.focus({preventScroll:true})}}
+  if(!current.open)current.onExited?.();
+ };
+ return <Dialog.Root open={open} onOpenChange={v=>!v&&onClose()}><Dialog.Portal><Dialog.Overlay className="overlay"/><Dialog.Content ref={ref} inert={!open||undefined} aria-hidden={!open||undefined} onPointerDownOutside={dismissOnOutside?undefined:e=>e.preventDefault()} onCloseAutoFocus={closeFocus} onEscapeKeyDown={escape} className={'dialog '+className+(footer?' structured-dialog':'')} style={sheet?{'--sheet-drag':gesture.offset+'px','--gesture-release':gesture.release+'px'}:undefined} data-sheet={sheet||undefined} data-sheet-dragging={sheet&&gesture.phase==='dragging'||undefined} {...(!description?{'aria-describedby':undefined}:{})}>{sheet&&<div className="sheet-grabber" aria-hidden="true" {...gesture.handlers}><span/></div>}<div className="dialog-head"><Dialog.Title>{title}</Dialog.Title><Dialog.Close className="icon-button" aria-label="关闭"><X size={18}/></Dialog.Close></div>{description&&<Dialog.Description className="dialog-description">{description}</Dialog.Description>}<OverlayScope open={open}>{footer?<><div className="dialog-body">{parts}</div>{footer}</>:children}</OverlayScope></Dialog.Content></Dialog.Portal></Dialog.Root>
+}
 function MotionSubmenu({api:Api,item,content}){
  const motion=useAnchoredPopoverMotion({highlight:true});
  return <Api.Sub><Api.SubTrigger {...motion.trigger} className="dropdown-item menu-action" disabled={item.disabled}>{content}<ChevronRight className="menu-action-arrow" size={14}/></Api.SubTrigger><Api.Portal><Api.SubContent {...motion.content} className="dropdown menu-action-sub" sideOffset={5} collisionPadding={12}><MenuItems api={Api} items={item.items}/></Api.SubContent></Api.Portal></Api.Sub>;

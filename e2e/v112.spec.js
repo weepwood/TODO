@@ -1,12 +1,13 @@
+import {openQuickCapture} from './quick-capture-helper.js';
 import {chooseOption} from './select-helper.js';
 import {test,expect} from '@playwright/test';
 import {initialState,newTask,dayKey} from '../src/domain.js';
 test('快速录入保留草稿与连续创建，任务方向键导航',async({page})=>{
  await page.goto('/');
- await page.getByRole('button',{name:'新建任务',exact:true}).click();
+ await openQuickCapture(page);
  const quick=page.getByRole('textbox',{name:'快速任务名称'});
  await quick.fill('保留草稿');await page.keyboard.press('Escape');
- await page.getByRole('button',{name:'新建任务',exact:true}).click();await expect(quick).toHaveValue('保留草稿');
+ await openQuickCapture(page);await expect(quick).toHaveValue('保留草稿');
  await page.getByRole('button',{name:'创建并继续'}).click();await expect(quick).toHaveValue('');
  await quick.fill('连续创建');await page.getByRole('button',{name:'创建任务',exact:true}).click();
  const a=page.locator('.task-body').filter({hasText:'保留草稿'}),b=page.locator('.task-body').filter({hasText:'连续创建'});
@@ -20,7 +21,7 @@ test('工作时段与时间轴密度切换模块后保持',async({page})=>{
  await page.reload();await page.getByRole('button',{name:'每日规划',exact:true}).click();await expect(page.getByLabel('时间轴密度')).toHaveAttribute('data-value','112');
 });
 test('日历待安排任务拖放到指定日期，不重复创建事件',async({page})=>{
- await page.goto('/');await page.getByRole('button',{name:'新建任务',exact:true}).click();
+ await page.goto('/');await openQuickCapture(page);
  await page.getByRole('textbox',{name:'快速任务名称'}).fill('拖放预约');await page.getByRole('button',{name:'创建任务',exact:true}).click();
  await page.getByRole('button',{name:'日历',exact:true}).click();
  await page.getByLabel('联动日期').fill('2026-12-10');

@@ -1,8 +1,8 @@
-import {shiftDay} from './domain.js';
+import {shiftDay,civilWeekday} from './domain.js';
 export const eventColor=(value,external=false)=>external?'#8d93a4':/^#[0-9a-f]{6}$/i.test(value||'')?value:'#5276d6';
 // Sunday-first columns; local calendar dates, not elapsed UTC milliseconds.
 export function heatmapCells(today,counts,days=364,levelFor=count=>Math.min(4,Math.max(0,count))){
- const first=shiftDay(today,1-days),offset=new Date(first+'T12:00:00').getDay();
+ const first=shiftDay(today,1-days),offset=civilWeekday(first);
  return Array.from({length:days},(_,i)=>{const date=shiftDay(first,i),n=i+offset,count=counts[date]||0;return {date,count,row:n%7+1,column:Math.floor(n/7)+1,level:levelFor(count)}});
 }
 export function groupFocusRecords(sessions,dayKey,limit=100){

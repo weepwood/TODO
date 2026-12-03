@@ -5,11 +5,11 @@ import {CheckInput} from '../design-system/Controls.jsx';
 import {SmartSelect,SelectOption} from './SmartSelect.jsx';
 import {defaultWeek,readWeek,saveWeek,validWeek,previewWeekReflow,applyWeekReflow,elapsedBudget} from '../core/weekly-planner.js';
 import {calendarBusy} from '../core/productivity.js';
-import {shiftDay,validDate} from '../core/domain.js';
+import {shiftDay,validDate,civilWeekday} from '../core/domain.js';
 export default function WeeklyPlanner({storage,data,date,update,onClose}){
  const [initial]=useState(()=>{try{return {rows:readWeek(storage)||defaultWeek(),error:''}}catch(e){return {rows:defaultWeek(),error:e.message}}});
  const [week,setWeek]=useState(initial.rows),[days,setDays]=useState(7),[proposal,setProposal]=useState(null),[message,setMessage]=useState(initial.error);
- const budgets=useMemo(()=>Array.from({length:days},(_,i)=>shiftDay(date,i)).filter(validDate).map(d=>{const h=week[new Date(d+'T12:00:00').getDay()];return {date:d,enabled:h.enabled,budget:h.enabled?elapsedBudget([...data.tasks,...calendarBusy(data.calendarEvents)],d,h.start,h.end):null}}),[data,date,week,days]);
+ const budgets=useMemo(()=>Array.from({length:days},(_,i)=>shiftDay(date,i)).filter(validDate).map(d=>{const h=week[civilWeekday(d)];return {date:d,enabled:h.enabled,budget:h.enabled?elapsedBudget([...data.tasks,...calendarBusy(data.calendarEvents)],d,h.start,h.end):null}}),[data,date,week,days]);
  const edit=(day,fields)=>{setWeek(old=>old.map(r=>r.day===day?{...r,...fields}:r));setProposal(null)};
  return <Modal open title="工作周与多日重排" onClose={onClose} className="professional-form-dialog weekly-planner-dialog" description="每周本机时段用于此工作台的多日重排；智能安排默认使用已保存工作周，可显式忽略。按实际经过分钟计算容量，不自动移动锁定或复杂任务。">
  <div className="weekly-planner-grid"><section><h3>每周工作时段</h3><div className="professional-preview weekly-hours-list">{[1,2,3,4,5,6,0].map(day=><div className="record-row weekly-hours-row" key={day}><label className="compact-checkbox"><CheckInput checked={week[day].enabled} onChange={e=>edit(day,{enabled:e.target.checked})}/>周{'日一二三四五六'[day]}</label><TimeControl label={'周'+day+'开始'} value={week[day].start} required onChange={start=>edit(day,{start})}/><TimeControl label={'周'+day+'结束'} value={week[day].end} required onChange={end=>edit(day,{end})}/></div>)}</div>

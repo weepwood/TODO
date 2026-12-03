@@ -16,7 +16,6 @@ fn main() {
     "native_read_backup",
     "native_create_backup",
     "native_load",
-    "native_save",
     "native_load_store",
     "native_write_store",
     "native_activate",

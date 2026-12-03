@@ -1,4 +1,5 @@
-import {CheckInput} from "../../design-system/Controls.jsx";
+import {prepareNativeTransition} from '../../native.js';
+import {Switch} from "../../design-system/Controls.jsx";
 import React,{useEffect,useRef,useState} from 'react';
 import {invoke} from '@tauri-apps/api/core';
 import {native,desktopNative} from '../../platform/runtime.js';
@@ -10,7 +11,7 @@ const channel=releaseChannel(pkg.version);
 const messages={checking:'正在检查更新…',current:'当前已是此渠道最新版本',empty:'此渠道尚未发布正式签名更新',available:'发现新版本',downloading:'正在下载并验证更新',ready:'已验证，等待安装',installing:'正在交给系统安装器',permission:'请在系统设置允许此应用安装更新，返回后重试',confirm:'请确认系统安装',cancelled:'已取消下载',failed:'更新未完成'};
 export function UpdatePanel({storage,scope,blocked,pauseSync}){
  const [state,setState]=useState('idle'),[release,setRelease]=useState(null),[progress,setProgress]=useState({received:0,total:0}),[error,setError]=useState(''),[auto,setAuto]=useState(()=>localStorage.getItem('todo-update-auto')!=='0');
- const running=useRef(false),controller=useRef(null),downloaded=useRef(null),mounted=useRef(true);
+ const installing=useRef(false),running=useRef(false),controller=useRef(null),downloaded=useRef(null),mounted=useRef(true);
  const [nativeStatus,setNativeStatus]=useState('');
  const set=(s)=>{if(mounted.current)setState(s)};
  const fail=e=>{if(mounted.current){setError(String(e?.message||e));set('failed')}};
@@ -22,7 +23,7 @@ export function UpdatePanel({storage,scope,blocked,pauseSync}){
   catch(e){if(!quiet)fail(e);else set('idle')}
   finally{clearTimeout(timeout);controller.current=null;running.current=false}
  };
- useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;controller.current?.abort();void closeDownloaded()}},[]);
+ useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;controller.current?.abort();if(!installing.current)void closeDownloaded()}},[]);
  // Read native state on reopening; only poll while an operation is active.
  const refreshNative=async({restore=false}={})=>{
   const s=await invoke('plugin:todo-mobile|update_status');if(!mounted.current)return;
@@ -48,10 +49,11 @@ export function UpdatePanel({storage,scope,blocked,pauseSync}){
   running.current=true;setError('');set('downloading');setProgress({received:0,total:0});
   try{
    if(desktopNative){
+    await closeDownloaded();if(!mounted.current)return;
     const {check:checkDesktop}=await import('@tauri-apps/plugin-updater');
     const u=await checkDesktop({timeout:15000});
     if(!u||u.version!==release.version){await u?.close();throw Error('签名更新清单与版本清单不一致，请重新检查')}
-    downloaded.current=u;let received=0,total=0;
+    if(!mounted.current){await u.close();return}downloaded.current=u;let received=0,total=0;
     await u.download(e=>{if(e.event==='Started')total=e.data.contentLength||0;if(e.event==='Progress')received+=e.data.chunkLength;if(mounted.current)setProgress({received,total})},{timeout:120000});
     if(!mounted.current){await closeDownloaded();return}set('ready');
    }else if(androidNative){
@@ -63,29 +65,30 @@ export function UpdatePanel({storage,scope,blocked,pauseSync}){
  };
  const prepareInstall=async()=>{
   if(blocked)throw Error('当前工作空间尚未安全保存');
-  const resume=await pauseSync?.()||(()=>{});
+  const resume=await pauseSync?.()||(()=>{});let release;
   try{
-   if(storage?.flush&&!await storage.flush())throw Error('本机保存失败，已阻止安装');
+   if(!mounted.current)throw Error('更新界面已关闭，请重新确认');
+   release=await prepareNativeTransition();
    await invoke('native_create_backup',{scope});
-   if(storage?.flush&&!await storage.flush())throw Error('本机保存失败，已阻止安装');
-   return resume;
-  }catch(e){resume();throw e}
+   if(!mounted.current)throw Error('更新界面已关闭，请重新确认');
+   return ()=>{release();resume()};
+  }catch(e){release?.();resume();throw e}
  };
  const install=async()=>{
-  if(running.current||blocked||!signed)return;running.current=true;setError('');let resume;
+  if(running.current||blocked||!signed)return;running.current=true;installing.current=true;setError('');let resume,handedOff=false;
   try{resume=await prepareInstall();set('installing');
-   if(desktopNative){const u=downloaded.current;if(!u)throw Error('请重新下载更新');await u.install();const {relaunch}=await import('@tauri-apps/plugin-process');await relaunch()}
+   if(desktopNative){const u=downloaded.current;if(!u)throw Error('请重新下载更新');const {relaunch}=await import('@tauri-apps/plugin-process');if(!mounted.current)throw Error('更新界面已关闭，请重新确认');await u.install();await relaunch();handedOff=true}
    else if(androidNative){const s=await invoke('plugin:todo-mobile|update_install');set(s.state==='permission'?'permission':'installing');setNativeStatus(s.message||'')}
-  }catch(e){fail(e)}finally{resume?.();running.current=false}
+  }catch(e){fail(e)}finally{if(!handedOff)resume?.();installing.current=handedOff;running.current=handedOff;if(!mounted.current&&!handedOff)void closeDownloaded()}
  };
  const confirmInstall=async()=>{
-  if(running.current||blocked)return;running.current=true;let resume;
+  if(running.current||blocked||!signed)return;running.current=true;let resume;
   try{resume=await prepareInstall();await invoke('plugin:todo-mobile|update_confirm')}catch(e){fail(e)}finally{resume?.();running.current=false}
  };
  const cancel=async()=>{if(!androidNative)return;try{await invoke('plugin:todo-mobile|update_cancel');setNativeStatus('正在取消…')}catch(e){fail(e)}};
  return <section className="update-panel" aria-label="软件更新">
   <div className="update-heading"><div><h3>软件更新</h3><p className="muted small">当前版本 {pkg.version} · {channel==='preview'?'预发行渠道':'稳定渠道'}</p></div><span className="small muted">{signed?'签名发行版':'开发 / 测试版'}</span></div>
-  <label className="small"><CheckInput checked={auto} onChange={e=>{setAuto(e.target.checked);localStorage.setItem('todo-update-auto',e.target.checked?'1':'0')}}/> 自动检查更新（仅检查，不自动安装）</label>
+  <label className="small update-auto-setting" htmlFor="todo-update-auto-switch"><Switch id="todo-update-auto-switch" aria-label="自动检查更新" checked={auto} onCheckedChange={value=>{setAuto(value);localStorage.setItem('todo-update-auto',value?'1':'0')}}/><span>自动检查更新（仅检查，不自动安装）</span></label>
   {state!=='idle'&&<p role="status" className="small">{messages[state]||state}{nativeStatus?' · '+nativeStatus:''}</p>}
   {release&&<div className="update-release"><strong>V{release.version}</strong><p className="small">{release.notes||'版本更新'}</p><small>{new Date(release.publishedAt).toLocaleDateString()}</small></div>}
   {state==='downloading'&&<><progress aria-label="更新下载进度" max={progress.total||1} value={progress.total?Math.min(progress.received,progress.total):undefined}/><p className="muted small">{Math.round(progress.received/1024/1024*10)/10} MB{progress.total?' / '+Math.round(progress.total/1024/1024*10)/10+' MB':''}</p></>}

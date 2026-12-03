@@ -1,3 +1,4 @@
+import {openQuickCapture} from './quick-capture-helper.js';
 import {test,expect} from '@playwright/test';
 import {initialState,newTask,dayKey,shiftDay,STORAGE_KEY} from '../src/domain.js';
 test('长生命周期提醒去重、快速新建及撤销重做兼容',async({page})=>{
@@ -11,7 +12,7 @@ test('长生命周期提醒去重、快速新建及撤销重做兼容',async({pa
  await page.evaluate(()=>{window.dispatchEvent(new Event('focus'));document.dispatchEvent(new Event('visibilitychange'))});
  await page.reload();await expect(page.getByRole('textbox',{name:'新任务名称'})).toBeVisible();
  expect((await read()).notifications.filter(n=>n.taskId===t.id)).toHaveLength(1);
- await page.getByRole('button',{name:'新建任务',exact:true}).click();
+ await openQuickCapture(page);
  const dialog=page.getByRole('dialog',{name:'快速新建任务'}),input=dialog.getByRole('textbox',{name:'快速任务名称'});
  await input.fill('回调生命周期草稿');await page.keyboard.press('Escape');await expect(dialog).toBeHidden();
  await page.keyboard.press('Control+n');await expect(input).toHaveValue('回调生命周期草稿');

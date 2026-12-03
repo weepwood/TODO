@@ -22,7 +22,7 @@
 .module-section-heading{display:flex;align-items:center;gap:var(--space-2);font-size:var(--font-section);font-weight:var(--surface-heading-weight);margin:var(--space-6) 0 var(--space-3)}
 .module-section-heading small{font-size:var(--font-caption);color:var(--muted);font-weight:400}
 .focus-card{padding:20px 16px 22px;gap:16px}
-.focus-card .timer-ring{width:min(224px,66vw);box-shadow:0 0 0 5px var(--panel)}
+.focus-card .timer-ring{width:min(224px,66vw);box-shadow:none}
 .focus-card .timer-ring strong{font-size:clamp(30px,5vw,40px);letter-spacing:-.025em}
 .focus-card .timer-ring small{color:var(--muted)}
 .focus-card .focus-controls .primary{min-width:104px}
@@ -69,7 +69,7 @@
  .habits-view .quick-add .smart-select-trigger{flex:none}
  .planner-zoom-buttons button{width:44px;height:44px}
 }
-.habits-view .quick-add .smart-select-trigger{background:var(--bg);color:var(--text);border:1px solid var(--line)}
+.habits-view .quick-add .smart-select-trigger{background:var(--panel);color:var(--text);border:1px solid transparent}
 .focus-card .segmented button.chosen:disabled{opacity:1;color:var(--accent-text)}
 
 @media(max-width:860px){.v2.compact-mobile .detail-navigation{top:-10px;padding:5px 0;margin:0 0 8px;gap:2px}.v2.compact-mobile .detail-navigation button{min-height:44px;padding:5px 7px}}
@@ -143,7 +143,8 @@
 .board-field-options .custom-field-choice{min-height:32px}
 @media(max-width:860px),(pointer:coarse){.board-field-options .custom-field-choice{min-height:44px}}
 .board-wip-setting{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
-.board-wip-setting .number-control{max-width:94px}
+.board-wip-setting .number-control{width:124px;max-width:100%}
+@media(max-width:860px),(pointer:coarse){.board-wip-setting{flex-basis:100%}.board-wip-setting .number-control{width:148px}}
 .board-wip-over{color:var(--danger,#b54a45);font-weight:600}
 .board-wip-note{margin:4px 0 8px;font-size:var(--font-caption)}
 .board-readonly-note{margin:4px 0 8px;overflow-wrap:anywhere}
@@ -187,14 +188,16 @@
 /* Daily execution first; advanced configuration remains reachable without a new workspace. */
 .focus-duration-presets{display:flex;flex-wrap:wrap;gap:4px;min-width:0}
 .focus-duration-presets button{flex:1 1 auto;white-space:nowrap}
-.focus-duration-presets button[aria-pressed=true]{border-color:var(--accent);color:var(--accent-text);background:var(--active)}
+.focus-duration-presets button{border-color:transparent;background:transparent}
+.focus-duration-presets button[aria-pressed=true]{border-color:transparent;color:var(--accent-text);background:var(--active)}
+.focus-duration-presets button:hover:not([aria-pressed=true]){background:var(--hover)}
 .focus-queue-disclosure>summary,.habit-management>summary{cursor:pointer;line-height:1.5;padding:5px 0;color:var(--text);font-weight:500}
 .focus-queue-disclosure>summary>small{margin-left:8px;color:var(--muted);font-weight:400}
 .habits-view .habit-row{grid-template-columns:minmax(0,1fr) auto;align-items:center}
 .habit-primary{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px;min-width:0}
 .habit-today-action{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:36px;white-space:nowrap}
 .habit-today-action.done{color:var(--accent-text)}
-.habit-management{grid-column:1/-1;border-top:1px solid var(--line);padding-top:4px;min-width:0}
+.habit-management{grid-column:1/-1;border:0;padding-top:0;min-width:0}
 .habit-management>summary{color:var(--muted);font-size:var(--font-caption);overflow-wrap:anywhere}
 .habit-management-body{display:grid;gap:8px;padding:6px 0;justify-items:start;min-width:0}
 .habits-view .habit-management .habit-days{grid-template-columns:repeat(6,minmax(36px,1fr));width:min(100%,420px);overflow-x:auto}

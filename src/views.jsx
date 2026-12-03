@@ -56,7 +56,7 @@ import {SmartSelect,SelectOption} from './components/SmartSelect.jsx';
 import {PointsStats} from './points-stats.jsx';
 import {taskPoints,signedPoints} from './core/points.js';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
-import {dayKey,shiftDay,id,timerSeconds,validDate} from './core/domain.js';
+import {dayKey,shiftDay,id,timerSeconds,validDate,civilWeekday} from './core/domain.js';
 import {CalendarDays,Clock,Plus,Play,Pause,Square,RotateCcw,Check,Flame,Circle,CheckCircle2,AlertCircle,Layers,Timer,CalendarCheck} from 'lucide-react';
 import {Empty,Field,Modal,NumberField,Menu} from './ui.jsx';
 import TimeBlocks from './time-blocks.jsx';
@@ -119,10 +119,10 @@ export function PlannerView({embedded=false,blocked=false,compactLayout,data,sel
  const segments=useMemo(()=>daySegments(busy,date),[busy,date]),planned=segments.filter(t=>!t.external),dayExternal=segments.filter(t=>t.external),total=planned.reduce((n,t)=>n+t.segmentMinutes,0),conflicts=useMemo(()=>{const day=elapsedDay(date);return day?taskConflicts(busy,{clipStart:day.start,clipEnd:day.end}):new Set()},[busy,date]),done=data.tasks.filter(t=>!t.deletedAt&&t.status==='completed'&&t.completedAt&&dayKey(new Date(t.completedAt))===date).length;
  const [ignoreWeek,setIgnoreWeek]=useState(false);
  const savedWeek=useMemo(()=>{try{return {rows:readWeek(preferencesStorage),error:''}}catch(e){return {rows:null,error:e.message}}},[preferencesStorage,weeklyOpen]);
- const dayHours=!ignoreWeek&&savedWeek.rows?savedWeek.rows[new Date(date+'T12:00:00').getDay()]:null;
+ const dayHours=!ignoreWeek&&savedWeek.rows?savedWeek.rows[civilWeekday(date)]:null;
  const hoursValid=validWorkHours(workStart,workEnd),actualBudget=useMemo(()=>!ignoreWeek&&savedWeek.error||dayHours&&!dayHours.enabled?null:elapsedBudget(busy,date,dayHours?.start||workStart,dayHours?.end||workEnd),[busy,date,workStart,workEnd,dayHours,ignoreWeek,savedWeek.error]),dstDay=(+new Date(shiftDay(date,1)+'T00:00:00')-+new Date(date+'T00:00:00'))!==86400000;
  const [weekMessage,setWeekMessage]=useState('');
- function useWeekHours(){try{const week=readWeek(preferencesStorage);if(!week){setWeekMessage("请先保存工作周配置");return}const row=week[new Date(date+"T12:00:00").getDay()];if(!row.enabled){setWeekMessage("此日期为休息日，原单日设置未改变");return}applyHours(row);setWeekMessage("已应用当日工作周时段");}catch(e){setWeekMessage(e.message)}}
+ function useWeekHours(){try{const week=readWeek(preferencesStorage);if(!week){setWeekMessage("请先保存工作周配置");return}const row=week[civilWeekday(date)];if(!row.enabled){setWeekMessage("此日期为休息日，原单日设置未改变");return}applyHours(row);setWeekMessage("已应用当日工作周时段");}catch(e){setWeekMessage(e.message)}}
  const [backlogQuery,setBacklogQuery]=useState(''),[backlogFilter,setBacklogFilter]=useState('all'),[backlogLimit,setBacklogLimit]=useState(100);
  useEffect(()=>setBacklogLimit(100),[date,backlogQuery,backlogFilter]);
  const [mobilePane,setMobilePane]=useState('timeline'),[settingsOpen,setSettingsOpen]=useState(false);

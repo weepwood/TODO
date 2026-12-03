@@ -6,14 +6,14 @@ import {Modal,Field} from '../ui.jsx';
 import {id} from '../core/domain.js';
 import {FIELD_TYPES,MAX_FIELDS,validFieldDefinition,validFieldDefinitions,saveFieldDefinition} from '../core/task-custom-fields.js';
 export function TaskFieldSettings({data,update}){
- const [listId,setListId]=useState('inbox'),[edit,setEdit]=useState(null),trigger=useRef(null);
+ const [listId,setListId]=useState('inbox'),[edit,setEdit]=useState(null),[shown,setShown]=useState(false),[session,setSession]=useState(0),trigger=useRef(null);const close=()=>setShown(false);
  const list=data.lists.find(l=>l.id===listId)||data.lists[0],rows=list.customFields||[];
- const open=(e,field)=>{trigger.current=e.currentTarget;setEdit({listId:list.id,expected:structuredClone(rows),field:field||{id:'field:'+id(),name:'',type:'text',options:[],archived:false},existing:!!field})};
+ const open=(e,field)=>{trigger.current=e.currentTarget;setSession(n=>n+1);setShown(true);setEdit({listId:list.id,expected:structuredClone(rows),field:field||{id:'field:'+id(),name:'',type:'text',options:[],archived:false},existing:!!field})};
  return <SettingsGroup title="清单自定义属性" description="只为需要的清单添加属性。归档保留历史值，类型创建后固定。">
  <div className="custom-field-toolbar"><SmartSelect aria-label="属性配置清单" value={list.id} onValueChange={setListId}>{data.lists.map(l=><SelectOption key={l.id} value={l.id}>{l.name}</SelectOption>)}</SmartSelect><button type="button" className="secondary" disabled={rows.length>=MAX_FIELDS} onClick={e=>open(e)}><Plus size={15}/> 添加属性</button></div>
  {rows.length===0&&<p className="muted small">尚未配置属性。</p>}
  {rows.map(f=><div className="custom-field-config-row" key={f.id}><div><strong>{f.name}</strong><small className="muted">{FIELD_TYPES.find(([t])=>t===f.type)?.[1]}{f.archived?' · 已归档':''}</small></div><button className="icon-button" type="button" aria-label={'编辑属性 '+f.name} title="编辑属性" onClick={e=>open(e,f)}><Pencil size={15}/></button><button className="icon-button" type="button" aria-label={(f.archived?'恢复属性 ':'归档属性 ')+f.name} title={f.archived?'恢复属性':'归档属性'} onClick={()=>update(s=>saveFieldDefinition(s,list.id,{...f,archived:!f.archived},rows))}>{f.archived?<RotateCcw size={15}/>:<Archive size={15}/>}</button></div>)}
- <Modal open={!!edit} title={edit?.existing?'编辑自定义属性':'添加自定义属性'} className="custom-field-dialog task-period-dialog" sheet={matchMedia('(max-width:860px)').matches} dismissOnOutside={false} onClose={()=>setEdit(null)} onCloseAutoFocus={e=>{e.preventDefault();trigger.current?.focus()}}>{edit&&<DefinitionEditor edit={edit} data={data} update={update} close={()=>setEdit(null)}/>}</Modal>
+ <Modal open={shown} onExited={()=>setEdit(null)} title={edit?.existing?'编辑自定义属性':'添加自定义属性'} className="custom-field-dialog task-period-dialog" sheet={matchMedia('(max-width:860px)').matches} dismissOnOutside={false} onClose={close} onCloseAutoFocus={e=>{e.preventDefault();trigger.current?.focus()}}>{edit&&<DefinitionEditor key={session} edit={edit} data={data} update={update} close={close}/>}</Modal>
  </SettingsGroup>;
 }
 function DefinitionEditor({edit,data,update,close}){

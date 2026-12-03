@@ -35,6 +35,6 @@ export function relativeReminderEvents(task){
 export function markRelativeReminders(task,events){
  if(!task.relativeReminders)return task;
  const byId=new Map(events.map(e=>[e.id,e.at]));
- const rows=task.relativeReminders.map(r=>byId.has(r.id)&&byId.get(r.id)===relativeReminderAt(task,r)?{...r,sentFor:byId.get(r.id)}:r);
+ const rows=task.relativeReminders.map(r=>byId.has(r.id)&&byId.get(r.id)!==r.sentFor&&byId.get(r.id)===relativeReminderAt(task,r)?{...r,sentFor:byId.get(r.id)}:r);
  return rows.some((r,i)=>r!==task.relativeReminders[i])?{...task,relativeReminders:rows}:task;
 }

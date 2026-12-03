@@ -4,8 +4,18 @@ export function canonical(value){if(Array.isArray(value))return '['+value.map(ca
 export async function digest(state){const buffer=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(canonical(state)));return Array.from(new Uint8Array(buffer),x=>x.toString(16).padStart(2,'0')).join('')}
 export const META_KEY='todo-cloud-meta';
 export function readMeta(storage){const raw=storage.getItem(META_KEY);if(!raw)return null;const m=JSON.parse(raw);if(!Number.isSafeInteger(m.revision)||m.revision<1||!/^[a-f0-9]{64}$/.test(m.hash))throw new Error('同步元数据损坏，请导出本地数据');return m}
+// A revision must identify one immutable snapshot. Server restore/reset
+// or unexpected metadata must not be treated as an ordinary merge.
+export function unexpectedCloudRevision(meta,revision,hash){
+ return !!meta&&revision!==null&&(revision<meta.revision||revision===meta.revision&&hash!==meta.hash);
+}
+export function bindWorkspaceRequest(request,token){
+ if(typeof token!=='string'||!token)throw Error('账号会话已失效，请重新登录');
+ return request.setHeader('Authorization','Bearer '+token);
+}
 export function decideSync({localHash,remoteHash,remoteRevision,meta,emptyHash}){
  if(remoteRevision===null){if(meta)return 'conflict';return localHash===emptyHash?'empty':'insert'}
+ if(unexpectedCloudRevision(meta,remoteRevision,remoteHash))return 'conflict';
  if(localHash===remoteHash)return 'ack';
  if(!meta)return localHash===emptyHash?'pull':'conflict';
  const dirty=localHash!==meta.hash,changed=remoteRevision!==meta.revision;

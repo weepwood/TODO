@@ -1,3 +1,4 @@
+import {openQuickCapture} from './quick-capture-helper.js';
 import {test,expect} from '@playwright/test';
 import {initialState,newTask,dayKey} from '../src/domain.js';
 import {mkdirSync,writeFileSync} from 'node:fs';
@@ -14,7 +15,7 @@ test('设置、备份与任务交换连续交接',async({page})=>{
  const exchange=page.getByRole('dialog').filter({hasText:'Markdown'});await expect(exchange).toBeVisible();await expect(page.locator('.dialog[data-state=open]')).toHaveCount(1);
  await exchange.getByRole('button',{name:'关闭',exact:true}).click();await expect(settings).toBeVisible();
  await settings.getByRole('button',{name:'关闭',exact:true}).click();await expect(page.locator('.dialog[data-state=open]')).toHaveCount(0);
- await page.getByRole('button',{name:'新建任务',exact:true}).click();const quick=page.getByRole('dialog',{name:'快速新建任务'});await expect(quick.getByRole('textbox',{name:'快速任务名称'})).toBeFocused();await quick.getByRole('button',{name:'关闭',exact:true}).click();await expect(page.locator('.dialog[data-state=open]')).toHaveCount(0);
+ await openQuickCapture(page);const quick=page.getByRole('dialog',{name:'快速新建任务'});await expect(quick.getByRole('textbox',{name:'快速任务名称'})).toBeFocused();await quick.getByRole('button',{name:'关闭',exact:true}).click();await expect(page.locator('.dialog[data-state=open]')).toHaveCount(0);
 });
 test('重复工作台挂载与卸载内存趋势',async({page,context,browserName})=>{
  test.skip(browserName!=='chromium','CDP heap sampling');test.setTimeout(120000);

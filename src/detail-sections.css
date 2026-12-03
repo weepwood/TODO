@@ -19,11 +19,11 @@
 .detail-note-summary{font-size:13px;white-space:pre-wrap;line-height:1.6;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
 .detail-history-toggle{margin-top:8px}
 .v2 .detail-content .detail-section-card .detail-extra{border:0;margin:0;padding:4px 0;background:transparent}
-.v2 .detail-content .detail-section-card .detail-extra+.detail-extra{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.v2 .detail-content .detail-section-card .detail-extra+.detail-extra{margin-top:12px;padding-top:0;border:0}
 .v2 .detail-content .detail-section-card .detail-extra h3{font-size:12px;color:var(--muted);margin:0 0 6px}
 .v2 .detail-content .detail-section-card :is(.smart-select-trigger,.date-trigger,.datetime-trigger,.time-control,.number-control,.notes,.check-add,.link-add input){background:var(--detail-input-bg);border-color:color-mix(in srgb,var(--line) 65%,transparent)}
 .v2 .detail-content .detail-section-card :is(.time-picker-trigger,.number-step){background:var(--panel)}
-.v2 .detail-content .detail-section-card .rule-fields{background:var(--detail-input-bg);border-color:transparent;padding:10px;border-radius:8px}
+.v2 .detail-content .detail-section-card .rule-fields{background:transparent;border-color:transparent;padding:6px 0;border-radius:0}
 .v2 .detail-content .detail-section-card .detail-tags{margin:0;gap:5px}
 .v2 .detail-content .detail-section-card .notes-section{margin-top:12px}
 .v2 .detail-content .detail-section-card .record-row{border-bottom:0;padding:6px 0;min-width:0}
@@ -68,7 +68,7 @@
 .property-trigger,.property-list-value{display:flex;align-items:center;gap:5px;min-width:0}
 .property-trigger{width:100%;justify-content:space-between;text-align:left;padding:5px;border-radius:var(--radius-control);min-height:var(--control-height);font:inherit;color:var(--text)}
 .property-trigger>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.property-trigger>svg{flex:none;color:var(--muted);opacity:0}
+.property-trigger>svg{flex:none;color:var(--muted);opacity:.35}
 .property-trigger:hover,.property-trigger:focus-visible,.property-trigger[data-state=open]{background:var(--hover)}
 .property-trigger:is(:hover,:focus-visible,[data-state=open])>svg{opacity:1}
 .v2 .detail-content[data-inspector=true] .property-value :is(.smart-select-trigger,.date-trigger,.time-control,.number-control){width:100%;min-width:0;min-height:var(--control-height);height:var(--control-height);border:1px solid transparent;background:transparent;box-shadow:none;padding-inline:4px;font:inherit}
@@ -77,7 +77,8 @@
 .v2 .detail-content[data-inspector=true] .property-value :is(.number-field,.time-control>input){min-width:0;font:inherit;background:transparent;padding-inline:0}
 .v2 .detail-content[data-inspector=true] .property-value :is(.number-step,.time-picker-trigger){background:transparent;opacity:0}
 .v2 .detail-content[data-inspector=true] .property-value :is(.number-control,.time-control):is(:hover,:focus-within) :is(.number-step,.time-picker-trigger){opacity:1}
-.v2 .detail-content[data-inspector=true] .property-value .smart-select-chevron,.v2 .detail-content[data-inspector=true] .property-value .date-trigger>svg:last-child{opacity:0}
+.v2 .detail-content[data-inspector=true] .property-value .smart-select-chevron{opacity:.5}
+.v2 .detail-content[data-inspector=true] .property-value .date-trigger>svg:last-child{display:none}
 .v2 .detail-content[data-inspector=true] .property-value :is(.smart-select-trigger,.date-trigger):is(:hover,:focus-visible,[data-state=open]) svg{opacity:1}
 .v2 .detail-content[data-inspector=true] .property-value .number-step{width:20px;min-width:20px}
 .v2 .detail-content[data-inspector=true] .property-value .number-unit{font-size:11px}
@@ -86,7 +87,9 @@
 .inspector-tag-row{display:flex;align-items:center;justify-content:space-between;gap:6px}
 .inspector-tag-row .property-trigger{width:auto;flex:none}
 .inspector-tag-row .property-trigger svg{opacity:1}
-.property-popover{width:min(320px,calc(100vw - 24px));max-height:var(--radix-popover-content-available-height,80vh);overflow:auto;box-sizing:border-box;background:var(--bg);color:var(--text);border:var(--surface-border);border-radius:var(--popup-radius);padding:12px;box-shadow:var(--shadow);z-index:var(--popup-z-side);display:grid;gap:10px}
+.property-popover{width:min(320px,calc(100vw - 24px));max-height:min(var(--radix-popover-content-available-height,80dvh),calc(100dvh - 24px));overflow:auto;overscroll-behavior:contain;box-sizing:border-box;background:var(--bg);color:var(--text);border:var(--surface-border);border-radius:var(--popup-radius);padding:12px;box-shadow:var(--shadow);z-index:var(--popup-z-side);display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.property-popover>*{min-width:0;max-width:100%}
+.property-popover p{overflow-wrap:anywhere}
 .property-popover h4,.property-popover p{margin:0}
 .property-popover .field{display:grid;grid-template-columns:minmax(76px,max-content) minmax(0,1fr);gap:8px;align-items:center}
 .property-popover .field>span{white-space:nowrap}
@@ -123,7 +126,7 @@
 .inspector-add-action>span{display:flex;align-items:center}
 .inspector-tag-row .detail-tags small{display:flex;align-items:center;gap:5px}
 .v2 .detail-content .detail-section-card .inspector-tag-row .tag-chip{border-color:transparent;background:var(--active);color:var(--accent-text);border-radius:5px;padding:3px 6px}
-.v2 .detail-content .detail-section-card .inspector-notes{margin-top:8px;padding-top:7px;border-top:1px solid color-mix(in srgb,var(--line) 60%,transparent)}
+.v2 .detail-content .detail-section-card .inspector-notes{margin-top:12px;padding-top:0;border:0}
 .inspector-note-tools{display:flex;align-items:center;gap:2px;min-width:0}
 .v2 .detail-content .inspector-note-tools .note-format{display:flex;border:0;padding:0;margin:0;background:transparent;gap:1px}
 .inspector-note-tools :is(.icon-button,.note-format button){width:26px;height:28px;padding:4px;display:grid;place-items:center;border-radius:5px;color:var(--muted)}
@@ -243,7 +246,7 @@
 @media(max-width:860px),(pointer:coarse){@container(max-width:370px){[data-detail-section=organization] .property-grid{grid-template-columns:minmax(0,1fr)}}}
 
 /* Inline focus uses the same timer as the full workspace, never a local clock. */
-.inline-focus{margin-top:12px;padding-top:9px;border-top:1px solid color-mix(in srgb,var(--line) 60%,transparent);display:grid;gap:7px;min-width:0}
+.inline-focus{margin-top:18px;padding-top:0;border:0;display:grid;gap:8px;min-width:0}
 .inline-focus-header{display:flex;align-items:center;justify-content:space-between;gap:5px;flex-wrap:wrap;color:var(--muted);font-size:12px}
 .inline-focus-header>span{display:inline-flex;align-items:center;gap:5px}
 .inline-focus-header .task-focus-summary{margin:0;font-size:11px;font-variant-numeric:tabular-nums}
@@ -260,7 +263,7 @@
 @media(max-width:860px),(pointer:coarse){.v2 .detail-content .focus-capsule{min-height:44px;padding-inline:10px}}
 
 /* One compact budget bar and proportional planned segments (not native progress). */
-.v2 .detail-content .pomodoro-plan.task-time-comparison{display:grid;gap:7px;margin-top:2px;padding:9px;border:1px solid color-mix(in srgb,var(--line) 60%,transparent);background:var(--bg);border-radius:8px;min-width:0}
+.v2 .detail-content .pomodoro-plan.task-time-comparison{display:grid;gap:6px;margin-top:2px;padding:2px 0;border:0;background:transparent;border-radius:0;min-width:0}
 .v2 .detail-content .pomodoro-plan>div{display:flex;align-items:center;gap:5px;min-width:0}
 .pomodoro-budget,.pomodoro-budget-summary,.pomodoro-plan-header{justify-content:space-between;flex-wrap:wrap;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
 .v2 .detail-content .pomodoro-budget-track{height:4px;border-radius:99px;background:color-mix(in srgb,var(--muted) 16%,transparent);overflow:hidden}
@@ -328,9 +331,10 @@
 
 /* Progressive disclosure: retain task context without rendering an empty advanced form. */
 .v2 .detail-content .detail-folded-summary{font-size:var(--font-caption);color:var(--muted);line-height:1.5;padding:4px 2px 0;overflow-wrap:anywhere}
-.detail-advanced-plan{margin-top:8px;border-top:1px solid var(--line);padding-top:4px;min-width:0}
-.detail-advanced-plan>summary{cursor:pointer;font-size:var(--font-caption);color:var(--muted);padding:6px 2px;line-height:1.5}
-.detail-advanced-plan>summary>small{display:block;margin-left:12px;color:var(--text);font-size:inherit;overflow-wrap:anywhere}
+.detail-advanced-plan{margin-top:12px;border:0;padding-top:0;min-width:0}
+.detail-advanced-plan>summary{list-style:none;cursor:pointer;font-size:var(--font-caption);color:var(--muted);padding:6px 2px;line-height:1.5}
+.detail-advanced-plan>summary::-webkit-details-marker{display:none}
+.detail-advanced-plan>summary>small{display:block;margin-left:0;color:var(--text);font-size:inherit;overflow-wrap:anywhere}
 .detail-advanced-plan[open]>.property-grid{margin-top:5px}
 @media(max-width:860px),(pointer:coarse){.detail-advanced-plan>summary{min-height:44px;box-sizing:border-box;align-content:center}}
 /* Single-column organization properties remain editable in a compact label/value row. */
@@ -350,3 +354,14 @@
 .v2 .detail-section-card[data-disclosure-retain=true]>.detail-section-body[hidden][inert]{display:block!important;pointer-events:none}
 .v2 .detail-section-card[data-disclosure-retain=true]>.detail-folded-summary{display:none}
 @media(prefers-reduced-motion:reduce){.v2 .detail-section-card[data-disclosure-retain=true]>.detail-section-body[hidden]{display:none!important}.v2 .detail-section-card[data-disclosure-retain=true]>.detail-folded-summary{display:block}}
+
+/* Quiet inspector: reveal supplementary affordances without changing hit areas. */
+@media(hover:hover) and (pointer:fine){
+ .v2 .detail-content[data-inspector=true] .property-value :is(.property-trigger>svg,.smart-select-chevron){opacity:0}
+ .v2 .detail-content[data-inspector=true] .property-value :is(.property-trigger,.smart-select-trigger):is(:hover,:focus-visible,[data-state=open])>svg{opacity:1}
+ .v2 .inspector-checklist .checklist-order{opacity:0}
+ .v2 .inspector-checklist .checklist-sort-row:is(:hover,:focus-within) .checklist-order{opacity:1}
+}
+.detail-advanced-plan>summary{display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:var(--accent-text);width:fit-content;max-width:100%;border-radius:var(--radius-control)}
+.detail-advanced-plan>summary:hover{background:var(--hover)}
+.detail-advanced-plan>summary>small{flex-basis:100%;color:var(--muted)}

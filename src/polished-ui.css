@@ -1,11 +1,4 @@
 /* Product polish: less repeated information, bounded feedback, one date field. */
-.date-control{gap:0;border:1px solid var(--line);border-radius:8px;background:var(--bg);overflow:hidden}
-.date-control:focus-within{border-color:var(--accent)}
-.date-control[data-invalid=true]{border-color:var(--danger,#c65a5a)}
-.date-control>input{border:0;border-radius:0;width:115px;box-shadow:none;background:transparent;outline-offset:-2px;font-variant-numeric:tabular-nums;font-size:13px;padding:0 10px}
-.date-control>.date-trigger{border:0;border-left:1px solid var(--line);border-radius:0;min-height:0;background:transparent;padding:0;justify-content:center;gap:0;font-size:0;width:36px;min-width:36px}
-.date-control>.date-trigger:hover{background:var(--hover)}
-.date-control>.date-trigger svg:first-child{flex:none}
 .date-direct input[type=text]{min-width:0;flex:1;font-variant-numeric:tabular-nums}
 .chart-empty{display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:8px;min-height:108px;padding:16px 12px;color:var(--muted);font-size:12px}
 .chart-empty>svg{opacity:.65}
@@ -23,8 +16,6 @@
  .v2.compact-mobile .quick-add{margin-bottom:2px}
  .v2.compact-mobile .task-group{margin-top:3px}
  .v2.compact-mobile .task-content>.empty{min-height:180px}
- .date-control>input{width:120px;font-size:15px}
- .date-control>.date-trigger{width:44px;min-width:44px;padding:0}
  .date-direct input[type=text]{min-height:44px;font-size:16px}
  .chart-empty{min-height:88px}
  .points-chart-grid .chart-empty{min-height:90px}

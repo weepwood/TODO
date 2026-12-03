@@ -1,3 +1,4 @@
+import {openQuickCapture} from './quick-capture-helper.js';
 import {test,expect,devices} from '@playwright/test';
 import {chooseOption} from './select-helper.js';
 test('统一下拉菜单支持键盘、选中态、空值、Escape 和焦点恢复',async({page})=>{
@@ -12,7 +13,7 @@ test('统一下拉菜单支持键盘、选中态、空值、Escape 和焦点恢�
  await trigger.click();await expect(page.getByRole('menuitem',{name:/^排序.*日期/})).toBeVisible();
  await page.keyboard.press('Escape');await expect(page.locator('.task-view-menu')).toHaveCount(0);await expect(trigger).toBeFocused();
  const menu=page.getByRole('listbox');
- await page.getByRole('button',{name:'新建任务',exact:true}).click();
+ await openQuickCapture(page);
  await page.getByRole('textbox',{name:'快速任务名称'}).fill('界面验收');
  await page.getByRole('button',{name:'创建任务',exact:true}).click();
  const detail=page.locator('.details');

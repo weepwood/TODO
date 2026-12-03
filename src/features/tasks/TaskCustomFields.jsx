@@ -6,15 +6,15 @@ import {DateControl} from '../../components/DatePicker.jsx';
 import {CheckInput} from '../../design-system/Controls.jsx';
 import {taskFieldRows,valueSnapshot,validFieldValue,fieldValueLabel,fieldKey} from '../../core/task-custom-fields.js';
 export function TaskCustomFields({task,lists,locked,compact,onChange}){
- const {rows,historical}=taskFieldRows(task,lists),[edit,setEdit]=useState(null),trigger=useRef(null),list=lists.find(l=>l.id===task.listId);
- const close=()=>setEdit(null);
+ const {rows,historical}=taskFieldRows(task,lists),[edit,setEdit]=useState(null),[shown,setShown]=useState(false),[session,setSession]=useState(0),trigger=useRef(null),list=lists.find(l=>l.id===task.listId);
+ const close=()=>setShown(false);
  if(!rows.length&&!historical.length)return null;
  const active=edit&&rows.find(r=>r.field.id===edit.id);
  return <details className="task-custom-fields"><summary><ChevronRight size={14}/><span>自定义属性</span><small className="muted">{rows.filter(r=>r.record).length}/{rows.length} 已填写{historical.length?' · '+historical.length+' 历史':''}</small></summary>
- <div className="custom-field-values">{rows.map(({field:f,record})=><div className="custom-field-value-row" key={f.id}><span>{f.name}</span>{locked?<span className="custom-field-value">{fieldValueLabel(f.type,record?.value)}</span>:<button type="button" className="custom-field-value" aria-label={'编辑 '+f.name} onClick={e=>{trigger.current=e.currentTarget;setEdit({id:f.id,expected:valueSnapshot(task,list,f.id)})}}><span>{fieldValueLabel(f.type,record?.value)}</span><Pencil size={13} aria-hidden="true"/></button>}</div>)}
+ <div className="custom-field-values">{rows.map(({field:f,record})=><div className="custom-field-value-row" key={f.id}><span>{f.name}</span>{locked?<span className="custom-field-value">{fieldValueLabel(f.type,record?.value)}</span>:<button type="button" className="custom-field-value" aria-label={'编辑 '+f.name} onClick={e=>{trigger.current=e.currentTarget;setSession(n=>n+1);setShown(true);setEdit({id:f.id,expected:valueSnapshot(task,list,f.id)})}}><span>{fieldValueLabel(f.type,record?.value)}</span><Pencil size={13} aria-hidden="true"/></button>}</div>)}
  {historical.length>0&&<div className="custom-field-history"><small className="muted">历史属性 · 原清单或已归档</small>{historical.map(({field:f,record:r})=><div key={fieldKey(r.listId,r.fieldId)} className="custom-field-value-row"><span>{f.name}<small className="muted">{lists.find(l=>l.id===r.listId)?.name||'原清单已移除'}</small></span><span className="custom-field-value">{fieldValueLabel(r.type,r.value)}</span></div>)}</div>}
  </div>
- <Modal open={!!edit} title={active?.field.name||'编辑属性'} className="custom-field-dialog task-period-dialog" sheet={compact} dismissOnOutside={false} onClose={close} onCloseAutoFocus={e=>{e.preventDefault();trigger.current?.focus()}}>{edit&&(active?<ValueEditor key={edit.id} field={active.field} expected={edit.expected} current={valueSnapshot(task,list,edit.id)} locked={locked} close={close} onChange={v=>onChange(edit.id,v,edit.expected)}/>:<p role="alert">属性已移除或归档，请关闭。</p>)}</Modal>
+ <Modal open={shown} onExited={()=>setEdit(null)} title={active?.field.name||'编辑属性'} className="custom-field-dialog task-period-dialog" sheet={compact} dismissOnOutside={false} onClose={close} onCloseAutoFocus={e=>{e.preventDefault();trigger.current?.focus()}}>{edit&&(active?<ValueEditor key={session} field={active.field} expected={edit.expected} current={valueSnapshot(task,list,edit.id)} locked={locked} close={close} onChange={v=>onChange(edit.id,v,edit.expected)}/>:<p role="alert">属性已移除或归档，请关闭。</p>)}</Modal>
  </details>;
 }
 function ValueEditor({field:f,expected,current,locked,close,onChange}){

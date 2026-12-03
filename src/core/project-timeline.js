@@ -1,7 +1,7 @@
 import {normalizeTimelineView,normalizeTimelinePresets} from './timeline-view-presets.js';
 import {normalizeMilestones} from './timeline-milestone-preferences.js';
 // Read-only projection. Calendar-day windows are not reservations or deadlines.
-import {validDate,shiftDay} from './domain.js';
+import {validDate,shiftDay,civilWeekday} from './domain.js';
 import {validTaskPeriod,calendarDaysBetween} from './task-period.js';
 import {taskProgress} from './task-progress.js';
 export const TIMELINE_DAYS=28,TIMELINE_PAGE_SIZE=50;
@@ -57,7 +57,7 @@ export function timelineScrollFor(window,anchor,width){
 export function timelineTicks(window,scale,today){
  const rows=[];
  for(const [offset,date] of window.dates.entries()){
-  const weekday=new Date(date+'T12:00:00').getDay(),key=scale==='month'?date.slice(0,7):scale==='week'?shiftDay(date,-((weekday+6)%7)):date;
+  const weekday=civilWeekday(date),key=scale==='month'?date.slice(0,7):scale==='week'?shiftDay(date,-((weekday+6)%7)):date;
   const prev=rows.at(-1);
   if(prev?.key===key){prev.length++;prev.end=date;prev.today||=date===today;continue}
   rows.push({key,start:date,end:date,offset,length:1,today:date===today,weekend:scale==='day'&&(weekday===0||weekday===6)});

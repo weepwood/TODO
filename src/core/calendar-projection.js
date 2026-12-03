@@ -1,5 +1,5 @@
 import {calendarLayerKind} from './calendar-layers.js';
-import {nextOccurrence,validDate,shiftDay,dayKey} from './domain.js';
+import {nextOccurrence,validDate,shiftDay,dayKey,civilWeekday} from './domain.js';
 import {seriesSafetyKeys} from './series-control.js';
 
 // Forecast, not a task generator. Completion-based series have no known future
@@ -53,7 +53,7 @@ export function monthDays(year,month){
  const first=String(year)+'-'+String(month).padStart(2,'0')+'-01';
  if(!validDate(first))return [];
  const next=month===12?String(year+1)+'-01-01':String(year)+'-'+String(month+1).padStart(2,'0')+'-01';
- const days=Array((new Date(first+'T12:00:00').getDay()+6)%7).fill(null);
+ const days=Array((civilWeekday(first)+6)%7).fill(null);
  for(let date=first;date<next;date=shiftDay(date,1))days.push(date);
  return days;
 }

@@ -1,9 +1,9 @@
 import {habitActive} from './habit-lifecycle.js';
-import {shiftDay,validDate} from './domain.js';
+import {shiftDay,validDate,civilWeekday} from './domain.js';
 export function validHabitSchedule(value){return value===undefined||Array.isArray(value)&&value.length>=1&&value.length<=7&&new Set(value).size===value.length&&value.every(d=>Number.isInteger(d)&&d>=0&&d<=6)}
-export function habitPlanned(h,date){if(!validDate(date)||!habitActive(h,date))return false;const plan=habitPlanAt(h,date);return !!plan&&plan.days.includes(new Date(date+'T12:00:00').getDay())&&(!h.planVersions?.length||plan.enabled)}
+export function habitPlanned(h,date){if(!validDate(date)||!habitActive(h,date))return false;const plan=habitPlanAt(h,date);return !!plan&&plan.days.includes(civilWeekday(date))&&(!h.planVersions?.length||plan.enabled)}
 export function habitWeek(h,date){
- const offset=(new Date(date+'T12:00:00').getDay()+6)%7,start=shiftDay(date,-offset);
+ const offset=(civilWeekday(date)+6)%7,start=shiftDay(date,-offset);
  const planned=Array.from({length:7},(_,i)=>shiftDay(start,i)).filter(d=>habitPlanned(h,d));
  const completed=planned.filter(d=>d<=date&&h.days.includes(d)).length;
  return {start,planned,completed,elapsed:planned.filter(d=>d<=date).length};

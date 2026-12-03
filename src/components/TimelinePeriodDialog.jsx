@@ -5,10 +5,10 @@ import {periodDays,validTaskPeriod,MAX_PERIOD_DAYS} from '../core/task-period.js
 import {timelinePeriodEditable,timelinePeriodSnapshot} from '../core/timeline-edit.js';
 import {sameRecord} from '../core/record-equality.js';
 
-export default function TimelinePeriodDialog({draft,task,blocked,compact,onClose,onApply,onRestoreFocus}){
+export default function TimelinePeriodDialog({draft,task,blocked,compact,open,onExited,onClose,onApply,onRestoreFocus}){
  const [start,setStart]=useState(draft.period.start),[end,setEnd]=useState(draft.period.end);
  const period={start,end},valid=validTaskPeriod(period),stale=!timelinePeriodEditable(task)||!sameRecord(draft.expected,timelinePeriodSnapshot(task)),changed=!sameRecord(period,draft.expected.period);
- return <Modal open title="调整任务周期" className="task-period-dialog" sheet={compact} dismissOnOutside={false} onClose={onClose} onCloseAutoFocus={e=>{e.preventDefault();onRestoreFocus()}}>
+ return <Modal open={open} onExited={onExited} title="调整任务周期" className="task-period-dialog" sheet={compact} dismissOnOutside={false} onClose={onClose} onCloseAutoFocus={e=>{e.preventDefault();onRestoreFocus()}}>
  <div className="task-period-editor">
  <strong>{task?.title||'任务已移除'}</strong>
  <p className="muted small">仅调整当前任务的执行周期，不改变计划日期、截止期限、提醒或预计工时。确认保存前不写入任务。</p>

@@ -1,3 +1,4 @@
+import {openQuickCapture} from './quick-capture-helper.js';
 import {test,expect} from '@playwright/test';
 import {initialState,newTask,dayKey,shiftDay} from '../src/domain.js';
 const snapshot=page=>page.evaluate(()=>JSON.parse(localStorage.getItem('todo-workbench-v1')));
@@ -30,10 +31,10 @@ for(const width of [1440,390])test('连续录入保留今日视图、草稿及�
 });
 test('全局连续录入不清除列表草稿，取消后保留输入',async({page})=>{
  await setup(page);const listInput=page.getByRole('textbox',{name:'新任务名称'});await listInput.fill('列表草稿');
- await page.getByRole('button',{name:'新建任务',exact:true}).click();const dialog=page.getByRole('dialog',{name:'快速新建任务'}),input=dialog.getByRole('textbox',{name:'快速任务名称'});
+ await openQuickCapture(page);const dialog=page.getByRole('dialog',{name:'快速新建任务'}),input=dialog.getByRole('textbox',{name:'快速任务名称'});
  await input.fill('明天');await expect(dialog.getByRole('button',{name:'创建任务',exact:true})).toBeDisabled();
  await input.fill('全局草稿');await dialog.getByRole('button',{name:'关闭',exact:true}).click();await expect(listInput).toHaveValue('列表草稿');
- await page.getByRole('button',{name:'新建任务',exact:true}).click();await expect(input).toHaveValue('全局草稿');await dialog.getByRole('button',{name:'创建并继续',exact:true}).click();await expect(input).toHaveValue('');await expect(input).toBeFocused();
+ await openQuickCapture(page);await expect(input).toHaveValue('全局草稿');await dialog.getByRole('button',{name:'创建并继续',exact:true}).click();await expect(input).toHaveValue('');await expect(input).toBeFocused();
  await input.fill('另一任务');await dialog.getByRole('button',{name:'创建并继续',exact:true}).click();await expect(input).toHaveValue('');await dialog.getByRole('button',{name:'关闭',exact:true}).click();await expect(listInput).toHaveValue('列表草稿');
  await expect.poll(async()=>(await snapshot(page)).tasks.map(t=>t.title)).toEqual(['现有任务','全局草稿','另一任务']);
 });

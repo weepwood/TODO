@@ -1,3 +1,4 @@
+import {validInstant} from './wall-time.js';
 import {creditHabitFocus,focusHabitEligible} from './habit-focus.js';
 import {validQueueRun,queueRunProgress,finishQueueRun,makeQueueRun} from './focus-queue.js';
 import {pomodoroPlan,planningConfig,taskFocusSeconds,plannedBreakSeconds,splitPomodoro} from './pomodoro-planner.js';
@@ -18,8 +19,9 @@ export function focusCountOnDay(sessions,at){
 export function focusDue(t,now){return !!t&&t.startedAt!==null&&t.mode!=='stopwatch'&&t.target>0&&timerSeconds(t,now)>=t.target}
 export function settleFocus(state,now=Date.now()){
  const t=state.timer;
- if(!focusDue(t,now))return state;
+ if(!validInstant(now)||!validInstant(t?.startedAt)||!focusDue(t,now))return state;
  const end=t.startedAt+Math.max(0,t.target-t.elapsed)*1000;
+ if(!validInstant(end))return state;
  const endIso=new Date(end).toISOString();
  const eventId='timer:'+(t.phaseAt??t.createdAt)+':'+t.mode;
  let sessions=state.sessions,notifications=state.notifications;
@@ -49,6 +51,7 @@ export function settleFocus(state,now=Date.now()){
    timer={mode,target:mode==='focus'?c.focus*60:plannedBreakSeconds(c,count),elapsed:0,startedAt:nextStart,createdAt:nextIso,phaseAt:endIso,taskId:t.taskId||null};
   }
  }
+ if(timer&&timer.mode!=='stopwatch'&&!validInstant(timer.startedAt+timer.target*1000))timer=null;
  const next=creditHabitFocus({...state,sessions,notifications,timer},t,sessions===state.sessions?null:sessions.at(-1),now);return !timer&&t.queueRun?finishQueueRun(next,t,now,now-end>60000?'sleep':'natural'):next;
 }
 
@@ -56,7 +59,7 @@ export function settleFocus(state,now=Date.now()){
 // Identity fencing prevents stale controls from replacing a newer session.
 export function focusTimerKey(timer){return timer?JSON.stringify([timer.phaseAt??timer.createdAt,timer.mode,timer.taskId??null]):null}
 export function startFocusTimer(state,{mode,minutes,taskId=null,now,planned=false,habitId=null}){
- if(state.timer||!Number.isFinite(now)||!['focus','stopwatch','break'].includes(mode))return state;
+ if(state.timer||!validInstant(now)||!['focus','stopwatch','break'].includes(mode))return state;
  if(taskId&&!state.tasks.some(t=>t.id===taskId&&t.status==='pending'&&!t.deletedAt))return state;
  const habitDate=dayKey(new Date(now));
  if(habitId&&(mode==='break'||!focusHabitEligible(state.habits.find(h=>h.id===habitId),habitDate)))return state;
@@ -65,15 +68,16 @@ export function startFocusTimer(state,{mode,minutes,taskId=null,now,planned=fals
  const usePlan=!!plan?.enabled;
  if(mode!=='stopwatch'&&!usePlan&&(!Number.isFinite(minutes)||minutes<1||minutes>180))return state;
  const target=mode==='stopwatch'?0:usePlan?plan.next:Math.round(minutes*60);
+ if(mode!=='stopwatch'&&!validInstant(now+target*1000))return state;
  return {...state,timer:{mode,target,elapsed:0,startedAt:now,createdAt:new Date(now).toISOString(),taskId,...(habitId?{habitBinding:{habitId,date:habitDate}}:{}),...(usePlan?{planned:true,planBaseline:taskFocusSeconds(state.sessions,taskId)}:{})}};
 }
 export function changeFocusTimer(state,{action,key,now}){
  const t=state.timer;
- if(!t||focusTimerKey(t)!==key||!Number.isFinite(now))return state;
+ if(!t||focusTimerKey(t)!==key||!validInstant(now))return state;
  // A due countdown is settled once, even if clicked just before the next tick.
  const settled=settleFocus(state,now);if(settled!==state)return ['save','discard'].includes(action)?finishQueueRun({...settled,timer:null},t,now,action==='save'?'manual':'discard'):settled;
  if(action==='pause'&&t.startedAt!==null)return {...state,timer:{...t,elapsed:timerSeconds(t,now),startedAt:null}};
- if(action==='resume'&&t.startedAt===null)return {...state,timer:{...t,startedAt:now}};
+ if(action==='resume'&&t.startedAt===null){if(t.mode!=='stopwatch'&&!validInstant(now+Math.max(0,t.target-t.elapsed)*1000))return state;return {...state,timer:{...t,startedAt:now}}}
  if(action==='discard'||action==='save'){
   const seconds=Math.min(timerSeconds(t,now),t.mode==='stopwatch'?Infinity:t.target);
   const save=action==='save'&&shouldSaveFocus(state.focusConfig,t.mode,seconds)&&!hasTimerSession(state.sessions,t);
@@ -91,11 +95,12 @@ export function formatFocusClock(seconds){
 // stop/discard and delayed wake never advance the queue.
 function queueTarget(remaining,config){return splitPomodoro(remaining,config.focus*60,planningConfig(config).planStrategy,60)[0]||60}
 export function startQueueRun(state,run,now){
- if(state.timer||!validQueueRun(run)||run.startedAt||!Number.isFinite(now)||state.queueHistory?.some(r=>r.id===run.id)||state.sessions.some(s=>s.queueRunId===run.id))return state;
+ if(state.timer||!validQueueRun(run)||run.startedAt||!validInstant(now)||state.queueHistory?.some(r=>r.id===run.id)||state.sessions.some(s=>s.queueRunId===run.id))return state;
  // The preview's budget and eligibility must still match at the transaction boundary.
  const fresh=makeQueueRun({items:run.items},state,run.goal,run.id);
  if(!fresh||JSON.stringify(fresh.items)!==JSON.stringify(run.items))return state;
  const next=queueRunProgress(run,state).next;if(!next)return state;
  const target=queueTarget(next.remaining,state.focusConfig);
+ if(!validInstant(now+target*1000))return state;
  return {...state,timer:{mode:'focus',target,elapsed:0,startedAt:now,createdAt:new Date(now).toISOString(),taskId:next.id,queueRun:{...run,startedAt:run.startedAt||new Date(now).toISOString()}}};
 }

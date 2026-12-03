@@ -52,7 +52,9 @@
  .note-editor-dialog .note-immersive-toggle{display:none}
 }
 @media(forced-colors:active){.v2.compact-mobile .mobile-nav-indicator{outline:2px solid Highlight;outline-offset:-2px}}
-/* Mobile selection now uses the shared WAAPI motion layer. */
+@media(prefers-reduced-motion:no-preference){
+ .v2.compact-mobile .mobile-nav-indicator{transition:transform var(--motion-selection) var(--motion-ease)}
+}
 
 /* Stable four-track shell on resizable desktop widths. Grid interpolates from
    its current value on rapid toggles. Dragging a handle stays synchronous. */

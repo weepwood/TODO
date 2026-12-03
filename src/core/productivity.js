@@ -1,5 +1,5 @@
 import {blockInterval,busyRanges,elapsedWindow,representableStart} from './time-intervals.js';
-import {shiftDay,validDate} from './domain.js';
+import {shiftDay,validDate,civilWeekday} from './domain.js';
 import {blockMinutes,expandPlanBlocks} from './plan-block.js';
 import {seriesSafetyKeys} from './series-control.js';
 import {deadlineEnd} from './deadline.js';
@@ -14,7 +14,7 @@ export function planningWindows(tasks,date,{start='09:00',end='18:00',splitDays=
  const ranges=busyRanges(tasks),days=[];
  for(let i=0;i<Math.max(1,splitDays);i++){
   const d=shiftDay(date,i);if(!validDate(d))break;
-  const h=week?week[new Date(d+'T12:00:00').getDay()]:{enabled:true,start,end};
+  const h=week?week[civilWeekday(d)]:{enabled:true,start,end};
   const b=h.enabled?elapsedWindow(ranges,d,h.start,h.end):null;
   const free=(b?.free||[]).map(([a,z])=>[Math.ceil(Math.max(a,notBefore??-Infinity)/MIN)*MIN,Math.floor(z/MIN)*MIN]).filter(([a,z])=>z>a);
   const usable=free.reduce((s,[a,z])=>s+(z-a)/MIN,0),limit=Math.floor(usable*(100-reserve)/100);
@@ -103,7 +103,7 @@ export function executionPlan(tasks,date,{start='09:00',end='18:00',max=30,sessi
   }
  }
  const {placements,missing,days}=best,working=tasks.map(t=>({...t,...placements.find(p=>p.id===t.id)}));
- return {placements,skipped:[...skipped,...missing],budget:!windows[0].enabled?null:workBudget(daySegments(working,date),week?week[new Date(date+'T12:00:00').getDay()].start:start,week?week[new Date(date+'T12:00:00').getDay()].end:end),capacity:windows.map((w,i)=>({date:w.date,enabled:w.enabled,capacity:w.capacity,occupied:w.occupied,usable:w.usable,reserved:w.reserved,planned:w.limit-days[i].limit,remaining:days[i].limit})),optimization:{trials,baseline:base.placements.length}};
+ return {placements,skipped:[...skipped,...missing],budget:!windows[0].enabled?null:workBudget(daySegments(working,date),week?week[civilWeekday(date)].start:start,week?week[civilWeekday(date)].end:end),capacity:windows.map((w,i)=>({date:w.date,enabled:w.enabled,capacity:w.capacity,occupied:w.occupied,usable:w.usable,reserved:w.reserved,planned:w.limit-days[i].limit,remaining:days[i].limit})),optimization:{trials,baseline:base.placements.length}};
 }
 export function planDay(tasks,date,options){return executionPlan(tasks,date,options).placements.map(({reason,remaining,...patch})=>patch)}
 export function safeLink(value){try{const u=new URL(value);return ['https:','http:'].includes(u.protocol)&&!u.username&&!u.password?u.href:null}catch{return null}}

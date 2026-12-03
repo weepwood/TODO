@@ -1,4 +1,4 @@
-import {validDate,shiftDay} from './domain.js';
+import {validDate,shiftDay,civilWeekday} from './domain.js';
 import {blockMinutes} from './plan-block.js';
 import {busyRanges,elapsedWindow,uniqueWallInstant,nearestFreeStart} from './time-intervals.js';
 export {wallInstant,uniqueWallInstant} from './time-intervals.js';
@@ -21,7 +21,7 @@ export function previewWeekReflow(data,date,week,days=7,{notBefore=-Infinity}={}
   const moving=new Set(candidates.map(t=>t.id)),schedule=busyRanges(all.filter(t=>!moving.has(t.id))),rows=[];let rejected=null;
   for(const t of candidates){
    let chosen=null;const duration=blockMinutes(t),limit=deadlineEnd(t.deadline)??Infinity;
-   for(const d of dates){if(d<t.date)continue;const hours=week[new Date(d+'T12:00:00').getDay()];if(!hours.enabled)continue;
+   for(const d of dates){if(d<t.date)continue;const hours=week[civilWeekday(d)];if(!hours.enabled)continue;
     const budget=elapsedWindow(schedule,d,hours.start,hours.end);if(!budget)continue;
     const slot=nearestFreeStart(d,budget.free,duration,uniqueWallInstant(t.date,t.time)??+new Date(t.date+'T'+t.time),notBefore,limit);if(slot)chosen={date:d,time:slot.time};
     if(chosen)break;

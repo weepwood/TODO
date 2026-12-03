@@ -1,3 +1,4 @@
+import {useDialogPresence} from '../../design-system/useDialogPresence.js';
 import React,{useState,useRef} from 'react';
 import {ChevronDown} from 'lucide-react';
 import {DateControl} from '../../components/DatePicker.jsx';
@@ -5,9 +6,9 @@ import {Field,Modal} from '../../ui.jsx';
 import {dayKey} from '../../core/domain.js';
 import {validTaskPeriod,periodLabel,periodDays,MAX_PERIOD_DAYS} from '../../core/task-period.js';
 export function TaskPeriod({task,onChange,compact=false}){
- const [open,setOpen]=useState(false),trigger=useRef(null),close=()=>setOpen(false);
+ const [open,setOpen]=useState(false),[session,setSession]=useState(0),trigger=useRef(null),close=()=>setOpen(false);const presence=useDialogPresence(open);
  const value=task.taskPeriod?<span className="task-period-summary" title={periodLabel(task.taskPeriod)}><span>{task.taskPeriod.start.slice(5)}–{task.taskPeriod.end.slice(5)}</span><small>{periodDays(task.taskPeriod)} 天</small></span>:periodLabel(undefined);
- return <><button type="button" ref={trigger} className="property-trigger" aria-label="任务周期" aria-haspopup="dialog" aria-expanded={open} onClick={()=>setOpen(true)}><span>{value}</span><ChevronDown size={14} aria-hidden="true"/></button><Modal open={open} title="任务周期" className="task-period-dialog" sheet={compact} dismissOnOutside={false} onClose={close} onCloseAutoFocus={e=>{e.preventDefault();trigger.current?.focus()}}>{open&&<PeriodEditor task={task} onChange={onChange} close={close}/>}</Modal></>;
+ return <><button type="button" ref={trigger} className="property-trigger" aria-label="任务周期" aria-haspopup="dialog" aria-expanded={open} onClick={()=>{setSession(n=>n+1);setOpen(true)}}><span>{value}</span><ChevronDown size={14} aria-hidden="true"/></button><Modal open={open} onExited={presence.onExited} title="任务周期" className="task-period-dialog" sheet={compact} dismissOnOutside={false} onClose={close} onCloseAutoFocus={e=>{e.preventDefault();trigger.current?.focus()}}>{presence.present&&<PeriodEditor key={session} task={task} onChange={onChange} close={close}/>}</Modal></>;
 }
 function PeriodEditor({task,onChange,close}){
  const [expected]=useState(task.taskPeriod??null),[start,setStart]=useState(task.taskPeriod?.start||task.date||dayKey()),[end,setEnd]=useState(task.taskPeriod?.end||task.date||dayKey());

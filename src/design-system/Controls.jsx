@@ -1,4 +1,3 @@
-import {useSelectionMotion} from './useSelectionMotion.js';
 import {useFieldControl} from './FieldFeedback.jsx';
 import React from 'react';
 import {Search,X,Minus,Plus,Flag,Inbox,Layers,FolderOpen,Circle,Clock,CheckCircle2,SkipForward,Trash2} from 'lucide-react';
@@ -13,8 +12,7 @@ export function Switch({checked,onCheckedChange,className='',...props}){
  return <button {...props} type="button" role="switch" aria-checked={checked} className={'shared-switch '+className} onClick={()=>onCheckedChange(!checked)}><span aria-hidden="true"/></button>
 }
 export function Segmented({options,value,onValueChange,multiple=false,className='',label,as:Container='div',...props}){
- const {rootRef,indicatorRef}=useSelectionMotion({key:value,topology:JSON.stringify(options.map(o=>o.value)),enabled:!multiple});
- return <Container {...props} ref={rootRef} data-selection-track={!multiple?'segment':undefined} className={'shared-segment '+className} aria-label={label} role={Container==='nav'?undefined:'group'}>{!multiple&&<span ref={indicatorRef} className="selection-motion-indicator" aria-hidden="true"><i hidden/></span>}{options.map(o=>{const active=multiple?value.includes(o.value):value===o.value;return <button type="button" key={o.value} aria-pressed={active} disabled={o.disabled} className={active?'chosen':''} onClick={()=>onValueChange(multiple?(active?value.filter(x=>x!==o.value):[...value,o.value]):o.value)}>{o.label}</button>})}</Container>
+ return <Container {...props} className={'shared-segment '+className} aria-label={label} role={Container==='nav'?undefined:'group'}>{options.map(o=>{const active=multiple?value.includes(o.value):value===o.value;return <button type="button" key={o.value} aria-pressed={active} disabled={o.disabled} className={active?'chosen':''} onClick={()=>onValueChange(multiple?(active?value.filter(x=>x!==o.value):[...value,o.value]):o.value)}>{o.label}</button>})}</Container>
 }
 // Draft mode intentionally retains invalid/empty input until the enclosing form validates.
 export function NumberControl({label,min,max,unit,disabled=false,minusDisabled,plusDisabled,onStep,inputProps={},onStepPointerDown}){

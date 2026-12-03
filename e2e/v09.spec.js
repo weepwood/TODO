@@ -1,7 +1,8 @@
+import {openQuickCapture} from './quick-capture-helper.js';
 import {test,expect} from '@playwright/test';
 test('日历任务栏筛选、安排与选定日期联动',async({page})=>{
  const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('/');
- await page.getByRole('button',{name:'新建任务',exact:true}).click();
+ await openQuickCapture(page);
  await page.getByRole('textbox',{name:'快速任务名称'}).fill('未安排事项');await page.getByRole('button',{name:'创建任务',exact:true}).click();
  await page.getByRole('button',{name:'日历',exact:true}).click();await page.getByLabel('联动日期').fill('2026-12-10');
  const agenda=page.getByRole('complementary',{name:'日历任务栏'});await agenda.getByRole('button',{name:'待安排',exact:true}).click();

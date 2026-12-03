@@ -1,3 +1,4 @@
+import {useDialogPresence} from '../design-system/useDialogPresence.js';
 import React,{useRef,useState} from 'react';
 import {SlidersHorizontal} from 'lucide-react';
 import {Modal} from '../ui.jsx';
@@ -6,13 +7,13 @@ import {SmartSelect,SelectOption} from './SmartSelect.jsx';
 import {CALENDAR_LAYER_COLORS,CALENDAR_LIST_COLORS,CALENDAR_EVENT_LIMITS,normalizeCalendarDisplay} from '../core/calendar-display.js';
 
 export function CalendarDisplaySettings({value,available,compact,onSave}){
- const [draft,setDraft]=useState(null),[error,setError]=useState(''),trigger=useRef(null);
- const open=()=>{setDraft(normalizeCalendarDisplay(value));setError('')};
- const close=()=>{setDraft(null);setError('')};
+ const [draft,setDraft]=useState(null),[shown,setShown]=useState(false),[error,setError]=useState(''),trigger=useRef(null);const presence=useDialogPresence(shown);
+ const open=()=>{setDraft(normalizeCalendarDisplay(value));setError('');setShown(true)};
+ const close=()=>setShown(false);
  const patch=p=>setDraft(v=>normalizeCalendarDisplay({...v,...p}));
  const color=(key,v)=>patch({colors:{...draft.colors,[key]:v}});
  return <><button ref={trigger} type="button" className="secondary compact calendar-display-trigger" aria-haspopup="dialog" onClick={open}><SlidersHorizontal size={14}/>显示配置</button>
- {draft&&<Modal open title="日历显示配置" className="task-period-dialog calendar-display-dialog" sheet={compact} dismissOnOutside={false} onClose={close} onCloseAutoFocus={e=>{e.preventDefault();trigger.current?.focus()}}>
+ {draft&&presence.present&&<Modal open={shown} onExited={presence.onExited} title="日历显示配置" className="task-period-dialog calendar-display-dialog" sheet={compact} dismissOnOutside={false} onClose={close} onCloseAutoFocus={e=>{e.preventDefault();trigger.current?.focus()}}>
  <div className="calendar-display-form">
  <div className="calendar-display-field"><strong>事件密度</strong><Segmented label="日历显示密度" value={draft.density} onValueChange={density=>patch({density})} options={[{value:'compact',label:'紧凑'},{value:'standard',label:'标准'},{value:'comfortable',label:'宽松'}]}/><small>调整全天事件行距，不改变定时任务的时间刻度。</small></div>
  <div className="calendar-display-field"><strong>每日日程显示上限</strong><SmartSelect aria-label="每日日程显示上限" value={String(draft.dayMaxEvents)} onValueChange={v=>patch({dayMaxEvents:Number(v)})}>{CALENDAR_EVENT_LIMITS.map(n=><SelectOption key={n} value={String(n)}>{n} 项</SelectOption>)}</SmartSelect><small>适用于月历及周、日视图的全天区域，超出时通过更多入口查看。</small></div>

@@ -1,3 +1,4 @@
+import {useOverlayParentOpen} from '../design-system/overlay-scope.js';
 import {useFieldControl} from '../design-system/FieldFeedback.jsx';
 import {useTransientPopover,popoverGeometry,useAnchoredPopoverMotion} from "../design-system/popover.js";
 import React,{useRef,useState} from 'react';
@@ -8,7 +9,7 @@ import {Check,ChevronDown,ChevronUp} from 'lucide-react';
 export function SelectOption(){return null}
 const encode=value=>'v:'+String(value??'');
 export function SmartSelect({value,onValueChange,children,disabled=false,'aria-label':label,'aria-labelledby':labelledBy,className='',id}){
- const feedback=useFieldControl();
+ const feedback=useFieldControl(),parentOpen=useOverlayParentOpen();
  const options=React.Children.toArray(children).filter(React.isValidElement);
  const selected=options.find(o=>String(o.props.value??'')===String(value??''));
  const placeholder=selected?.props.disabled&&String(value??'')==='';
@@ -23,6 +24,7 @@ export function SmartSelect({value,onValueChange,children,disabled=false,'aria-l
     // Radix restores focus asynchronously. Do not steal an intentional
     // next focus (for example a number input already being edited).
     const active=document.activeElement;
+    if(!parentOpen){e.preventDefault();escaped.current=false;return}
     if(!escaped.current&&active?.isConnected&&active.matches('input:not([type=hidden]),textarea,[contenteditable=true]'))e.preventDefault();
     escaped.current=false;
    }} className="smart-select-content" position="popper" sideOffset={popoverGeometry.sideOffset} collisionPadding={popoverGeometry.collisionPadding}>

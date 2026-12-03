@@ -1,6 +1,7 @@
+import {registerNativeTransitionGuard} from '../services/native-transition.js';
 import {reconcileCustomStatuses} from '../core/task-status.js';
 import {pruneFollowups} from '../core/reminder-followups.js';
-import {useMemo,useRef,useEffect} from 'react';
+import {useMemo,useRef,useEffect,useLayoutEffect} from 'react';
 import {id,dayKey,saveState} from '../core/domain.js';
 import {protectLockedTasks} from '../core/plan-block.js';
 import {recordTaskChanges} from '../core/task-activity.js';
@@ -42,6 +43,7 @@ export function createWorkspacePersister(storage,data,blocked,draft,reportError)
 export function useWorkspacePersistence({storage,data,blocked,storageError,pilot,native,reportError}){
  const draft=useRef({current:data,staged:null});
  draft.current.current=data;
+ useLayoutEffect(()=>{if(native)return registerNativeTransitionGuard(()=>blocked||draft.current.current===draft.current.staged)},[native,blocked]);
  const persist=useMemo(()=>createWorkspacePersister(storage,data,blocked,draft,reportError),[storage,data,blocked,reportError]);
  useEffect(()=>{persist()},[persist]);
  useEffect(()=>{

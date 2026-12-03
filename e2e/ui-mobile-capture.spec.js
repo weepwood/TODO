@@ -1,9 +1,10 @@
+import {openQuickCapture} from './quick-capture-helper.js';
 import {test,expect} from '@playwright/test';
 import {dayKey,shiftDay,initialState,newTask} from '../src/domain.js';
 import {chooseOption} from './select-helper.js';
 test('快速录入属性建议与原解析保存一致',async({page})=>{
  await page.setViewportSize({width:390,height:844});await page.goto('/');
- await page.getByRole('button',{name:'新建任务',exact:true}).click();
+ await openQuickCapture(page);
  const d=page.getByRole('dialog',{name:'快速新建任务'}),input=d.getByRole('textbox',{name:'快速任务名称'});
  await input.fill('阅读');
  const preview=d.getByLabel('录入解析预览');

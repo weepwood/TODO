@@ -12,3 +12,22 @@ test('native queue preserves edits made during in-flight transaction',async()=>{
 test('three-way merge adds independent tasks and merges independent fields',()=>{const b=state(),l={...b,tasks:[{...b.tasks[0],title:'left'},newTask('added left')]},r={...b,tasks:[{...b.tasks[0],notes:'right'},newTask('added right')]};const m=mergeTasks(b,l,r);assert.equal(m.tasks.length,3);assert.equal(m.tasks[0].title,'left');assert.equal(m.tasks[0].notes,'right')});
 test('three-way merge refuses same-field, deletion, recurrence, and top-level conflicts',()=>{const b=state(),l={...b,tasks:[{...b.tasks[0],title:'left'}]},r={...b,tasks:[{...b.tasks[0],title:'right'}]};assert.equal(mergeTasks(b,l,r),null);assert.equal(mergeTasks(b,l,{...b,tasks:[]}),null);assert.equal(mergeTasks(b,l,{...b,tasks:[{...b.tasks[0],repeat:'daily'}]}),null);assert.equal(mergeTasks(b,l,{...r,theme:'dark'}),null)});
 test('baseline hash and revision checked before merge',async()=>{const b=state(),hash=await digest(b),s=createNativeStore({},async()=>{});saveBaseline('a',s,2,hash,b);assert.deepEqual(await loadBaseline('a',s,{revision:2,hash}),b);assert.equal(await loadBaseline('a',s,{revision:3,hash}),null)});
+
+test('仅旧WebView主数据存在时，损坏或缺失主记录不能初始化SQLite',()=>{
+ const valid=JSON.stringify(state());
+ assert.deepEqual(migrationStore(null,null,{[STORAGE_KEY]:valid}),{[STORAGE_KEY]:valid});
+ for(const raw of ['','{','null','{"version":99}'])assert.throws(()=>migrationStore(null,null,{[STORAGE_KEY]:raw}));
+ assert.throws(()=>migrationStore(null,null,{[BACKUP_KEY]:valid}),/主数据缺失/);
+ assert.throws(()=>migrationStore(null,'',{}));
+ assert.deepEqual(migrationStore(null,null,{}),{});
+});
+
+test('Web启动不将空主记录或仅剩恢复备份视为全新空间',async()=>{
+ const {readState}=await import('../src/domain.js'),backup=JSON.stringify(state());
+ const store=values=>({getItem:key=>values[key]??null});
+ assert.deepEqual(readState(store({})),initialState());
+ assert.throws(()=>readState(store({[STORAGE_KEY]:''})));
+ assert.throws(()=>readState(store({[BACKUP_KEY]:backup})),/主数据缺失/);
+ assert.throws(()=>readState(store({[BACKUP_KEY+'-corrupt']:'damaged'})),/主数据缺失/);
+ assert.deepEqual(readState(store({[STORAGE_KEY]:backup,[BACKUP_KEY]:'damaged'})),JSON.parse(backup));
+});

@@ -1,49 +1,5 @@
 export const motion={fast:120,popup:180,selection:200,reorder:200,panel:240,exit:140,ease:'cubic-bezier(.2,.75,.25,1)'};
 
-// Shared selection only; do not lengthen other interaction tokens.
-export const selectionMotion={desktop:280,mobile:420,keyboard:180,reduced:150,lag:.15,compression:.15,keyboardCompression:.10,ease:'cubic-bezier(.32,.72,0,1)'};
-const clamp=t=>Math.min(1,Math.max(0,t));
-const lerp=(a,b,t)=>a+(b-a)*t;
-export function selectionEase(t){
- t=clamp(t);if(t===0||t===1)return t;
- const bez=(u,a,b)=>3*(1-u)**2*u*a+3*(1-u)*u*u*b+u**3;
- let lo=0,hi=1;for(let i=0;i<22;i++){const mid=(lo+hi)/2;if(bez(mid,.32,0)<t)lo=mid;else hi=mid}
- return bez((lo+hi)/2,.72,1);
-}
-export function selectionFrame(from,to,t,{axis='x',compression=selectionMotion.compression}={}){
- t=clamp(t);if(t===0)return {...from};if(t===1)return {...to};
- const vertical=axis==='y',pos=vertical?'y':'x',size=vertical?'h':'w',cross=vertical?'x':'y',crossSize=vertical?'w':'h';
- const forward=to[pos]+to[size]/2>=from[pos]+from[size]/2;
- const lead=selectionEase(t/(1-selectionMotion.lag)),trail=selectionEase((t-selectionMotion.lag)/(1-selectionMotion.lag)),p=selectionEase(t);
- const a=lerp(from[pos],to[pos],forward?trail:lead),b=lerp(from[pos]+from[size],to[pos]+to[size],forward?lead:trail);
- const width=Math.max(1,b-a),crossFull=lerp(from[crossSize],to[crossSize],p),crossActual=Math.max(1,crossFull*(1-compression*Math.sin(Math.PI*t)));
- return {[pos]:a,[size]:width,[cross]:lerp(from[cross],to[cross],p)+(crossFull-crossActual)/2,[crossSize]:crossActual};
-}
-export function selectionKeyframes(from,to,options){
- return Array.from({length:33},(_,i)=>{const offset=i/32,r=selectionFrame(from,to,offset,options);return {offset,transform:'translate('+ (r.x-to.x)+'px, '+(r.y-to.y)+'px) scale('+r.w/to.w+', '+r.h/to.h+')'}});
-}
-
-// Anchored popup parameters are independent from dialog and selection motion.
-export const popoverMotion=Object.freeze({desktop:260,mobile:390,keyboard:160,exitDesktop:233,exitMobile:350,reduced:150,highlight:150,highlightMobile:180,highlightKeyboard:100,stagger:25,ease:'cubic-bezier(.32,.72,0,1)'});
-export function popupOrigin(anchor,target,side='bottom'){
- if(!anchor||!target||![anchor.x,anchor.y,anchor.w,anchor.h,target.x,target.y,target.w,target.h].every(Number.isFinite)||target.w<=0||target.h<=0||anchor.w<=0||anchor.h<=0)return null;
- const w=Math.min(target.w,Math.max(8,anchor.w)),h=Math.min(target.h,Math.max(8,anchor.h));
- // Keep the moving hitbox entirely inside the final surface. In particular
- // an opening pointerdown must never move a menu item over its trigger.
- const x=Math.max(target.x,Math.min(target.x+target.w-w,anchor.x+(anchor.w-w)/2));
- const y=Math.max(target.y,Math.min(target.y+target.h-h,anchor.y+(anchor.h-h)/2));
- return {x:side==='left'?target.x+target.w-w:side==='right'?target.x:x,y:side==='top'?target.y+target.h-h:side==='bottom'?target.y:y,w,h,side};
-}
-export function popupTransform(rect,target){
- return 'translate('+(rect.x-target.x)+'px, '+(rect.y-target.y)+'px) scale('+rect.w/target.w+', '+rect.h/target.h+')';
-}
-export function popupStagger(count,duration,keyboard=false){
- if(keyboard||count<=0)return [];
- const start=Math.round(duration*.5),fade=Math.min(75,Math.round(duration*.35));
- const capacity=Math.max(1,Math.floor((duration-start-fade)/popoverMotion.stagger)+1);
- return Array.from({length:Math.min(count,capacity,8)},(_,i)=>({delay:start+i*popoverMotion.stagger,duration:fade}));
-}
-
 // List-only bounded paths. Samples are linear WAAPI segments; carrying the
 // current segment's velocity preserves the direction of an interrupted move.
 export const taskListMotion=Object.freeze({limit:80,maxDistance:480,maxExits:4,enter:180,exit:150,min:200,max:340,samples:32});

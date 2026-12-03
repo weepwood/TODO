@@ -1,3 +1,4 @@
+import {openQuickCapture} from './quick-capture-helper.js';
 import {test,expect,devices} from '@playwright/test';
 test('紧凑工具栏、底部录入、选择模式和任务完成反馈',async({browser})=>{
  const ctx=await browser.newContext({...devices['Pixel 7'],baseURL:'http://127.0.0.1:4178'});
@@ -5,7 +6,7 @@ test('紧凑工具栏、底部录入、选择模式和任务完成反馈',async(
  const page=await ctx.newPage();await page.goto('/');
  await expect(page.locator('.mobile-toolbar-title')).toHaveText('今天');
  await expect(page.getByRole('button',{name:'工作台操作'})).toBeVisible();
- await page.getByRole('button',{name:'新建任务',exact:true}).click();
+ await openQuickCapture(page);
  const capture=page.getByRole('dialog',{name:'快速新建任务'});
  await expect(capture).toBeVisible();
  await capture.getByRole('textbox',{name:'快速任务名称'}).fill('移动操作验收');

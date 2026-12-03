@@ -72,6 +72,14 @@ test('账号隔离、双设备拉取、离线修改与冲突保护（模拟 API�
   await expect(b.page.locator('.conflict-preview')).toContainText('设备 A 冲突内容');
   await b.page.getByText('同步日志（本机）',{exact:true}).click();
   await expect(b.page.locator('.sync-diagnostics').filter({hasText:'同步日志（本机）'})).toContainText('检测到冲突');
+  // A local edit after the conflict was discovered invalidates the old confirmation.
+  await b.page.keyboard.press('Escape');
+  await b.page.getByRole('textbox',{name:'任务备注'}).fill('冲突期间新增的备注');
+  await b.page.getByRole('button',{name:'设置',exact:true}).click();
+  const oldRevision=row.revision;
+  b.page.once('dialog',d=>d.accept());await b.page.getByRole('button',{name:'保留本地并上传'}).click();
+  await expect(b.page.locator('.sync-footer')).toContainText('同步内容已变化，请重新确认',{timeout:12000});
+  expect(row.revision).toBe(oldRevision);
   forceRace=true;
   b.page.once('dialog',d=>d.accept());await b.page.getByRole('button',{name:'保留本地并上传'}).click();
   await expect(b.page.locator('.sync-footer')).toContainText('云端版本已变化，请重新确认',{timeout:12000});
@@ -201,4 +209,38 @@ test('账号隔离、双设备拉取、离线修改与冲突保护（模拟 API�
 
 
  }finally{await Promise.all(contexts.map(c=>c.close()))}
+});
+
+test('云端主快照已保存但同步元数据失败时，界面不能保留旧的可编辑数据',async({browser})=>{
+ const {initialState,newTask,dayKey}=await import('../src/domain.js');
+ const expires=Math.floor(Date.now()/1000)+3600,token=encode({alg:'HS256',typ:'JWT'})+'.'+encode({sub:uid,exp:expires,role:'authenticated'})+'.mock';
+ const session={access_token:token,refresh_token:'mock-refresh',token_type:'bearer',expires_in:3600,expires_at:expires,user:{id:uid,email:'test@example.invalid',aud:'authenticated',role:'authenticated',app_metadata:{},user_metadata:{},created_at:new Date().toISOString()}};
+ const state={...initialState(),tasks:[newTask('已下载的云端任务','inbox',dayKey(),'remote-task')]};
+ const ctx=await browser.newContext();
+ try{
+  await ctx.routeWebSocket('**/realtime/v1/websocket**',ws=>ws.close());
+  await ctx.addInitScript(({key,session,uid})=>{
+   localStorage.setItem(key,JSON.stringify(session));window.failMeta=true;
+   const set=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){
+    if(window.failMeta&&k==='todo-account:'+uid+':todo-cloud-meta')throw new DOMException('injected meta quota','QuotaExceededError');
+    return set.call(this,k,v)
+   };
+  },{key,session,uid});
+  let writes=0;
+  await ctx.route(host+'/**',async route=>{
+   const req=route.request(),url=new URL(req.url());
+   if(url.pathname==='/auth/v1/user')return route.fulfill({json:session.user});
+   if(url.pathname.endsWith('/todo_workspaces')&&req.method()==='GET')return route.fulfill({json:[{user_id:uid,revision:1,state,updated_at:new Date().toISOString()}]});
+   if(req.method()!=='GET')writes++;
+   return route.fulfill({status:404,json:{message:'isolated mock'}});
+  });
+  const page=await ctx.newPage();await page.goto('/');
+  await expect(page.locator('.sync-footer')).toContainText('同步失败');
+  await expect(page.locator('.task-body').filter({hasText:'已下载的云端任务'})).toBeVisible();
+  const disk=()=>page.evaluate(uid=>JSON.parse(localStorage.getItem('todo-account:'+uid+':todo-workbench-v1')).tasks.map(t=>t.title),uid);
+  expect(await disk()).toEqual(['已下载的云端任务']);
+  await page.getByRole('textbox',{name:'新任务名称'}).fill('元数据失败后的新任务');await page.getByRole('button',{name:'添加',exact:true}).click();
+  await expect.poll(disk).toEqual(['已下载的云端任务','元数据失败后的新任务']);
+  expect(writes).toBe(0);
+ }finally{await ctx.close()}
 });

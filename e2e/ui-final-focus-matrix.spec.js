@@ -7,7 +7,7 @@ test('详情退出期间打开新浮层不会夺取焦点',async({page})=>{
  await page.emulateMedia({reducedMotion:'no-preference'});await page.goto('/');
  await page.locator('.task-body').filter({hasText:'焦点交接测试'}).click();
  await expect(page.getByRole('complementary',{name:'任务详情'})).toBeVisible();
- await page.evaluate(()=>{window.__focusAfterExit=[];document.addEventListener('focusin',e=>{window.__focusAfterExit.push({row:!!e.target.closest('.task-body'),dialog:!!e.target.closest('[role=dialog]')})});const close=document.querySelector('.detail-header button');close.focus();close.click();const quick=document.querySelector('.toolbar-add');quick.focus();quick.click()});
+ await page.evaluate(()=>{window.__focusAfterExit=[];document.addEventListener('focusin',e=>{window.__focusAfterExit.push({row:!!e.target.closest('.task-body'),dialog:!!e.target.closest('[role=dialog]')})});const close=document.querySelector('.detail-header button');close.focus();close.click();window.dispatchEvent(new KeyboardEvent('keydown',{key:'n',ctrlKey:true,bubbles:true,cancelable:true}))});
  const dialog=page.getByRole('dialog',{name:'快速新建任务'});await expect(dialog.getByRole('textbox',{name:'快速任务名称'})).toBeFocused();await page.waitForTimeout(260);
  await expect(dialog.getByRole('textbox',{name:'快速任务名称'})).toBeFocused();expect(await page.evaluate(()=>window.__focusAfterExit.some(e=>e.row))).toBe(false);
  await dialog.getByRole('button',{name:'关闭',exact:true}).click();await expect(dialog).toHaveCount(0);

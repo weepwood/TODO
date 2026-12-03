@@ -14,8 +14,9 @@
 .dropdown-item[data-disabled]{opacity:.45}
 .dropdown-separator{height:1px;background:var(--line);margin:var(--space-1) 0}
 .smart-select-content,.dropdown,.date-popover,.time-picker-popover,.datetime-popover,.color-picker-popover{border-radius:var(--popup-radius)}
-.smart-select-content .smart-select-viewport,.dropdown{padding:var(--space-1)}
-.smart-select-option,.dropdown-item{min-height:var(--control-height);border-radius:var(--radius-control);margin:0 0 2px}
+.smart-select-content .smart-select-viewport{padding:0}
+.dropdown{padding:var(--space-1)}
+.smart-select-option,.dropdown-item{min-height:var(--control-height);border-radius:var(--radius-control);margin:0}
 .smart-select-option:last-child,.dropdown-item:last-child{margin-bottom:0}
 .smart-select-option[data-state=checked]{background:var(--active)}
 .smart-select-option[data-state=checked][data-highlighted]{background:var(--active);outline:1px solid var(--accent);outline-offset:-1px}
@@ -35,25 +36,25 @@
 @media(max-width:600px){.dialog.structured-dialog{max-height:calc(100dvh - 24px);padding:var(--space-3)}.dialog.structured-dialog>.dialog-actions>button{flex:1;min-width:0;white-space:normal}.dialog.structured-dialog>.dialog-body{scrollbar-gutter:auto}}
 
 /* Exiting portals must not capture a new pointer during dialog handoff. */
-.overlay[data-state=closed],.dialog[data-state=closed]{pointer-events:none}
+.overlay[data-state=closed],.dialog[data-state=closed]{pointer-events:none!important}
 
-/* Only a pointer toggle of the same nonmodal trigger retains its exit.
-   Modal menu/Select and all other dismissals release Radix immediately. */
+/* One actual surface, short opacity transitions, no decorative copies.
+   Closed descendants release immediately when their owner closes. */
 [data-anchored-popup][data-state=closed]{pointer-events:none!important}
-[data-anchored-popup][data-popup-exit=true][data-state=closed]{transform-origin:0 0;animation:anchored-popup-exit var(--popup-exit-duration,233ms) cubic-bezier(.32,.72,0,1) both}
-@keyframes anchored-popup-exit{from{transform:var(--popup-close-from,none)}to{transform:var(--popup-close-to,none)}}
-[data-anchored-popup][data-popup-exit=true][data-state=closed]>*{animation:anchored-popup-content-exit 80ms ease both}
-@keyframes anchored-popup-content-exit{from{opacity:var(--popup-exit-opacity,1)}to{opacity:0}}
-[data-anchored-popup][data-state=closed] [data-popup-exit-item]{opacity:var(--popup-exit-opacity,1)}
-[data-anchored-popup][data-menu-highlight-moving=true]{position:relative;isolation:isolate}
-.menu-motion-highlight{position:absolute;pointer-events:none;z-index:0;transform-origin:0 0}
-[data-menu-highlight-moving=true] :is([role=menuitem],[role=menuitemradio],[role=menuitemcheckbox],[role=option]){position:relative;z-index:1}
-[data-menu-highlight-moving=true] [data-menu-motion-target=true]:not([data-state=checked]){background:transparent!important}
-@media(prefers-reduced-motion:reduce){
- [data-anchored-popup][data-popup-exit=true][data-state=closed]{animation:anchored-popup-fade 150ms ease both}
- [data-anchored-popup][data-popup-exit=true][data-state=closed]>*{animation:none}
- @keyframes anchored-popup-fade{to{opacity:0}}
+@media(prefers-reduced-motion:no-preference){
+ [data-anchored-popup][data-state=open]{animation:overlay-fade-in 100ms ease-out both}
+ [data-anchored-popup][data-popup-fade-exit=true][data-state=closed]{animation:overlay-fade-out 100ms ease-in both}
+ @keyframes overlay-fade-in{from{opacity:.35}to{opacity:1}}
+ @keyframes overlay-fade-out{from{opacity:1}to{opacity:0}}
 }
+[data-anchored-popup][data-overlay-parent-closed=true]{animation:none!important;visibility:hidden!important;pointer-events:none!important}
+@media(prefers-reduced-motion:reduce){[data-anchored-popup]{animation:none!important}}
 
-.anchored-popup-surface{position:absolute;box-sizing:border-box;pointer-events:none;z-index:0;transform-origin:0 0}
-[data-anchored-popup][data-popup-surface=true]{position:relative;background-color:transparent!important;border-color:transparent!important;box-shadow:none!important}
+/* A dialog handoff must not paint the outgoing surface above the next one.
+   Keep its animation name intact so Radix receives its end event. */
+:is(.dialog,.overlay)[data-state=closed][data-dialog-handoff=true]{visibility:hidden!important;pointer-events:none!important}
+@media(prefers-reduced-motion:no-preference){
+ .dialog:not([data-sheet=true]):not(.settings-dialog)[data-state=open]{animation:overlay-fade-in 100ms ease-out both}
+ .dialog:not([data-sheet=true]):not(.settings-dialog)[data-state=closed]{animation:overlay-fade-out 100ms ease-in both}
+ .overlay[data-state=closed]{animation:overlay-fade-out 100ms ease-in both}
+}

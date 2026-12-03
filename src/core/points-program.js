@@ -1,5 +1,5 @@
 import {MAX_POINTS,validPoints,summarizePoints} from './points.js';
-import {dayKey,shiftDay,validDate} from './domain.js';
+import {dayKey,shiftDay,validDate,civilWeekday} from './domain.js';
 export const GOAL_KEYS=['daily','weekly','monthly'];
 export const MAX_REWARDS=100,MAX_REDEMPTIONS=10000;
 const object=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
@@ -47,7 +47,7 @@ export function refundReward(state,requestId,at){
  return {...state,pointsProgram:{...p,redemptions:p.redemptions.map(x=>x.id===requestId?{...x,refundedAt:at}:x)}};
 }
 export function goalProgress(tasks,today,goals){
- const monday=shiftDay(today,-((new Date(today+'T12:00:00').getDay()+6)%7));
+ const monday=shiftDay(today,-((civilWeekday(today)+6)%7));
  const starts={daily:today,weekly:monday,monthly:today.slice(0,7)+'-01'};
  return GOAL_KEYS.map(key=>({key,target:goals[key],net:summarizePoints(tasks,{since:starts[key],today}).period.net,since:starts[key]}));
 }

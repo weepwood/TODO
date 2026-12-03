@@ -1,3 +1,4 @@
+import {openQuickCapture} from './quick-capture-helper.js';
 import {chooseOption} from './select-helper.js';
 import {test,expect} from '@playwright/test';
 test('行内标题编辑、取消、复制与跨清单移动',async({page})=>{
@@ -14,7 +15,7 @@ test('行内标题编辑、取消、复制与跨清单移动',async({page})=>{
  await copy.click({button:'right'});await page.getByRole('menuitem',{name:'移动到清单'}).click();await chooseOption(page.getByLabel('移动目标清单'),'work');await page.getByRole('button',{name:'确认移动'}).click();await expect(copy).toBeVisible();await expect(page.locator('.nav-row.active')).toContainText('工作');
 });
 test('快速录入解析预览与语义弹窗',async({page})=>{
- await page.goto('/');await page.getByRole('button',{name:'新建任务',exact:true}).click();
+ await page.goto('/');await openQuickCapture(page);
  await page.getByLabel('快速任务名称').fill('查看项目 明天 09:30 !2');
  await expect(page.getByLabel('录入解析预览')).toContainText('查看项目');await expect(page.getByLabel('录入解析预览')).toContainText('09:30');
  const dialog=page.getByRole('dialog',{name:'快速新建任务'});

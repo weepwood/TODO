@@ -20,6 +20,12 @@
  --popup-z-control:1200;
  --popup-z-date:1300;
  --control-touch-height:44px;
+ --switch-width:44px;
+ --switch-height:26px;
+ --switch-thumb:22px;
+ --switch-travel:18px;
+ --switch-off:var(--muted);
+ --switch-thumb-color:#fff;
  --row-gap:var(--space-1);
  --task-row-height:48px;
  --task-row-padding:7px;
@@ -40,6 +46,9 @@
  --surface-gap:var(--space-3);
  --surface-shadow:0 1px 2px #1820330a;
  --control-border:1px solid var(--line);
+ --action-surface:var(--hover);
+ --action-hover:color-mix(in srgb,var(--hover) 93%,var(--text) 7%);
+ --quiet-separator:color-mix(in srgb,var(--line) 65%,transparent);
 }
 :root[data-theme=dark]{--surface-shadow:0 1px 2px #0003}
 @media(prefers-color-scheme:dark){:root[data-theme=system]{--surface-shadow:0 1px 2px #0003}}

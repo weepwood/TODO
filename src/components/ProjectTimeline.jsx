@@ -30,22 +30,23 @@ function Pager({page,onChange,label}){
 export default function ProjectTimeline({data,today,select,selected,showPeriods,showProgress,storage,compact,blocked,onPeriodChange}){
  const [prefs,setPrefs]=useState(()=>readTimelinePreferences(storage)),[prefsError,setPrefsError]=useState(false);
  const [start,setStart]=useState(()=>timelineStartFor(shiftDay(today,-7),prefs.scale)||today),[listId,setListId]=useState(''),[page,setPage]=useState(0),[unPage,setUnPage]=useState(0);
- const [editing,setEditing]=useState(false),[draft,setDraft]=useState(null),[receipt,setReceipt]=useState(null),[notice,setNotice]=useState('');
- const [relationFocus,setRelationFocus]=useState(null),[milestoneDraft,setMilestoneDraft]=useState(null);
- const milestoneTrigger=useRef(null),milestoneToggle=useRef(null);
- const openMilestone=(taskId,date,trigger)=>{milestoneTrigger.current=trigger;setMilestoneDraft({taskId,date})};
+ const [editing,setEditing]=useState(false),[draft,setDraft]=useState(null),[periodOpen,setPeriodOpen]=useState(false),[periodSession,setPeriodSession]=useState(0),[receipt,setReceipt]=useState(null),[notice,setNotice]=useState('');
+ const [relationFocus,setRelationFocus]=useState(null),[milestoneDraft,setMilestoneDraft]=useState(null),[milestoneOpen,setMilestoneOpen]=useState(false),[milestoneSession,setMilestoneSession]=useState(0);
+ const milestoneTrigger=useRef(null),milestoneToggle=useRef(null),dialogState=useRef(null);dialogState.current={periodOpen,periodSession,milestoneOpen,milestoneSession};
+ const openMilestone=(taskId,date,trigger)=>{milestoneTrigger.current=trigger;setMilestoneSession(n=>n+1);setMilestoneDraft({taskId,date});setMilestoneOpen(true)};
  const restoreMilestoneFocus=()=>{const trigger=milestoneTrigger.current,settings=milestoneToggle.current?.closest('details');(trigger?.isConnected?trigger:settings?.open?milestoneToggle.current?.querySelector('input'):settings?.querySelector('summary'))?.focus()};
  const scroll=useRef(null),restoreAnchor=useRef(null),editToggle=useRef(null),focusTask=useRef(null),lastSaved=useRef(null),scope=data.lists.some(l=>l.id===listId)?listId:'';
  const completed=prefs.completed;
  const days=TIMELINE_SCALES[prefs.scale].days,width=timelineDayWidth(prefs);
  const window=useMemo(()=>timelineWindow(timelineStartFor(start,prefs.scale),days),[start,prefs.scale,days]);
  const canEdit=showPeriods&&!blocked&&editing;
- const drag=useTimelineDrag({scroll,width,enabled:canEdit&&!draft,onDrop:next=>{focusTask.current=next.id;setDraft(next)}});
- const openPeriod=t=>{if(!canEdit||!timelinePeriodEditable(t))return;focusTask.current=t.id;setDraft({id:t.id,expected:timelinePeriodSnapshot(t),period:timelinePeriodDraft(t,today)})};
+ const drag=useTimelineDrag({scroll,width,enabled:canEdit&&!draft,onDrop:next=>{focusTask.current=next.id;setPeriodSession(n=>n+1);setDraft(next);setPeriodOpen(true)}});
+ const openPeriod=t=>{if(!canEdit||!timelinePeriodEditable(t))return;focusTask.current=t.id;setPeriodSession(n=>n+1);setDraft({id:t.id,expected:timelinePeriodSnapshot(t),period:timelinePeriodDraft(t,today)});setPeriodOpen(true)};
  const restoreFocus=()=>{const row=Array.from(scroll.current?.querySelectorAll('[data-timeline-edit]')||[]).find(el=>el.dataset.timelineEdit===focusTask.current);(row||editToggle.current)?.focus()};
- const savePeriod=(id,period,expected)=>{if(!canEdit)return;onPeriodChange(id,period,expected);setReceipt({id,period});setDraft(null)};
+ const savePeriod=(id,period,expected)=>{if(!canEdit)return;onPeriodChange(id,period,expected);setReceipt({id,period});setPeriodOpen(false)};
  useEffect(()=>{const matches=r=>sameRecord(data.tasks.find(t=>t.id===r.id)?.taskPeriod,r.period);if(receipt){const ok=matches(receipt);lastSaved.current=ok?receipt:null;setNotice(ok?'周期已更新，可使用撤销恢复。':'未确认修改，任务可能已变化。');setReceipt(null)}else if(lastSaved.current&&!matches(lastSaved.current)){lastSaved.current=null;setNotice('')}},[receipt,data.tasks]);
- useEffect(()=>{if(!showPeriods||blocked){setEditing(false);setDraft(null)}},[showPeriods,blocked]);
+ useEffect(()=>{if(!showPeriods||blocked)setEditing(false)},[showPeriods,blocked]);
+ useEffect(()=>{if(!canEdit){setPeriodOpen(false);setDraft(null)}if(!prefs.showMilestones||canEdit){setMilestoneOpen(false);setMilestoneDraft(null)}},[canEdit,prefs.showMilestones]);
  const ticks=useMemo(()=>timelineTicks(window,prefs.scale,today),[window,prefs.scale,today]);
  useLayoutEffect(()=>{const anchor=restoreAnchor.current;restoreAnchor.current=null;if(anchor&&scroll.current)scroll.current.scrollLeft=timelineScrollFor(window,anchor,width)},[window,width]);
  const result=useMemo(()=>timelineProjection(data.tasks,window,{listId:scope,completed,periods:showPeriods,progress:showProgress}),[data.tasks,window,scope,completed,showPeriods,showProgress]);
@@ -78,7 +79,7 @@ export default function ProjectTimeline({data,today,select,selected,showPeriods,
   if(next.phases!==prefs.phases||next.completed!==prefs.completed)setPage(0);
   if(next.completed!==prefs.completed)setUnPage(0);
   if(next.dependencies!==prefs.dependencies)setRelationFocus(null);
-  if(!next.showMilestones)setMilestoneDraft(null);
+  if(!next.showMilestones){setMilestoneOpen(false);setMilestoneDraft(null)}
   if(next.scale!==prefs.scale){setStart(timelineStartFor(anchor.date,next.scale));setPage(0)}
   setPrefs(next);return true;
  };
@@ -129,7 +130,7 @@ export default function ProjectTimeline({data,today,select,selected,showPeriods,
  <Pager page={visible} onChange={setPage} label="时间线任务"/>
  {cpm?.state==='ready'&&<TimelineCPMDetails key={'cpm-detail:'+scope} analysis={cpm} select={select}/>}
  {result.unscheduled.length>0&&<details className="timeline-unscheduled"><summary>未安排任务 · {result.unscheduled.length} 项</summary><div>{unscheduled.rows.map(t=><div className="timeline-unplanned-row" key={t.id}><button type="button" className="secondary timeline-unplanned-task" onClick={()=>select(t.id)}><span>{t.title}</span><small>{lists.get(t.listId)?.name||'未归属清单'}</small></button>{prefs.showMilestones&&!canEdit&&<button type="button" className="icon-button timeline-milestone-button" aria-label={'设置里程碑 '+t.title} aria-pressed={markMap.has(t.id)} onClick={e=>openMilestone(t.id,markMap.get(t.id)?.date||today,e.currentTarget)}><Diamond size={14}/></button>}</div>)}</div><Pager page={unscheduled} onChange={setUnPage} label="未安排任务"/></details>}
- {prefs.showMilestones&&!canEdit&&<MilestoneManager marks={prefs.milestones} tasks={data.tasks} scope={scope} today={today} compact={compact} draft={milestoneDraft} onClose={()=>setMilestoneDraft(null)} onOpen={openMilestone} onRestoreFocus={restoreMilestoneFocus} onChange={milestones=>changePreferences({milestones})}/>}
- {draft&&<TimelinePeriodDialog key={draft.id} draft={draft} task={data.tasks.find(t=>t.id===draft.id)} blocked={!canEdit} compact={compact} onClose={()=>setDraft(null)} onApply={savePeriod} onRestoreFocus={restoreFocus}/>}
+ {prefs.showMilestones&&!canEdit&&<MilestoneManager marks={prefs.milestones} tasks={data.tasks} scope={scope} today={today} compact={compact} draft={milestoneDraft} open={milestoneOpen} session={milestoneSession} onExited={()=>{if(!dialogState.current.milestoneOpen&&dialogState.current.milestoneSession===milestoneSession)setMilestoneDraft(null)}} onClose={()=>setMilestoneOpen(false)} onOpen={openMilestone} onRestoreFocus={restoreMilestoneFocus} onChange={milestones=>changePreferences({milestones})}/>}
+ {draft&&canEdit&&<TimelinePeriodDialog key={periodSession} open={periodOpen} onExited={()=>{if(!dialogState.current.periodOpen&&dialogState.current.periodSession===periodSession)setDraft(null)}} draft={draft} task={data.tasks.find(t=>t.id===draft.id)} blocked={!canEdit} compact={compact} onClose={()=>setPeriodOpen(false)} onApply={savePeriod} onRestoreFocus={restoreFocus}/>}
  </div>;
 }

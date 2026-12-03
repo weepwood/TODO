@@ -1,3 +1,4 @@
+import {useDialogPresence} from '../design-system/useDialogPresence.js';
 import {habitActive} from '../core/habit-lifecycle.js';
 import React,{useState,useMemo} from 'react';
 import {Plus,ChevronLeft,ChevronRight} from 'lucide-react';
@@ -10,6 +11,7 @@ import './quantity-habit.css';
 
 export function QuantityHabit({habit,date,today,update,sessions=[],compact=false}){
  const [open,setOpen]=useState(false),[selected,setSelected]=useState(date),[amount,setAmount]=useState(habit.quantity.step);
+ const presence=useDialogPresence(open);
  const [goal,setGoal]=useState(habitTargetAt(habit,today)),[expected,setExpected]=useState(null);
  const [month,setMonth]=useState(date.slice(0,7));
  const q=habit.quantity,totals=useMemo(()=>habitTotals(habit),[q]),total=totals.get(date)||0,target=habitTargetAt(habit,date),selectedTarget=habitTargetAt(habit,selected);
@@ -21,7 +23,7 @@ export function QuantityHabit({habit,date,today,update,sessions=[],compact=false
  return <div className={'quantity-habit'+(compact?' compact':'')}>
   <div className="quantity-habit-summary"><span>{total} / {target} {q.unit}</span><progress aria-label={habit.name+' 当日目标'} max={target} value={Math.min(total,target)}/></div>
   <div className="quantity-habit-actions"><button type="button" className="secondary compact" aria-label={habit.name+' 增加 '+q.step+' '+q.unit} disabled={!active||!habitActive(habit,date)||date<q.startedOn||date>today||q.records.length>=MAX_HABIT_LOGS} onClick={()=>add(date,q.step)}><Plus size={14}/> {q.step} {q.unit}</button><button type="button" className="text-link" onClick={()=>show(date)}>记录详情</button></div>
-  {open&&<Modal open onClose={()=>setOpen(false)} title={habit.name+' · 定量记录'}>
+  {presence.present&&<Modal open={open} onExited={presence.onExited} onClose={()=>setOpen(false)} title={habit.name+' · 定量记录'}>
    <div className="quantity-month-nav"><button className="icon-button" aria-label="上一月" disabled={month<=q.startedOn.slice(0,7)} onClick={()=>moveMonth(-1)}><ChevronLeft size={18}/></button><strong>{month}</strong><button className="icon-button" aria-label="下一月" disabled={month>=today.slice(0,7)} onClick={()=>moveMonth(1)}><ChevronRight size={18}/></button></div>
    <div className="quantity-month-grid" aria-label="月度打卡日历">{['一','二','三','四','五','六','日'].map(v=><small key={v}>{v}</small>)}{monthDays(+month.slice(0,4),+month.slice(5)).map((d,i)=>d?<button type="button" key={d} disabled={d<q.startedOn||d>today} aria-label={d+' '+(totals.get(d)||0)+' '+q.unit+(!habitActive(habit,d)?' 非活动日':isHabitRest(habit,d)?' 休息日':'')} aria-pressed={selected===d} data-level={(totals.get(d)||0)>=habitTargetAt(habit,d)?'done':totals.has(d)?'partial':!habitActive(habit,d)||isHabitRest(habit,d)?'rest':'empty'} onClick={()=>setSelected(d)}>{+d.slice(8)}</button>:<span key={'empty'+i}/>)}</div>
    <p className="muted small">已达标 {habit.days.filter(d=>d.startsWith(month)).length} 天 · 部分记录 {Array.from(totals).filter(([d,v])=>d.startsWith(month)&&v<habitTargetAt(habit,d)).length} 天</p>

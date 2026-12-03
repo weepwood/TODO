@@ -1,3 +1,4 @@
+export const validInstant=value=>typeof value==='number'&&Number.isFinite(new Date(value).getTime());
 const MINUTE=60000;
 export const localDate=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 export function wallInstant(date,time){

@@ -95,3 +95,28 @@ test('试验 UI 异步写入中止时保留草稿并可恢复',async({page})=>{
  await page.evaluate(()=>window.__pilotAbort=false);await alert.getByRole('button',{name:'重试保存'}).click();await expect(alert).toHaveCount(0);await expect(page.getByText('IndexedDB 已保存',{exact:false})).toBeVisible();expect(await read()).toBe(4);expect(await page.evaluate(key=>localStorage.getItem(key),STORAGE_KEY)).toBe(legacy);
  expect(await page.evaluate(()=>{const e=new Event('beforeunload',{cancelable:true});window.dispatchEvent(e);return e.defaultPrevented})).toBe(false);
 });
+
+test('旧客户端在IndexedDB写事务排队后修改源，迁移和提交都必须拒绝',async({page})=>{
+ await probe(page);
+ const raw=JSON.stringify(fixture(3)),other=JSON.stringify(fixture(4));
+ const result=await page.evaluate(async({raw,other,key,modulePath})=>{
+  const m=await import(modulePath),db=await m.openPilotDatabase();
+  localStorage.setItem(key,raw);
+  const original=db.transaction.bind(db);
+  let mutate=true;
+  db.transaction=(...args)=>{const tx=original(...args);if(mutate&&args[1]==='readwrite'){
+   mutate=false;const objectStore=tx.objectStore.bind(tx);
+   tx.objectStore=name=>{const store=objectStore(name),get=store.get.bind(store);
+    store.get=(...keys)=>{const request=get(...keys);request.addEventListener('success',()=>localStorage.setItem(key,other),{once:true});return request};return store};
+  }return tx};
+  try{
+   let migrationRejected=false;try{await m.loadOrMigrate(db,localStorage)}catch{migrationRejected=true}
+   const empty=await m.readRawPilotRecord(db);localStorage.setItem(key,raw);
+   const s=await m.createWebPilotStore(db,localStorage),before=await s.readCommitted();
+   mutate=true;s.setItem(key,JSON.stringify({...JSON.parse(raw),theme:'dark'}));
+   const saved=await s.flush(),after=await s.readCommitted();
+   return {migrationRejected,empty:empty===null,saved,revision:after.revision,before:before.revision,legacy:localStorage.getItem(key)===other,draft:s.getItem(key)!==raw,pending:s.getStatus().pending};
+  }finally{db.close()}
+ },{raw,other,key:STORAGE_KEY,modulePath});
+ expect(result).toEqual({migrationRejected:true,empty:true,saved:false,revision:1,before:1,legacy:true,draft:true,pending:true});
+});

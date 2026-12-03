@@ -6,7 +6,7 @@ import {TimeControl} from '../../components/TimeControl.jsx';
 import {ScheduleOption,ScheduleSubpanel,ScheduleFlyout,useSideSchedule} from '../../components/ScheduleOption.jsx';
 import {ReminderFields,RecurrenceFields} from '../../task-fields.jsx';
 import {scheduleSnapshot,scheduleChanges,reminderBefore,repeatLabel} from '../../core/task-schedule.js';
-export function TaskScheduleDialog({task,onClose,onSave,seriesLocked=false}){
+export function TaskScheduleDialog({task,onClose,onSave,open=true,onExited,seriesLocked=false}){
  const [original]=useState(task),[draft,setDraft]=useState(()=>scheduleSnapshot(task)),[view,setView]=useState('date'),[error,setError]=useState('');
  const wide=useSideSchedule();
  const staged={...original,...draft};
@@ -20,7 +20,7 @@ export function TaskScheduleDialog({task,onClose,onSave,seriesLocked=false}){
   {key:'repeat',title:'重复规则',icon:Repeat,label:'重复',value:repeatLabel(draft),active:draft.repeat!=='none',content:<>{seriesLocked?<p className="muted small">系列已暂停或存在冲突，请先在系列管理中处理。</p>:<RecurrenceFields task={staged} patch={patch}/>}<p className="muted small">仅修改当前待办及其后续生成规则，不修改历史实例。</p></>}
  ];
  const selected=sections.find(s=>s.key===view);
- return <Modal open onClose={onClose} title="选择日期" className="task-date-dialog task-schedule-dialog">
+ return <Modal open={open} onExited={onExited} onClose={onClose} title="选择日期" className="task-date-dialog task-schedule-dialog">
   <div hidden={!wide&&view!=='date'}><DatePicker inline selectionOnly required={draft.repeat!=='none'||original.repeat!=='none'} label="计划日期" value={draft.date} onChange={date=>patch({date,anchor:date?Number(date.slice(-2)):null})}/>
    <div className="schedule-options">{sections.map(({key,title,content,...option})=>wide?<ScheduleFlyout key={key} open={view===key} onOpenChange={open=>setView(v=>open?key:v===key?'date':v)} label={title} option={<ScheduleOption {...option}/>}>{content}</ScheduleFlyout>:<ScheduleOption key={key} {...option} onClick={()=>setView(key)}/>)}</div>
   </div>

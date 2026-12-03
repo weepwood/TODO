@@ -30,13 +30,10 @@ export async function requireCommittedStorage(storage){
 }
 export async function prepareSyncSnapshot(storage,snapshot,isCurrent){
  if(!isCurrent())return false;
- if(storage.flush){
-  const raw=JSON.stringify(snapshot);
-  if(storage.getItem(STORAGE_KEY)!==raw)return false;
-  await requireCommittedStorage(storage);
-  if(storage.getItem(STORAGE_KEY)!==raw)return false;
- }
- return isCurrent();
+ const raw=JSON.stringify(snapshot);
+ if(storage.getItem(STORAGE_KEY)!==raw)return false;
+ if(storage.flush)await requireCommittedStorage(storage);
+ return storage.getItem(STORAGE_KEY)===raw&&isCurrent();
 }
 
 // Gate account changes while a cloud request is in flight or local data is

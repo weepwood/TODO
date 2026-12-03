@@ -18,7 +18,7 @@
 .calendar-year-legend{display:inline-flex;gap:3px;vertical-align:middle;margin-inline:6px}
 .calendar-year-legend i{width:12px;height:12px;border:1px solid var(--line);border-radius:3px}
 :is(.calendar-main,.calendar-event-popover) .workspace-event-forecast{border-style:dashed;opacity:.78}
-@media(max-width:860px){.calendar-year-grid button{min-height:36px}.calendar-productivity-controls{gap:6px}.calendar-productivity-controls .calendar-filter{flex:1 1 96px}}
+@media(max-width:860px){.calendar-year-grid button{min-height:36px}.calendar-productivity-controls{gap:6px}.calendar-productivity-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.calendar-productivity-controls .calendar-filter{min-width:0}.calendar-productivity-controls>:is(button,.calendar-filter){width:100%;min-width:0}.calendar-productivity-controls .calendar-filter button{width:100%}.calendar-productivity-controls>button{white-space:normal;min-height:44px}.calendar-productivity-controls .calendar-layers{grid-column:1/-1}}
 :is(.calendar-main,.calendar-event-popover) .workspace-event-period{border-style:dashed;opacity:.86}
 :is(.calendar-main,.calendar-event-popover) .workspace-event-period{opacity:1;background:color-mix(in srgb,var(--block-color,var(--accent)) 18%,var(--bg));color:var(--text)}
 :is(.calendar-main,.calendar-event-popover) .workspace-event-period :is(.fc-event-title,.fc-event-main,.fc-event-title-container){color:var(--text)!important}
@@ -56,3 +56,19 @@
 .calendar-event-popover{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:var(--radius-surface);box-shadow:var(--surface-shadow);overflow:hidden}
 .calendar-event-popover>div:nth-child(2){background:var(--surface-subtle);color:var(--text);padding:4px 8px}
 .calendar-event-popover>div:nth-child(3){background:var(--bg);color:var(--text);padding:6px}
+
+/* FullCalendar v7 exposes semantic tabs and labelled navigation buttons,
+   not the v6 .fc-button classes. Avoid depending on generated theme names. */
+.calendar-main [role=tablist]{gap:var(--space-1)}
+.calendar-main :is([role=tablist]>button[role=tab],button[aria-label^="上"],button[aria-label^="下"]){box-sizing:border-box;min-height:var(--control-height);min-width:var(--control-height);margin:0;border:1px solid transparent;border-radius:var(--radius-control);font-size:var(--control-font);background:var(--panel);color:var(--text)}
+.calendar-main [role=tablist]>button[role=tab]{background:transparent}
+.calendar-main [role=tablist]>button[aria-selected=true]{background:var(--active);color:var(--accent-text);font-weight:600}
+.calendar-main :is([role=tablist]>button[role=tab],button[aria-label^="上"],button[aria-label^="下"]):hover:not(:disabled):not([aria-selected=true]){background:var(--hover)}
+.calendar-main :is([role=tablist]>button[role=tab],button[aria-label^="上"],button[aria-label^="下"]):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.calendar-main button[aria-label^="上"]+button[aria-label^="下"]{margin-inline-start:var(--space-1)}
+@media(max-width:860px),(pointer:coarse){.calendar-main :is([role=tablist]>button[role=tab],button[aria-label^="上"],button[aria-label^="下"]){min-height:44px;min-width:44px;font-size:14px}}
+@media(forced-colors:active){.calendar-main [role=tablist]>button[aria-selected=true]{border-color:Highlight;color:Highlight}}
+
+/* Toast actions are restored as soon as the agenda pointer is released. */
+.app[data-calendar-gesture=true] .toast{opacity:0;animation:none!important;pointer-events:none}
+.app[data-calendar-gesture=true] .toast button{pointer-events:none}

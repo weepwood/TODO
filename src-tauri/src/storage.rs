@@ -63,3 +63,56 @@ pub(super) fn persist_store(c:&mut Connection,scope:&str,store:&str)->Result<(),
  let body=map.get("todo-workbench-v1").and_then(|x|x.as_str()).ok_or("缺少工作空间数据")?;
  save_with_store(c,scope,body,Some(store))
 }
+
+#[cfg(test)]
+mod durability_tests {
+ use super::*;
+ use std::{path::PathBuf,time::Duration};
+ struct TempDatabase(PathBuf);
+ impl TempDatabase {
+  fn new()->Self {
+   let path=std::env::temp_dir().join(format!("todo-sqlite-test-{}",uuid::Uuid::new_v4()));
+   std::fs::create_dir(&path).unwrap();Self(path)
+  }
+  fn open(&self)->Connection {Connection::open(self.0.join("workspace.db")).unwrap()}
+ }
+ impl Drop for TempDatabase {fn drop(&mut self){let _=std::fs::remove_dir_all(&self.0);}}
+ fn store(body:&str)->String{serde_json::json!({"todo-workbench-v1":body,"todo-cloud-meta":"fixture"}).to_string()}
+ const OLD:&str=r#"{"version":2,"tasks":[{"id":"old","title":"original","notes":""}]}"#;
+ const NEW:&str=r#"{"version":2,"tasks":[{"id":"new","title":"replacement","notes":""}]}"#;
+ fn snapshot(c:&Connection)->String{c.query_row("SELECT body FROM snapshots WHERE scope='guest'",[],|r|r.get(0)).unwrap()}
+ fn persisted(c:&Connection)->String{c.query_row("SELECT body FROM workspace_store WHERE scope='guest'",[],|r|r.get(0)).unwrap()}
+ fn receipt(c:&Connection)->String{c.query_row("SELECT status FROM direct_capture_requests WHERE scope='guest' AND id='new'",[],|r|r.get(0)).unwrap()}
+ fn index_count(c:&Connection,term:&str)->i64{c.query_row("SELECT count(*) FROM task_search WHERE scope='guest' AND task_search MATCH ?1",[term],|r|r.get(0)).unwrap()}
+ fn backups(c:&Connection)->i64{c.query_row("SELECT count(*) FROM backups WHERE scope='guest'",[],|r|r.get(0)).unwrap()}
+ #[test]
+ fn late_transaction_abort_rolls_back_snapshot_index_backup_and_receipt_after_reopen(){
+  let db=TempDatabase::new();let mut c=db.open();schema(&c).unwrap();
+  persist_store(&mut c,"guest",&store(OLD)).unwrap();
+  c.execute("INSERT INTO direct_capture_requests VALUES('guest','new',1,'replacement','pending',0)",[]).unwrap();
+  // Fail at the last write, after snapshot, backup, search index and receipt.
+  c.execute_batch("CREATE TRIGGER fail_workspace_update BEFORE UPDATE ON workspace_store BEGIN SELECT RAISE(ABORT,'injected late storage failure'); END;").unwrap();
+  assert!(persist_store(&mut c,"guest",&store(NEW)).unwrap_err().contains("injected late storage failure"));
+  drop(c);let mut c=db.open();
+  assert_eq!(snapshot(&c),OLD);assert_eq!(persisted(&c),store(OLD));
+  assert_eq!(index_count(&c,"original"),1);assert_eq!(index_count(&c,"replacement"),0);
+  assert_eq!(receipt(&c),"pending");assert_eq!(backups(&c),0);
+  c.execute_batch("DROP TRIGGER fail_workspace_update;").unwrap();
+  persist_store(&mut c,"guest",&store(NEW)).unwrap();drop(c);
+  let c=db.open();assert_eq!(snapshot(&c),NEW);assert_eq!(persisted(&c),store(NEW));
+  assert_eq!(index_count(&c,"original"),0);assert_eq!(index_count(&c,"replacement"),1);
+  assert_eq!(receipt(&c),"saved");assert_eq!(backups(&c),1);
+ }
+ #[test]
+ fn concurrent_writer_lock_preserves_old_state_and_retry_commits(){
+  let db=TempDatabase::new();let mut writer=db.open();schema(&writer).unwrap();
+  persist_store(&mut writer,"guest",&store(OLD)).unwrap();
+  let blocker=db.open();blocker.execute_batch("BEGIN IMMEDIATE;").unwrap();
+  writer.busy_timeout(Duration::ZERO).unwrap();
+  assert!(persist_store(&mut writer,"guest",&store(NEW)).is_err());
+  assert_eq!(snapshot(&writer),OLD);assert_eq!(persisted(&writer),store(OLD));assert_eq!(backups(&writer),0);
+  blocker.execute_batch("ROLLBACK;").unwrap();
+  persist_store(&mut writer,"guest",&store(NEW)).unwrap();drop(writer);drop(blocker);
+  let c=db.open();assert_eq!(snapshot(&c),NEW);assert_eq!(persisted(&c),store(NEW));assert_eq!(backups(&c),1);
+ }
+}

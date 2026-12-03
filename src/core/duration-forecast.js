@@ -1,4 +1,4 @@
-import {dayKey,shiftDay,validDate} from './domain.js';
+import {dayKey,shiftDay,validDate,civilWeekday} from './domain.js';
 import {deadlineEnd,validDeadline} from './deadline.js';
 const dateOf=value=>Number.isFinite(Date.parse(value))?dayKey(new Date(value)):'';
 const q=(sorted,p)=>{const i=(sorted.length-1)*p,lo=Math.floor(i);return sorted[lo]+(sorted[Math.ceil(i)]-sorted[lo])*(i-lo)};
@@ -24,7 +24,7 @@ export function durationForecast(samples,estimate){
 export function durationDiagnostics(samples){
  const errors=samples.map(s=>Math.abs(s.actual-s.estimate)).sort((a,b)=>a-b);
  const weeks=[];
- for(const s of samples){const monday=shiftDay(s.date,-((new Date(s.date+'T12:00:00').getDay()+6)%7));let row=weeks.at(-1);if(!row||row.week!==monday){row={week:monday,count:0,estimated:0,actual:0};weeks.push(row)}row.count++;row.estimated+=s.estimate;row.actual+=s.actual}
+ for(const s of samples){const monday=shiftDay(s.date,-((civilWeekday(s.date)+6)%7));let row=weeks.at(-1);if(!row||row.week!==monday){row={week:monday,count:0,estimated:0,actual:0};weeks.push(row)}row.count++;row.estimated+=s.estimate;row.actual+=s.actual}
  // Expanding chronological evaluation; exclude same-day observations to avoid leakage.
  let evaluated=0,covered=0,modelError=0,baselineError=0;
  for(let i=Math.max(0,samples.length-200);i<samples.length;i++){const s=samples[i];let lo=0,hi=i;while(lo<hi){const mid=(lo+hi)>>1;if(samples[mid].date<s.date)lo=mid+1;else hi=mid}const prior=samples.slice(Math.max(0,lo-500),lo),f=durationForecast(prior,s.estimate);if(!f)continue;evaluated++;covered+=Number(s.actual>=f.low&&s.actual<=f.high);modelError+=Math.abs(s.actual-f.median);baselineError+=Math.abs(s.actual-s.estimate)}

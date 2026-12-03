@@ -1,3 +1,4 @@
+import {openQuickCapture} from './quick-capture-helper.js';
 import {test,expect,devices} from '@playwright/test';
 import {initialState,newTask} from '../src/domain.js';
 async function seed(page){
@@ -32,13 +33,13 @@ test('全天时间轴真实触摸事件跨午夜移动',async({browser})=>{
  }finally{await ctx.close()}
 });
 test('弹窗出场动画不阻挡后续操作，减少动效下立即关闭',async({page})=>{
- await page.goto('/');await page.emulateMedia({reducedMotion:'reduce'});await page.getByRole('button',{name:'新建任务',exact:true}).click();await page.keyboard.press('Escape');await expect(page.getByRole('dialog')).toHaveCount(0);
- await page.emulateMedia({reducedMotion:'no-preference'});for(let i=0;i<3;i++){await page.getByRole('button',{name:'新建任务',exact:true}).click();await page.keyboard.press('Escape');await expect(page.getByRole('dialog')).toHaveCount(0)}
+ await page.goto('/');await page.emulateMedia({reducedMotion:'reduce'});await openQuickCapture(page);await page.keyboard.press('Escape');await expect(page.getByRole('dialog')).toHaveCount(0);
+ await page.emulateMedia({reducedMotion:'no-preference'});for(let i=0;i<3;i++){await openQuickCapture(page);await page.keyboard.press('Escape');await expect(page.getByRole('dialog')).toHaveCount(0)}
 });
 test('日历日视图待安排任务触摸拖放',async({browser})=>{
  const ctx=await browser.newContext({viewport:{width:1440,height:900},hasTouch:true,baseURL:'http://127.0.0.1:4178'});
  try{const p=await ctx.newPage();await p.goto('/');
- await p.getByRole('button',{name:'新建任务',exact:true}).click();await p.getByRole('textbox',{name:'快速任务名称'}).fill('日视图触摸安排');await p.getByRole('button',{name:'创建任务',exact:true}).click();
+ await openQuickCapture(p);await p.getByRole('textbox',{name:'快速任务名称'}).fill('日视图触摸安排');await p.getByRole('button',{name:'创建任务',exact:true}).click();
  await p.getByRole('button',{name:'日历',exact:true}).click();await p.getByLabel('联动日期').fill('2026-12-10');
  await p.locator('.calendar-main').getByText('日',{exact:true}).click();await p.getByRole('button',{name:'待安排',exact:true}).click();
  const handle=p.getByRole('button',{name:'拖入日历 日视图触摸安排'}),slot=p.locator('.calendar-main [data-time="06:00:00"]').last();
@@ -53,7 +54,7 @@ test('日历日视图待安排任务触摸拖放',async({browser})=>{
 test('日历周视图待安排任务触摸拖放',async({browser})=>{
  const ctx=await browser.newContext({viewport:{width:1440,height:900},hasTouch:true,baseURL:'http://127.0.0.1:4178'});
  try{const p=await ctx.newPage();await p.goto('/');
- await p.getByRole('button',{name:'新建任务',exact:true}).click();await p.getByRole('textbox',{name:'快速任务名称'}).fill('周视图触摸安排');await p.getByRole('button',{name:'创建任务',exact:true}).click();
+ await openQuickCapture(p);await p.getByRole('textbox',{name:'快速任务名称'}).fill('周视图触摸安排');await p.getByRole('button',{name:'创建任务',exact:true}).click();
  await p.getByRole('button',{name:'日历',exact:true}).click();await p.getByLabel('联动日期').fill('2026-12-10');
  await p.locator('.calendar-main').getByText('周',{exact:true}).click();await p.getByRole('button',{name:'待安排',exact:true}).click();
  const handle=p.getByRole('button',{name:'拖入日历 周视图触摸安排'}),slot=p.locator('.calendar-main [data-time="06:00:00"]').last();
@@ -81,4 +82,18 @@ test('八个核心模块双主题布局及实际截图',async({page})=>{
   }
  }
  expect(errors).toEqual([]);
+});
+
+for(const activeDrag of [false,true])test('日历手柄触摸取消后恢复Toast操作且不提交任务 '+(activeDrag?'已命中时段':'尚未开始拖动'),async({browser})=>{
+ const ctx=await browser.newContext({viewport:{width:1440,height:900},hasTouch:true,baseURL:'http://127.0.0.1:4178'});
+ try{const p=await ctx.newPage();await p.goto('/');await openQuickCapture(p);await p.getByRole('textbox',{name:'快速任务名称'}).fill('取消拖放');await p.getByRole('button',{name:'创建任务',exact:true}).click();await p.getByRole('button',{name:'日历',exact:true}).click();await p.getByLabel('联动日期').fill('2026-12-10');await p.locator('.calendar-main').getByText('日',{exact:true}).click();await p.getByRole('button',{name:'待安排',exact:true}).click();
+ const handle=p.getByRole('button',{name:'拖入日历 取消拖放'}),app=p.locator('.app'),toast=p.locator('.toast');await expect(toast).toBeVisible();await handle.scrollIntoViewIfNeeded();const a=await handle.boundingBox(),cdp=await ctx.newCDPSession(p);
+ await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:a.x+a.width/2,y:a.y+a.height/2}]});
+ await expect(app).toHaveAttribute('data-calendar-gesture','true');await expect(toast).toHaveCSS('pointer-events','none');
+ if(activeDrag){const b=await p.locator('.calendar-main [data-time="06:00:00"]').last().boundingBox(),x=a.x+a.width/2,y=a.y+a.height/2,tx=b.x+b.width/2,ty=b.y+5;await p.waitForTimeout(400);for(let i=1;i<=20;i++){await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x+(tx-x)*i/20,y:y+(ty-y)*i/20}]});await p.waitForTimeout(15)}}
+ await cdp.send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]});
+ await expect(app).not.toHaveAttribute('data-calendar-gesture','true');await expect(toast).not.toHaveCSS('pointer-events','none');await expect(handle).toBeVisible();
+ expect(await p.evaluate(()=>JSON.parse(localStorage.getItem('todo-workbench-v1')).tasks.map(t=>t.date))).toEqual(['']);
+ await toast.getByRole('button',{name:'关闭',exact:false}).click();await expect(toast).toHaveCount(0);
+ }finally{await ctx.close()}
 });

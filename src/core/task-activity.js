@@ -99,7 +99,13 @@ export function recordTaskChanges(before,next,meta,{restore=false}={}){
     changes.push({field:k,label,category,before:describe(k,a,before,prev),after:describe(k,b,next,t)});
    }
    // Explicitly group all changed fields in one committed operation.
-   if(changes.length){const first=changes[0];entries.push(event(meta,t,changes.length===1?first.field:'updated',changes.length===1?first.label:'更新任务属性',first.category,changes.map(({category,...c})=>c)))}
+   if(changes.length){
+    const first=changes[0];
+    for(let i=0;i<changes.length;i+=32){
+     const kind=changes.length===1?first.field:i===0?'updated':'updated-'+(i/32+1);
+     entries.push(event(meta,t,kind,changes.length===1?first.label:'更新任务属性',first.category,changes.slice(i,i+32).map(({category,...c})=>c)));
+    }
+   }
   }
   if(!equal(oldChildren.get(t.id)||[],children.get(t.id)||[])&&prev)entries.push(event(meta,t,'children','修改子任务','relation',[{field:'children',label:'子任务数量',before:String((oldChildren.get(t.id)||[]).length),after:String((children.get(t.id)||[]).length)}]));
   if(sessions.has(t.id))for(const s of sessions.get(t.id)){

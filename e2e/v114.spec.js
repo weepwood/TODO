@@ -1,3 +1,4 @@
+import {openQuickCapture} from './quick-capture-helper.js';
 import {test,expect} from '@playwright/test';
 test('命令面板多词搜索、键盘选择及任务直达',async({page})=>{
  await page.goto('/');
@@ -29,7 +30,7 @@ test('非桌面页面不启用独立录入 IPC',async({page})=>{
 });
 
 test('日历日视图及周视图可通过任务栏精确安排时间',async({page})=>{
- await page.goto('/');await page.getByRole('button',{name:'新建任务',exact:true}).click();await page.getByRole('textbox',{name:'快速任务名称'}).fill('日历时间安排');await page.getByRole('button',{name:'创建任务',exact:true}).click();
+ await page.goto('/');await openQuickCapture(page);await page.getByRole('textbox',{name:'快速任务名称'}).fill('日历时间安排');await page.getByRole('button',{name:'创建任务',exact:true}).click();
  await page.getByRole('button',{name:'日历',exact:true}).click();await page.getByLabel('联动日期').fill('2026-12-10');
  await page.locator('.calendar-main').getByText('日',{exact:true}).click();
  await page.getByRole('button',{name:'待安排',exact:true}).click();await page.getByLabel('待安排任务时间',{exact:true}).fill('09:15');
