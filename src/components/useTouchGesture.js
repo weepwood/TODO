@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {gestureAxis,gestureAction,resumeGestureOffset} from '../core/touch-gesture.js';
 const idle={offset:0,phase:'idle',release:0};
-export function useTouchGesture({enabled=true,kind='row',onAction,onHold,onTap}){
+export function useTouchGesture({enabled=true,kind='row',onAction,onHold,onTap,onStart}){
  const active=useRef(null),timer=useRef(null),frame=useRef(null),pending=useRef(idle),suppressUntil=useRef(0),[visual,setVisual]=useState(idle);
  const cancelTimer=()=>{if(timer.current!==null){clearTimeout(timer.current);timer.current=null}};
  const cancelFrame=()=>{if(frame.current!==null){cancelAnimationFrame(frame.current);frame.current=null}};
@@ -14,7 +14,10 @@ export function useTouchGesture({enabled=true,kind='row',onAction,onHold,onTap})
   if(!enabled||e.touches.length!==1||kind!=='row'&&e.target.closest('button,input,textarea,a,[role=button]')){reset();return}
   const target=kind==='row'?e.currentTarget:e.currentTarget.closest(kind==='detail'?'.details':'.dialog');
   const translate=target?getComputedStyle(target).translate.split(' '):[];
-  const base=parseFloat(translate[kind==='sheet'?1:0])||0;
+  let base=parseFloat(translate[kind==='sheet'?1:0])||0;
+  // A detail panel can also be moving through its independent entry transform.
+  // Read that visible offset before handing ownership to the touch gesture.
+  if(kind==='detail'&&target&&onStart){const transform=getComputedStyle(target).transform;if(transform!=='none'&&typeof DOMMatrixReadOnly==='function'){try{base+=new DOMMatrixReadOnly(transform).m41}catch{}}onStart(target)}
   reset();
   if(Math.abs(base)>.5)paint({offset:base,phase:'dragging',release:0},true);
   // A new valid touch owns its own click; only the preceding gesture's synthetic click is suppressed.

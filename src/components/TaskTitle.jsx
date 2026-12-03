@@ -17,5 +17,5 @@ export function TaskTitle({value,readOnly,onChange,onBlur,onFocus}){
   const observer=new ResizeObserver(()=>{if(node.clientWidth!==width){width=node.clientWidth;fit()}});
   observer.observe(node);return()=>observer.disconnect()
  },[]);
- return <textarea ref={ref} className="task-title-editor" aria-label="任务标题" rows={1} value={value} readOnly={readOnly} onChange={onChange} onBlur={onBlur} onFocus={onFocus}/>;
+ return <textarea data-detail-shared="title" ref={ref} className="task-title-editor" aria-label="任务标题" rows={1} value={value} readOnly={readOnly} onChange={onChange} onBlur={onBlur} onFocus={onFocus}/>;
 }

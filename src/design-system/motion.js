@@ -63,3 +63,13 @@ export function sampleTaskListPath(path,time){
  const i=Math.floor(t),fraction=t-i,a=positions[i],b=positions[i+1];
  return {offset:a+(b-a)*fraction,velocity:(b-a)*n/duration};
 }
+
+// Detail transitions do not change list, popup or general dialog timing.
+export const detailMotion=Object.freeze({open:280,openMobile:380,close:220,closeMobile:300,switch:200,switchMobile:240,properties:120,propertiesMobile:160,ease:'cubic-bezier(.2,.8,.2,1)'});
+export function detailMotionDuration(kind,compact=false){return kind==='close'?(compact?detailMotion.closeMobile:detailMotion.close):kind==='switch'?(compact?detailMotion.switchMobile:detailMotion.switch):(compact?detailMotion.openMobile:detailMotion.open)}
+export function detailSharedFrames(from,to,opacity=1){
+ if(!from||!to||![from.x,from.y,from.w,from.h,to.x,to.y,to.w,to.h,opacity].every(Number.isFinite)||Math.min(from.w,from.h,to.w,to.h)<=0)return null;
+ const dx=to.x-from.x,dy=to.y-from.y,sx=to.w/from.w,sy=to.h/from.h;
+ if(Math.abs(dx)>2400||Math.abs(dy)>1800||sx>12||sy>12||sx<.08||sy<.08)return null;
+ return [{offset:0,transform:'translate(0px, 0px) scale(1, 1)',opacity},{offset:.72,transform:`translate(${dx*.95}px, ${dy*.95}px) scale(${1+(sx-1)*.95}, ${1+(sy-1)*.95})`,opacity:opacity*.7},{offset:1,transform:`translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`,opacity:0}];
+}

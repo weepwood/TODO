@@ -122,3 +122,13 @@
 .task-list-exit-visual::before{content:attr(data-exit-check);display:grid;place-items:center;width:15px;height:15px;flex:none;border:1px solid currentColor;border-radius:4px;opacity:.65}
 .task-list-exit-visual::after{content:attr(data-exit-title);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 @media(prefers-reduced-motion:reduce){.task-list-exit-layer{display:none}}
+
+/* Shared detail visuals never participate in layout or focus order. */
+.v2 .details[data-detail-motion-managed=true],.v2.compact-mobile .details[data-detail-motion-managed=true]{animation:none}
+.detail-shared-layer{position:fixed;inset:0;z-index:31;overflow:hidden;pointer-events:none;user-select:none}
+.detail-shared-part{position:absolute;box-sizing:border-box;transform-origin:0 0;pointer-events:none;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.detail-shared-part[data-shared-part=check]{display:grid;place-items:center}
+@media(prefers-reduced-motion:reduce){.detail-shared-layer{display:none}}
+
+.v2 .detail-loading-title{flex:1;min-width:0;font-size:20px;font-weight:600;line-height:1.4;letter-spacing:-.2px;white-space:pre-wrap;padding-inline:2px}
+.v2.compact-mobile .detail-loading-title{font-size:19px}
