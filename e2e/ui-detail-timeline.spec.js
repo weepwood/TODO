@@ -19,6 +19,7 @@ test('属性直接操作、浮层不改变卡片位置及已完成只读保护',
  await page.screenshot({path:'test-results/detail-quick-edit.png',animations:'disabled'});
  await page.locator('.nav-row').filter({hasText:'已完成'}).click();await page.locator('.task-body').filter({hasText:'只读记录'}).click();
  await expect(detail.getByRole('spinbutton')).toHaveCount(0);
+ const activity=detail.locator('[data-detail-section=activity]');await activity.getByRole('button',{name:'展开活动与系列历史'}).click();
  await expect(detail.getByRole('combobox')).toHaveCount(1);
  await expect(detail.getByRole('combobox',{name:'筛选活动记录'})).toBeVisible();
  await expect(org.getByRole('combobox')).toHaveCount(0);
@@ -28,7 +29,7 @@ test('属性直接操作、浮层不改变卡片位置及已完成只读保护',
 });
 test('时间块拖动预览重叠提示、原值不提前提交、落点正确',async({page})=>{
  await page.setViewportSize({width:1440,height:900});await seed(page);
- await page.getByRole('button',{name:'每日规划',exact:true}).click();
+ await page.locator('.rail').getByRole('button',{name:'更多工作台',exact:true}).click();await page.getByRole('menuitem',{name:'每日规划',exact:true}).click();await expect(page.locator('[data-workspace-module=planner]')).toBeVisible();
  const handle=page.getByRole('button',{name:'移动时间 快捷验收'}),block=page.locator('button.time-block').filter({hasText:'快捷验收'});
  await handle.scrollIntoViewIfNeeded();const box=await handle.boundingBox();
  const h=await page.locator('.time-block-body').evaluate(el=>parseFloat(el.style.getPropertyValue('--hour-size')));
@@ -46,7 +47,7 @@ test('时间块拖动预览重叠提示、原值不提前提交、落点正确',
 
 test('拉伸实时反馈并取消，不提交预览时长',async({page})=>{
  await page.setViewportSize({width:1440,height:900});await seed(page);
- await page.getByRole('button',{name:'每日规划',exact:true}).click();
+ await page.locator('.rail').getByRole('button',{name:'更多工作台',exact:true}).click();await page.getByRole('menuitem',{name:'每日规划',exact:true}).click();await expect(page.locator('[data-workspace-module=planner]')).toBeVisible();
  await chooseOption(page.getByRole('combobox',{name:'时间轴密度'}),'112');
  const handle=page.getByRole('button',{name:'调整时长 快捷验收'}),block=page.locator('button.time-block').filter({hasText:'快捷验收'});
  await handle.scrollIntoViewIfNeeded();const box=await handle.boundingBox();

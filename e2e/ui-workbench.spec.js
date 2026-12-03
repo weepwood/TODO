@@ -49,6 +49,7 @@ test('移动端页面、设置、下拉及触控尺寸 320/390/430',async({page}
   await settings.getByRole('button',{name:'关闭',exact:true}).click();
   await page.getByRole('textbox',{name:'新任务名称'}).fill('移动界面 '+width);
   await page.getByRole('button',{name:'添加',exact:true}).click();
+  await expect(page.locator('.details')).toHaveCount(0);await page.locator('.task-body').filter({hasText:'移动界面 '+width}).click();
   await expect(page.locator('.details')).toBeVisible();
   if(width===390)await page.screenshot({path:'test-results/ui-workbench-mobile-detail.png',animations:'disabled'});
   await page.getByRole('button',{name:'关闭详情'}).click();

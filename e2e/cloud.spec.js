@@ -40,6 +40,7 @@ test('账号隔离、双设备拉取、离线修改与冲突保护（模拟 API�
   });
   const page=await ctx.newPage();await page.goto('/');await expect(page.getByRole('textbox',{name:'新任务名称'})).toBeVisible();return {ctx,page}
  }
+ async function openSeries(page){const section=page.locator('[data-detail-section=activity]'),expand=section.getByRole('button',{name:'展开活动与系列历史'});await expect(section).toBeVisible();if(await section.getAttribute('data-density')==='title')await expand.click();await expect(section.getByRole('button',{name:'查看重复系列'})).toBeVisible();await section.getByRole('button',{name:'查看重复系列'}).click()}
  async function add(page,name){await page.getByRole('textbox',{name:'新任务名称'}).fill(name);await page.getByRole('button',{name:'添加',exact:true}).click()}
  try{
   const a=await device();await expect(a.page.locator('.sync-footer')).toContainText('云端工作空间为空');
@@ -113,19 +114,19 @@ test('账号隔离、双设备拉取、离线修改与冲突保护（模拟 API�
   await a.page.getByRole('button',{name:'重复',exact:true}).click();
   await chooseOption(a.page.getByRole('combobox',{name:'重复规则'}),'daily');await a.page.getByRole('dialog',{name:'重复设置'}).getByRole('button',{name:'确定',exact:true}).click();
   await expect.poll(()=>row.state.tasks.find(t=>t.title==='同步重复系列')?.repeat).toBe('daily');
-  await a.page.getByRole('button',{name:'查看重复系列'}).click();
+  await openSeries(a.page);
   a.page.once('dialog',d=>d.accept());await a.page.getByRole('button',{name:'暂停系列'}).click();
   await expect.poll(()=>row.state.tasks.find(t=>t.title==='同步重复系列')?.seriesHold?.count).toBe(0);
   await a.page.keyboard.press('Escape');
   await b.page.getByRole('button',{name:'设置',exact:true}).click();await b.page.getByRole('button',{name:'立即同步'}).click();await b.page.keyboard.press('Escape');
   await b.page.locator('[data-view-key=inbox]').click();await b.page.locator('.task-body').filter({hasText:'同步重复系列'}).click();
-  await b.page.getByRole('button',{name:'查看重复系列'}).click();
+  await openSeries(b.page);
   await expect(b.page.getByRole('dialog',{name:'重复任务系列'})).toContainText('系列已暂停');
   await b.page.getByRole('button',{name:'恢复系列'}).click();
   await expect.poll(()=>row.state.tasks.find(t=>t.title==='同步重复系列')?.seriesHold).toBeNull();
   await b.page.keyboard.press('Escape');
   await a.page.getByRole('button',{name:'设置',exact:true}).click();await a.page.getByRole('button',{name:'立即同步'}).click();await a.page.keyboard.press('Escape');
-  await a.page.getByRole('button',{name:'查看重复系列'}).click();await expect(a.page.getByRole('dialog',{name:'重复任务系列'})).toContainText('系列运行中');
+  await openSeries(a.page);await expect(a.page.getByRole('dialog',{name:'重复任务系列'})).toContainText('系列运行中');
   // Simulate an old client replacing the cloud snapshot without the pause marker.
   a.page.once('dialog',d=>d.accept());await a.page.getByRole('button',{name:'暂停系列'}).click();
   await expect.poll(()=>row.state.tasks.find(t=>t.title==='同步重复系列')?.seriesHold?.count).toBe(0);

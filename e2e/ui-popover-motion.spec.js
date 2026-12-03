@@ -4,7 +4,7 @@ async function seed(page,width=1440,theme='light'){
  await page.setViewportSize({width,height:900});const d=initialState();d.theme=theme;d.tasks=[newTask('锚点测试任务','work',dayKey(),'a')];
  await page.addInitScript(d=>{if(!localStorage.getItem('todo-workbench-v1'))localStorage.setItem('todo-workbench-v1',JSON.stringify(d))},d);await page.goto('/');
 }
-async function gallery(page){if(await page.locator('.rail').getByRole('button',{name:'更多',exact:true}).isVisible()){await page.locator('.rail').getByRole('button',{name:'更多',exact:true}).click();await page.getByRole('dialog',{name:'工作空间'}).getByRole('button',{name:'设置',exact:true}).click()}else await page.locator('.rail').getByRole('button',{name:'设置',exact:true}).click();await page.getByRole('navigation',{name:'设置分类'}).getByRole('button',{name:'组件展厅',exact:true}).click()}
+async function gallery(page){await expect(page.locator('.rail')).toBeVisible();if(await page.locator('.rail').getByRole('button',{name:'更多',exact:true}).isVisible()){await page.locator('.rail').getByRole('button',{name:'更多',exact:true}).click();await page.getByRole('dialog',{name:'工作空间'}).getByRole('button',{name:'设置',exact:true}).click()}else await page.locator('.rail').getByRole('button',{name:'设置',exact:true}).click();await page.getByRole('navigation',{name:'设置分类'}).getByRole('button',{name:'组件展厅',exact:true}).click()}
 const bounds=loc=>loc.evaluate(el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height}});
 const compare=(a,b,t=2)=>{for(const k of ['x','y','w','h'])expect(Math.abs(a[k]-b[k]),k).toBeLessThan(t)};
 async function frame(p,t){

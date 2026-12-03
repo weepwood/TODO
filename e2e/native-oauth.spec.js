@@ -45,7 +45,7 @@ for(const android of [false,true])test('Native '+(android?'Android':'desktop')+'
   await page.getByRole('textbox',{name:'新任务名称'}).fill('原生访客独立任务');
   await page.getByRole('button',{name:'添加',exact:true}).click();
   await expect.poll(()=>page.evaluate(()=>JSON.parse(JSON.parse(localStorage.getItem('qa-native-guest'))['todo-workbench-v1']).tasks.length)).toBe(1);
-  if(android){await page.getByRole('button',{name:'关闭详情'}).click();await expect(page.getByRole('complementary',{name:'任务详情'})).toHaveCount(0);await page.locator('.rail').getByRole('button',{name:'更多',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'设置',exact:true}).click()}
+  if(android){await expect(page.getByRole('complementary',{name:'任务详情'})).toHaveCount(0);await page.locator('.task-body').filter({hasText:'原生访客独立任务'}).tap();await expect(page.getByRole('complementary',{name:'任务详情'})).toBeVisible();await page.getByRole('button',{name:'关闭详情'}).click();await expect(page.getByRole('complementary',{name:'任务详情'})).toHaveCount(0);await page.locator('.rail').getByRole('button',{name:'更多',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'设置',exact:true}).click()}
   else await page.locator('.rail').getByRole('button',{name:'设置',exact:true}).click();
   await expect(page.getByRole('button',{name:'使用 Microsoft 登录'})).toHaveCount(0);
   const btn=page.getByRole('button',{name:'使用 GitHub 登录'});await expect(btn).toBeEnabled();

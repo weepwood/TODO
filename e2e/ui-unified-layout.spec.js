@@ -20,6 +20,7 @@ for(const [theme,density,height,rowHeight] of [['light','compact',32,42],['dark'
 test('移动浮层操作按钮触控尺寸',async({page})=>{
  await page.setViewportSize({width:390,height:844});await page.goto('/');
  await page.getByRole('textbox',{name:'新任务名称'}).fill('移动操作验收');await page.getByRole('button',{name:'添加',exact:true}).click();
+ await expect(page.locator('.details')).toHaveCount(0);await page.locator('.task-body').filter({hasText:'移动操作验收'}).click();
  const detail=page.locator('.detail-content');await detail.getByRole('button',{name:'提醒',exact:true}).click();const popup=page.getByRole('dialog',{name:'提醒设置',exact:true});
  await expect(popup.getByRole('button',{name:'确定',exact:true})).toHaveCSS('min-height','44px');await expect(popup.getByRole('button',{name:'取消',exact:true})).toHaveCSS('min-height','44px');
  await page.screenshot({path:'test-results/ui-unified/mobile-popup.png',animations:'disabled'});await popup.getByRole('button',{name:'取消',exact:true}).click();

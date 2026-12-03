@@ -3,6 +3,7 @@ import {test,expect} from '@playwright/test';
 test('提醒编辑只在应用时提交，取消与清除保持原值',async({page})=>{
  await page.setViewportSize({width:390,height:844});await page.goto('/');
  await page.getByRole('textbox',{name:'新任务名称'}).fill('提醒验收');await page.getByRole('button',{name:'添加',exact:true}).click();
+ await expect(page.locator('.details')).toHaveCount(0);await page.locator('.task-body').filter({hasText:'提醒验收'}).click();
  const outer=page.locator('[data-detail-section=plan]').getByRole('button',{name:'提醒',exact:true});await outer.click();const property=page.getByRole('dialog',{name:'提醒设置',exact:true});
  const trigger=property.getByRole('button',{name:'独立提醒',exact:true});
  await trigger.click();const popup=page.locator('.datetime-popover');
