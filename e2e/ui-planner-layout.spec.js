@@ -3,6 +3,8 @@ import {initialState,newTask,dayKey} from '../src/domain.js';
 import {chooseOption} from './select-helper.js';
 
 test('手机规划日程与待安排独立分区，设置保持可编辑',async({page})=>{
+ // Finding a free slot requires remaining working hours; keep this fixture independent of wall-clock time.
+ await page.clock.setFixedTime(new Date(new Date().setHours(8,0,0,0)));
  const state=initialState(),today=dayKey();
  state.tasks=[{...newTask('待安排测试','inbox',''),duration:30}];
  await page.addInitScript(data=>{if(!localStorage.getItem('todo-workbench-v1'))localStorage.setItem('todo-workbench-v1',JSON.stringify(data))},state);
