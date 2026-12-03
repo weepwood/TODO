@@ -73,3 +73,11 @@ export function detailSharedFrames(from,to,opacity=1){
  if(Math.abs(dx)>2400||Math.abs(dy)>1800||sx>12||sy>12||sx<.08||sy<.08)return null;
  return [{offset:0,transform:'translate(0px, 0px) scale(1, 1)',opacity},{offset:.72,transform:`translate(${dx*.95}px, ${dy*.95}px) scale(${1+(sx-1)*.95}, ${1+(sy-1)*.95})`,opacity:opacity*.7},{offset:1,transform:`translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`,opacity:0}];
 }
+
+// Disclosure height changes own layout, not the list FLIP or detail surface.
+export const disclosureMotion=Object.freeze({open:220,close:180,openMobile:330,closeMobile:260,fade:120,fadeMobile:160,maxHeight:2400,ease:'cubic-bezier(.2,.75,.25,1)'});
+export function disclosureFrames(from,to,chrome=0){
+ if(![from,to,chrome].every(Number.isFinite)||Math.min(from,to,chrome)<0||Math.max(from,to)>disclosureMotion.maxHeight||Math.abs(from-to)<1)return null;
+ return [{height:Math.max(0,from-chrome)+'px'},{height:Math.max(0,to-chrome)+'px'}];
+}
+export function disclosureDuration(open,compact){return open?(compact?disclosureMotion.openMobile:disclosureMotion.open):(compact?disclosureMotion.closeMobile:disclosureMotion.close)}

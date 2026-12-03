@@ -1,3 +1,4 @@
+import {AnimatedDetails} from '../../components/AnimatedDetails.jsx';
 import {suggestedDetailDensity,advancedPlanSummary} from '../../core/detail-density.js';
 import {TaskCustomFields} from './TaskCustomFields.jsx';
 import {TaskPeriod} from './TaskPeriod.jsx';
@@ -104,12 +105,12 @@ export function TaskDetail({showCustomFields=false,onCustomFieldChange,showTaskP
  {property('预计时长',task.duration+' 分钟',<NumberField label="预计分钟" unit="分钟" min={1} max={1440} value={task.duration} onCommit={duration=>patch({duration})}/>)}
  </PropertyGrid>
  {reminderGroups.length>0&&<div className="detail-reminder-summary">{reminderGroups.map(([v,n])=><div className="inspector-reminder-row" key={v}><Clock size={13}/><span>{v.replace('T',' ')}</span>{n>1&&<small title="同一时间有多个提醒">×{n}</small>}</div>)}</div>}
- <details className="detail-advanced-plan" open={advancedOpen} onToggle={e=>setAdvancedOpen(e.currentTarget.open)}><summary>更多时间与任务属性{advancedSummary.length>0&&<small>{advancedSummary.join(' · ')}</small>}</summary><PropertyGrid>
+ <AnimatedDetails className="detail-advanced-plan" open={advancedOpen} onToggle={e=>setAdvancedOpen(e.currentTarget.open)}><summary>更多时间与任务属性{advancedSummary.length>0&&<small>{advancedSummary.join(' · ')}</small>}</summary><PropertyGrid>
  {showTaskPeriods&&property('任务周期',periodLabel(task.taskPeriod),<TaskPeriod task={task} onChange={onPeriodChange} compact={compactLayout}/>)}
  {property('规划占位',blockMinutes(task)+' 分钟',task.planLocked?<span>{blockMinutes(task)} 分钟 · 已锁定</span>:<NumberField label="规划占位分钟" unit="分钟" min={1} max={1440} value={blockMinutes(task)} onCommit={planMinutes=>patch({planMinutes})}/>)}
  {property('时间块锁定',task.planLocked?'已锁定':'未锁定',<button type="button" className="secondary compact" aria-pressed={!!task.planLocked} onClick={()=>patch({planLocked:!task.planLocked})}>{task.planLocked?'解除锁定':'锁定时间块'}</button>)}
  {property('任务积分',taskPoints(task)+' 分',<NumberField label="任务积分" unit="分" min={-MAX_POINTS} max={MAX_POINTS} value={taskPoints(task)} onCommit={points=>patch({points})}/>)}
- </PropertyGrid><PlanSegments key={task.id} task={task} patch={patch} locked={locked}/></details>{task.repeat!=='none'&&(task.repeat!=='workdays'||task.repeatUntil||task.repeatCount>0)&&<div className="inspector-repeat-summary"><Repeat size={13}/><span>{task.repeat==='workdays'?'工作日':(yearlyRepeat(task)?'间隔 '+task.interval/12+' 年':'间隔 '+(task.interval||1))}{task.repeatUntil?' · 截止 '+task.repeatUntil:''}{task.repeatCount?' · 最多 '+task.repeatCount+' 次':''}</span></div>}{focusDetails}</>,null,planSummary),
+ </PropertyGrid><PlanSegments key={task.id} task={task} patch={patch} locked={locked}/></AnimatedDetails>{task.repeat!=='none'&&(task.repeat!=='workdays'||task.repeatUntil||task.repeatCount>0)&&<div className="inspector-repeat-summary"><Repeat size={13}/><span>{task.repeat==='workdays'?'工作日':(yearlyRepeat(task)?'间隔 '+task.interval/12+' 年':'间隔 '+(task.interval||1))}{task.repeatUntil?' · 截止 '+task.repeatUntil:''}{task.repeatCount?' · 最多 '+task.repeatCount+' 次':''}</span></div>}{focusDetails}</>,null,planSummary),
  section("organization","组织与状态",Layers,<><PropertyGrid>
  {property('优先级',priorityValue(task.priority),<SmartSelect aria-label="优先级" value={task.priority} onValueChange={value=>patch({priority:+value})}>{priorityNames.map((n,i)=><SelectOption key={i} value={i}>{priorityValue(i)}</SelectOption>)}</SmartSelect>)}
  {property('清单',listValue(list),<SearchSelect aria-label="清单" value={task.listId} onValueChange={value=>patch({listId:value,sectionId:null})}>{data.lists.map(l=><SelectOption key={l.id} value={l.id} searchText={l.name}>{listValue(l)}</SelectOption>)}</SearchSelect>)}

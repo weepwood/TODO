@@ -344,3 +344,9 @@
   .v2 .detail-content[data-inspector=true] [data-detail-section=organization] .editable-property{grid-template-columns:64px minmax(0,1fr);align-items:center;gap:6px}
  }
 }
+
+/* The real inspector body stays inert while its final visual frame leaves.
+   No duplicate controls are created; the hidden attribute remains set. */
+.v2 .detail-section-card[data-disclosure-retain=true]>.detail-section-body[hidden][inert]{display:block!important;pointer-events:none}
+.v2 .detail-section-card[data-disclosure-retain=true]>.detail-folded-summary{display:none}
+@media(prefers-reduced-motion:reduce){.v2 .detail-section-card[data-disclosure-retain=true]>.detail-section-body[hidden]{display:none!important}.v2 .detail-section-card[data-disclosure-retain=true]>.detail-folded-summary{display:block}}

@@ -132,3 +132,7 @@
 
 .v2 .detail-loading-title{flex:1;min-width:0;font-size:20px;font-weight:600;line-height:1.4;letter-spacing:-.2px;white-space:pre-wrap;padding-inline:2px}
 .v2.compact-mobile .detail-loading-title{font-size:19px}
+
+/* Real-height disclosure transitions: remove clipping after settlement. */
+[data-disclosure-moving]{overflow:hidden;overflow:clip}
+.planner-settings-region{display:flow-root;min-width:0}
