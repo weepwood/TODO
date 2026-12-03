@@ -105,7 +105,7 @@ export function TaskDetail({showCustomFields=false,onCustomFieldChange,showTaskP
  {property('预计时长',task.duration+' 分钟',<NumberField label="预计分钟" unit="分钟" min={1} max={1440} value={task.duration} onCommit={duration=>patch({duration})}/>)}
  </PropertyGrid>
  {reminderGroups.length>0&&<div className="detail-reminder-summary">{reminderGroups.map(([v,n])=><div className="inspector-reminder-row" key={v}><Clock size={13}/><span>{v.replace('T',' ')}</span>{n>1&&<small title="同一时间有多个提醒">×{n}</small>}</div>)}</div>}
- <AnimatedDetails className="detail-advanced-plan" open={advancedOpen} onToggle={e=>setAdvancedOpen(e.currentTarget.open)}><summary>{advancedOpen?"收起更多属性":"更多时间与任务属性"}{advancedSummary.length>0&&<small>{advancedSummary.join(' · ')}</small>}</summary><PropertyGrid>
+ <AnimatedDetails className="detail-advanced-plan" open={advancedOpen} onToggle={e=>setAdvancedOpen(e.currentTarget.open)}><summary>更多时间与任务属性{advancedSummary.length>0&&<small>{advancedSummary.join(' · ')}</small>}</summary><PropertyGrid>
  {showTaskPeriods&&property('任务周期',periodLabel(task.taskPeriod),<TaskPeriod task={task} onChange={onPeriodChange} compact={compactLayout}/>)}
  {property('规划占位',blockMinutes(task)+' 分钟',task.planLocked?<span>{blockMinutes(task)} 分钟 · 已锁定</span>:<NumberField label="规划占位分钟" unit="分钟" min={1} max={1440} value={blockMinutes(task)} onCommit={planMinutes=>patch({planMinutes})}/>)}
  {property('时间块锁定',task.planLocked?'已锁定':'未锁定',<button type="button" className="secondary compact" aria-pressed={!!task.planLocked} onClick={()=>patch({planLocked:!task.planLocked})}>{task.planLocked?'解除锁定':'锁定时间块'}</button>)}

@@ -1,4 +1,6 @@
 import {test,expect} from '@playwright/test';
+import {readFileSync} from 'node:fs';
+const currentVersion=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8')).version;
 const hash='a'.repeat(64),version='1.2.0-alpha.9',tag='v'+version,base='https://github.com/weepwood/TODO/releases/download/'+tag+'/';
 const feed={schema:1,channel:'preview',release:{version,tag,notes:'测试更新日志',publishedAt:'2026-11-25T00:00:00Z',platforms:{
  'windows-x86_64':{url:base+'TODO_'+version+'_x64-setup.exe',size:1234,sha256:hash,signature:'s'.repeat(100)},
@@ -8,7 +10,7 @@ const feed={schema:1,channel:'preview',release:{version,tag,notes:'测试更新�
 test('软件更新：发现新版本、开发版禁止安装、错误与空清单',async({page})=>{
  let mode='release';await page.route('https://weepwood.github.io/TODO/updates/preview.json',route=>route.fulfill({status:mode==='error'?503:200,headers:{'access-control-allow-origin':'*'},contentType:'application/json',body:JSON.stringify(mode==='empty'?{schema:1,channel:'preview',release:null}:feed)}));
  await page.goto('/');await page.locator('.rail').getByRole('button',{name:'设置',exact:true}).click();
- const panel=page.getByLabel('软件更新',{exact:true});await expect(panel).toContainText('1.2.0-alpha.2');
+ const panel=page.getByLabel('软件更新',{exact:true});await expect(panel).toContainText('当前版本 '+currentVersion);
  await panel.getByRole('button',{name:'检查更新'}).click();await expect(panel).toContainText('V1.2.0-alpha.9');await expect(panel).toContainText('测试更新日志');await expect(panel.getByRole('button',{name:'下载并验证'})).toHaveCount(0);
  mode='error';await panel.getByRole('button',{name:'检查更新'}).click();await expect(panel.getByRole('alert')).toContainText('503');
  mode='empty';await panel.getByRole('button',{name:'检查更新'}).click();await expect(panel).toContainText('尚未发布正式签名更新');await expect(panel).not.toContainText('测试更新日志');
@@ -27,7 +29,7 @@ test('签名桌面更新检查所有作用域，失败拒绝安装，成功交�
   await ctx.route(host+'/**',async route=>{const url=new URL(route.request().url());if(url.pathname.endsWith('/user'))return route.fulfill({json:session.user});if(url.pathname.endsWith('/todo_workspaces'))return route.fulfill({json:[]});return route.fulfill({status:404,json:{message:'mock only'}})});
   await ctx.route('https://weepwood.github.io/TODO/updates/preview.json',route=>route.fulfill({json:feed,headers:{'access-control-allow-origin':'*'}}));
   const page=await ctx.newPage();
-  await page.addInitScript(({uid,key,session,guest,account,version})=>{
+  await page.addInitScript(({uid,key,session,guest,account,version,currentVersion})=>{
    window.isTauri=true;localStorage.removeItem(key);localStorage.setItem('todo-update-auto','0');
    for(const [scope,state] of [['guest',guest],[uid,account]])localStorage.setItem('qa-update-'+scope,JSON.stringify({'todo-workbench-v1':JSON.stringify(state)}));
    window.writeStarted=false;window.failGuest=true;window.blockFirst=true;window.installCalls=0;window.restarts=0;window.backups=[];window.switchAccount=()=>{localStorage.setItem(key,JSON.stringify(session));const channel=new BroadcastChannel(key);channel.postMessage({event:'SIGNED_IN',session});channel.close()};
@@ -42,13 +44,13 @@ test('签名桌面更新检查所有作用域，失败拒绝安装，成功交�
      localStorage.setItem('qa-update-'+args.scope,args.store);return null
     }
     if(cmd==='native_create_backup'){window.backups.push(args.scope);return null}
-    if(cmd==='plugin:updater|check')return {rid:1,currentVersion:'1.2.0-alpha.2',version,date:'2026-11-25T00:00:00Z',body:'mock',rawJson:{}};
+    if(cmd==='plugin:updater|check')return {rid:1,currentVersion,version,date:'2026-11-25T00:00:00Z',body:'mock',rawJson:{}};
     if(cmd==='plugin:updater|download')return 2;
     if(cmd==='plugin:updater|install'){window.installCalls++;await new Promise(r=>window.releaseInstall=r);return null}
     if(cmd==='plugin:process|restart'){window.restarts++;return null}
     if(cmd==='native_search')return [];return null
    }};
-  },{uid,key,session,guest,account,version});
+  },{uid,key,session,guest,account,version,currentVersion});
   await page.goto('/');await expect(page.locator('.task-body').filter({hasText:'访客原任务'})).toBeVisible();
   await page.getByRole('textbox',{name:'新任务名称'}).fill('未提交访客草稿');await page.getByRole('button',{name:'添加',exact:true}).click();await expect.poll(()=>page.evaluate(()=>window.writeStarted)).toBe(true);
   await page.evaluate(()=>window.switchAccount());await expect(page.locator('.task-body').filter({hasText:'访客原任务'})).toHaveCount(0);

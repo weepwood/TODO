@@ -80,11 +80,17 @@ try{
  await page.getByRole('button',{name:'添加',exact:true}).click();
  await retry(async()=>{const s=await store(page);assert.equal(s.tasks.filter(t=>t.title===title&&t.points===10).length,1)});
  pass('UI task creation, signed points and real SQLite IPC');
- // Quick add selects the new task and opens its full-screen mobile detail.
- // Assert the actual selected task, rather than clicking the obscured list.
+ // Inline capture intentionally keeps the mobile detail closed for continuous entry.
+ await expect(page.locator('.details')).toHaveCount(0);
+ await expect(page.getByRole('textbox',{name:'新任务名称'})).toHaveValue('');
+ const created=page.locator('.task-body').filter({hasText:title});
+ await expect(created).toHaveCount(1);
+ await created.click();
  await expect(page.locator('.details')).toBeVisible();
  await expect(page.locator('.details').getByRole('textbox',{name:'任务标题'})).toHaveValue(title);
  // Current inspector exposes editable properties directly (no legacy section-edit button).
+ const advanced=page.locator('.details .detail-advanced-plan');
+ if(!await advanced.evaluate(e=>e.open))await advanced.locator(':scope > summary').click();
  const points=page.locator('.details').getByRole('spinbutton',{name:'任务积分',exact:true});
  await expect(points).toBeVisible();
  await expect(points).toHaveValue('10');
