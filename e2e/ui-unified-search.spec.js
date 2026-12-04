@@ -31,3 +31,19 @@ test('320px 手机统一搜索无侧栏输入和水平溢出',async({page})=>{
  await page.screenshot({path:'test-results/unified-search-mobile.png',animations:'disabled'});
  await page.keyboard.press('Escape');await page.getByRole('button',{name:'打开导航'}).click();await expect(page.locator('.sidebar .search')).toHaveCount(0);
 });
+
+test('零结果保留关键词；清除搜索后恢复工作区焦点',async({page})=>{
+ const d=initialState();d.tasks=[newTask('报表复核','work',dayKey())];
+ await page.addInitScript(d=>localStorage.setItem('todo-workbench-v1',JSON.stringify(d)),d);
+ await page.setViewportSize({width:320,height:844});await page.goto('/');
+ await page.getByRole('button',{name:'全局搜索',exact:true}).click();
+ const dialog=page.getByRole('dialog',{name:'命令面板'}),input=dialog.getByRole('combobox');
+ await input.fill('无匹配的合成关键词');await dialog.getByRole('button',{name:'查看全部任务结果'}).click();
+ await page.getByRole('button',{name:'修改关键词'}).click();
+ await expect(input).toBeFocused();await expect(input).toHaveValue('无匹配的合成关键词');
+ await input.fill('报表复核');await dialog.getByRole('button',{name:'查看全部任务结果'}).click();
+ await expect(page.locator('.task-row')).toContainText('报表复核');
+ await page.getByRole('button',{name:'清除搜索',exact:true}).press('Enter');
+ await expect(page.locator('.workspace-title h1')).toBeFocused();
+ await expect(page.locator('.workspace-title h1')).not.toHaveText('搜索结果');
+});

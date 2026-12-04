@@ -88,3 +88,18 @@ test('展厅密度和字号预览隔离、弹层关联说明与移动触控尺�
  await expect(gallery).toHaveAttribute('data-preview-density','inherit');
  await expect(gallery).toHaveAttribute('data-preview-font','inherit');
 });
+
+test('手机折叠全部分组后禁用全选，展开不会自动恢复选择',async({page})=>{
+ await page.setViewportSize({width:390,height:844});
+ const d=initialState(),inbox=d.lists.find(l=>l.id==='inbox');
+ inbox.sections=[{id:'g',name:'待整理',color:'#5276d6'}];d.tasks=[{...newTask('待整理任务','inbox',dayKey()),sectionId:'g'}];
+ await page.addInitScript(d=>{if(!localStorage.getItem('todo-workbench-v1'))localStorage.setItem('todo-workbench-v1',JSON.stringify(d))},d);
+ await page.goto('/');await page.getByRole('button',{name:'打开导航',exact:true}).click();await page.locator('[data-view-key=inbox]').click();
+ await page.getByRole('button',{name:'选择任务',exact:true}).click();await page.getByRole('button',{name:'全选',exact:true}).click();
+ await expect(page.locator('.bulk-bar')).toContainText('已选 1 项');
+ await page.getByRole('button',{name:'折叠分组 待整理'}).click();
+ await expect(page.getByRole('button',{name:'全选',exact:true})).toBeDisabled();
+ await expect(page.locator('.bulk-selection-scope')).toContainText('展开分组后可选择任务');
+ await page.getByRole('button',{name:'展开分组 待整理'}).click();
+ await expect(page.getByRole('button',{name:'选择 待整理任务'})).toHaveAttribute('aria-pressed','false');
+});

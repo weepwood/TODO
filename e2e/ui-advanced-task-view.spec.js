@@ -52,3 +52,24 @@ test('窄屏高级视图面板及取消',async({page})=>{
  await page.screenshot({path:'test-results/advanced-task-view-mobile.png',animations:'disabled'});
  await dialog.getByRole('button',{name:'取消',exact:true}).click();await expect(dialog).toHaveCount(0);
 });
+
+test('清除高级筛选不清除排序和自定义显示字段',async({page})=>{
+ test.skip(!qa,'隔离QA');
+ await page.addInitScript(d=>{if(!localStorage.getItem('todo-workbench-v1'))localStorage.setItem('todo-workbench-v1',JSON.stringify(d))},seed());
+ await page.goto('/');await page.locator('[data-view-key=work]').click();
+ await page.getByRole('button',{name:'高级任务视图',exact:true}).click();
+ const dialog=page.getByRole('dialog',{name:'高级任务视图'});
+ await dialog.getByRole('button',{name:'添加筛选条件'}).click();
+ await chooseOption(dialog.getByRole('combobox',{name:'筛选条件 1'}),'ge');
+ await dialog.getByRole('spinbutton',{name:'筛选值 1'}).fill('999');
+ await chooseOption(dialog.getByRole('combobox',{name:'高级排序依据'}),'field:budget');
+ await chooseOption(dialog.getByRole('combobox',{name:'高级排序顺序'}),'desc');
+ await dialog.getByRole('checkbox',{name:'预算',exact:true}).check();
+ await dialog.getByRole('button',{name:'应用视图'}).click();
+ await expect(page.locator('[data-row-id]')).toHaveCount(0);
+ await page.getByRole('button',{name:'清除筛选条件',exact:true}).press('Enter');
+ await expect(page.locator('[data-row-id]')).toHaveCount(3);
+ await expect(page.locator('[data-row-id=b] .advanced-column-value')).toHaveText('预算：250');
+ await expect(page.getByText(/预算 ↓ · 1 个字段/)).toBeVisible();
+ await expect(page.locator('.workspace-title h1')).toBeFocused();
+});

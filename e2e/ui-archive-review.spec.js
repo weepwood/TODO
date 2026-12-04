@@ -24,7 +24,7 @@ test('本机清单归档恢复、任务仍参与今天及刷新持久化',async(
 test('默认提醒与历史组合筛选',async({page})=>{
  const {today}=await seed(page);
  await page.getByRole('button',{name:'设置',exact:true}).click();await page.getByRole('navigation',{name:'设置分类'}).getByRole('button',{name:'任务与清单'}).click();
- await chooseOption(page.getByRole('combobox',{name:'配置清单'}),'work');
+ await chooseOption(page.getByRole('combobox',{name:'配置清单',exact:true}),'work');
  await chooseOption(page.getByRole('combobox',{name:'默认计划日期'}),'tomorrow');
  await page.getByRole('textbox',{name:'默认提醒时间',exact:true}).fill('09:30');
  await page.keyboard.press('Escape');
@@ -55,4 +55,27 @@ test('回顾快照保存、刷新、只读与实际导出',async({page})=>{
  const waiting=page.waitForEvent('download');await dialog.getByRole('button',{name:'导出 Markdown'}).click();const file=await waiting;
  expect(await fs.readFile(await file.path(),'utf8')).toBe(original);
  page.once('dialog',d=>d.accept());await dialog.getByRole('button',{name:'删除快照',exact:true}).click();await expect(dialog.locator('pre')).toHaveCount(0);
+});
+
+test('扩大历史筛选不恢复旧选择，空态能回到全部记录',async({page})=>{
+ await seed(page);await page.locator('[data-view-key=completed]').click();
+ const row=name=>page.locator('.task-row').filter({hasText:name});
+ const filter=page.getByRole('combobox',{name:'历史清单'});
+ const tag=page.getByRole('combobox',{name:'历史标签'});
+ await row('历史学习').locator('.task-body').click({modifiers:['ControlOrMeta']});
+ await page.getByRole('button',{name:'全选',exact:true}).click();
+ await chooseOption(filter,'work');await expect(row('其他历史')).toHaveCount(0);
+ await chooseOption(filter,'all');
+ await expect(row('历史学习')).toHaveClass(/\bchecked\b/);
+ await expect(row('其他历史')).not.toHaveClass(/\bchecked\b/);
+ await page.getByRole('button',{name:'全选',exact:true}).press('Enter');
+ await page.getByRole('button',{name:'取消全选',exact:true}).press('Enter');
+ await expect(page.locator('.workspace-title h1')).toBeFocused();
+ const before=await page.evaluate(()=>JSON.parse(localStorage.getItem('todo-workbench-v1')).tasks);
+ await chooseOption(filter,'personal');await chooseOption(tag,'tag-a');
+ await expect(page.locator('.task-content>.empty')).toContainText('没有符合条件的完成记录');
+ await page.getByRole('button',{name:'查看全部完成记录'}).press('Enter');
+ await expect(page.locator('.task-row')).toHaveCount(2);
+ await expect(page.locator('.workspace-title h1')).toBeFocused();
+ expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('todo-workbench-v1')).tasks)).toEqual(before);
 });

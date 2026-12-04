@@ -35,3 +35,6 @@
 .global-search-trigger:hover,.global-search-trigger:focus-visible{color:var(--accent-text);background:var(--hover)}
 .search-query-summary{color:var(--muted);font-size:12px;overflow-wrap:anywhere;margin:4px 0}
 @media(max-width:860px){.task-view-menu.task-view-options{min-width:210px}}
+.task-content>.empty .empty-action{margin-top:var(--space-3)}
+.task-content>.empty p{max-inline-size:32em;overflow-wrap:anywhere}
+@media(max-width:860px){.task-content>.empty .empty-action button{min-block-size:44px}}

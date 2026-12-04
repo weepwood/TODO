@@ -294,3 +294,5 @@ button.custom-field-value{padding:6px 8px;border:var(--control-border);border-ra
 .merge-issues{max-height:24vh;overflow:auto;border:1px solid var(--line);border-radius:var(--radius-control);padding:10px;overflow-wrap:anywhere}
 .merge-issues p{margin:6px 0 0;font-size:var(--font-caption)}
 @media(max-width:860px){.task-merge-dialog.task-period-dialog.dialog[data-sheet=true]{width:auto;max-width:none}}
+.v2 .bulk-selection-scope{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 8px;min-width:0}
+.v2 .bulk-selection-scope small{color:var(--muted);overflow-wrap:anywhere}
