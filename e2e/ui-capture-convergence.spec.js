@@ -38,3 +38,30 @@ test('全局连续录入不清除列表草稿，取消后保留输入',async({pa
  await input.fill('另一任务');await dialog.getByRole('button',{name:'创建并继续',exact:true}).click();await expect(input).toHaveValue('');await dialog.getByRole('button',{name:'关闭',exact:true}).click();await expect(listInput).toHaveValue('列表草稿');
  await expect.poll(async()=>(await snapshot(page)).tasks.map(t=>t.title)).toEqual(['现有任务','全局草稿','另一任务']);
 });
+
+test('打开任务排序菜单时不触发工作区快捷键，关闭后恢复',async({page})=>{
+ await setup(page);
+ const draft=page.getByRole('textbox',{name:'新任务名称'});
+ await draft.fill('菜单打开时保留的任务');await draft.press('Enter');
+ const created=page.locator('.task-body').filter({hasText:'菜单打开时保留的任务'});
+ await expect(created).toBeVisible();
+ const trigger=page.getByRole('button',{name:'分组、排序与顺序'});
+ await trigger.press('Enter');
+ const menu=page.locator('[role=menu][data-state=open]');
+ await expect(menu).toBeVisible();
+ const quick=page.getByRole('dialog',{name:'快速新建任务'});
+ await page.keyboard.press('Control+n');
+ await expect(quick).toBeHidden();
+ await page.keyboard.press('Control+k');
+ await expect(page.getByRole('dialog',{name:'命令面板'})).toBeHidden();
+ await page.keyboard.press('Control+z');
+ await expect(created).toBeVisible();
+ await expect(menu).toBeVisible();
+ await page.keyboard.press('Escape');
+ await expect(menu).toHaveCount(0);
+ await expect(trigger).toBeFocused();
+ await page.keyboard.press('Control+z');
+ await expect(created).toHaveCount(0);
+ await page.keyboard.press('Control+n');
+ await expect(quick.getByRole('textbox',{name:'快速任务名称'})).toBeFocused();
+});

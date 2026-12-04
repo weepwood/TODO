@@ -4,7 +4,7 @@ import {requireMobileNotificationPermission} from '../platform/android/notificat
 import {invoke} from '@tauri-apps/api/core';
 import {canRetryTaskNotice,recentRetryNotices} from '../core/reminder-delivery.js';
 import {sweepFollowups} from '../core/reminder-followups.js';
-import {useCallback,useEffect,useRef,useState} from 'react';
+import {useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {dayKey,reconcile,dueReminderEvents,markReminderEvents} from '../core/domain.js';
 import {protectLockedTasks} from '../core/plan-block.js';
 import {settleFocus,focusDue} from '../core/focus-engine.js';
@@ -59,12 +59,17 @@ function useWorkspaceNotices(notifications,uid,setToast,committedData,storage){
   const handle=setInterval(()=>{for(const entry of nativeQueue.current.values())deliverNative(entry.notice)},30000);return()=>{noticeAlive.current=false;clearInterval(handle);nativeQueue.current.clear()}},[deliverNative]);
  useEffect(()=>{const recent=notifications.filter(n=>!lastNotice.current.has(n.id));lastNotice.current=new Set(notifications.map(n=>n.id));for(const n of recent){setToast('提醒：'+n.title);if(native){const queue=nativeQueue.current;if(queue.size>=100)queue.delete(queue.keys().next().value);queue.set(n.id,{notice:n,attempts:0,running:false});deliverNative(n)}else if(typeof Notification!=='undefined'&&Notification.permission==='granted')try{new Notification('TODO',{body:n.title})}catch{setToast('系统提醒发送失败，请检查浏览器通知权限。')}}},[notifications,deliverNative]);
 }
+// Let Radix keep keyboard ownership until its active surface closes. Exit
+// animation ghosts must not block a shortcut in the workspace afterwards.
+const activeKeyboardOverlay=':is([role="dialog"],[data-anchored-popup][data-state=open]):not([data-state=closed]):not([aria-hidden=true]):not([inert]):not([data-overlay-parent-closed=true])';
 export function useWorkspaceKeyboard({shortcuts,dialog,quickAdd,undo,redo,setQuery,setChecked,setSelectionMode,selectionAnchor,setDialog}){
- useEffect(()=>{const handler=e=>{
-  if(e.defaultPrevented||e.isComposing||document.querySelector('[data-shortcut-recording=true]'))return;
-  if(e.key==='Escape'){if(!dialog){setQuery('');setChecked([]);setSelectionMode(false);selectionAnchor.current=null}return}
-  if(dialog||document.querySelector('[role="dialog"]:not([data-state=closed]):not([aria-hidden=true]):not([inert])')||e.repeat)return;
-  const action=shortcutAction(e,shortcuts,'global');if(!action)return;
+ // Install before the committed workspace becomes visible.
+ useLayoutEffect(()=>{const handler=e=>{
+  if(e.defaultPrevented||e.isComposing||e.repeat||dialog)return;
+  const escape=e.key==='Escape',action=escape?null:shortcutAction(e,shortcuts,'global');
+  if(!escape&&!action)return;
+  if(document.querySelector(activeKeyboardOverlay)||document.querySelector('[data-shortcut-recording=true]'))return;
+  if(escape){setQuery('');setChecked([]);setSelectionMode(false);selectionAnchor.current=null;return}
   const editing=e.target?.closest?.('input,textarea,select,[contenteditable=true]');
   if(editing&&(action==='undo'||action==='redo'))return;
   e.preventDefault();
