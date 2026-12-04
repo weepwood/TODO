@@ -3,6 +3,7 @@ import {execFileSync} from 'node:child_process';
 import {mkdirSync,writeFileSync} from 'node:fs';
 import {chromium,expect} from '@playwright/test';
 import {alarmNotification} from '../src/platform/android/reminder-plan.js';
+import {readFocusedIme} from './android-window-insets.mjs';
 
 const pkg='com.weepwood.todo.qa.runtime';
 const out='android-runtime';
@@ -59,6 +60,30 @@ async function waitForAppFocus(){
  },30000);
 }
 const screenshot=name=>writeFileSync(out+'/'+name+'.png',raw('exec-out','screencap','-p'));
+async function expectIme(visible,phase){
+ await retry(()=>{
+  const windows=adb('shell','dumpsys','window','displays');
+  writeFileSync(out+'/'+phase+'-window.txt',windows+'\n');
+  const state=readFocusedIme(windows,pkg);
+  assert.equal(state.visible,visible,phase+': '+state.source);
+ },15000);
+ screenshot(phase);
+}
+async function touchTextbox(page,textbox){
+ await textbox.scrollIntoViewIfNeeded();
+ const box=await textbox.boundingBox();
+ assert.ok(box,'task title must be on screen before the native tap');
+ const cdp=await page.context().newCDPSession(page);
+ try{
+  await cdp.send('Input.dispatchTouchEvent',{
+   type:'touchStart',touchPoints:[{x:box.x+box.width/2,y:box.y+box.height/2}],
+  });
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+ }finally{
+  await cdp.detach();
+ }
+}
+
 const invoke=(page,cmd,args={})=>page.evaluate(async({cmd,args})=>{
  try{return await window.__TAURI_INTERNALS__.invoke(cmd,args)}
  catch(error){throw Error(cmd+': '+(error instanceof Error?error.message:JSON.stringify(error)??String(error)))}
@@ -71,6 +96,8 @@ let browser,page;
 try{
  adb('install','-t',out+'/qa.apk');
  adb('shell','input','keyevent','82');
+ // QA emulator only: show the software keyboard even with a hardware keyboard.
+ adb('shell','settings','put','secure','show_ime_with_hard_keyboard','1');
  launch();
  ({browser,page}=await connect());
  await waitForAppFocus();
@@ -87,7 +114,8 @@ try{
  await expect(created).toHaveCount(1);
  await created.click();
  await expect(page.locator('.details')).toBeVisible();
- await expect(page.locator('.details').getByRole('textbox',{name:'任务标题'})).toHaveValue(title);
+ const textbox=page.locator('.details').getByRole('textbox',{name:'任务标题'});
+ await expect(textbox).toHaveValue(title);
  // Current inspector exposes editable properties directly (no legacy section-edit button).
  const advanced=page.locator('.details .detail-advanced-plan');
  if(!await advanced.evaluate(e=>e.open))await advanced.locator(':scope > summary').click();
@@ -96,17 +124,23 @@ try{
  await expect(points).toHaveValue('10');
  await waitForAppFocus();
  screenshot('01-task-created');
- // Dismiss the input method only if the OS reports it shown. Then exercise
- // one actual system Back while TODO owns the focused window.
- if(/mInputShown=true|mIsInputViewShown=true/.test(adb('shell','dumpsys','input_method'))){
-  adb('shell','input','keyevent','4');
-  await retry(()=>assert.ok(!/mInputShown=true|mIsInputViewShown=true/.test(adb('shell','dumpsys','input_method'))),10000);
-  await expect(page.locator('.details')).toBeVisible();
- }
+ // First Back dismisses a proven visible keyboard and leaves the detail open.
+ // Second Back closes the detail through the native bridge.
+ await touchTextbox(page,textbox);
+ await expect(textbox).toBeFocused();
+ await expectIme(true,'01a-ime-shown');
+ await expect(page.locator('.details')).toBeVisible();
+ adb('shell','input','keyevent','4');
+ await expectIme(false,'01b-ime-dismissed');
+ await expect(page.locator('.details')).toBeVisible();
+ await expect(textbox).toHaveValue(title);
+ pass('first Android system Back dismisses the keyboard and preserves detail');
  await waitForAppFocus();
  adb('shell','input','keyevent','4');
  await expect(page.locator('.details')).toHaveCount(0,{timeout:10000});
- pass('Android system Back closes detail through native bridge');
+ await expect(created).toBeVisible();
+ await expectIme(false,'01c-detail-closed');
+ pass('second Android system Back closes detail through native bridge');
  await assert.rejects(invoke(page,'native_shortcut_status'));
  pass('desktop-only IPC denied by native ACL');
  await invoke(page,'plugin:todo-mobile|session_write',{key:vaultKey,value:sentinel});
