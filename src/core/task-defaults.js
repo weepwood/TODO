@@ -30,19 +30,24 @@ export function appendCapturedTask(data,task){
 
 export function previewPostpone(tasks,ids,days){
  const selected=new Set(ids),rows=[];
- if(![1,3,7].includes(days))return {rows,skipped:selected.size,conflicts:0};
+ if(![1,3,7].includes(days))return {rows,ids:[...selected],skipped:selected.size,conflicts:0,conflictIds:[]};
  for(const t of tasks){if(!selected.has(t.id)||t.planLocked||t.planSegments?.length||t.deletedAt||t.status!=='pending'||t.repeat!=='none'||t.seriesId||t.previousId||!validDate(t.date))continue;
  const date=shiftDay(t.date,days);if(!validDate(date))continue;
  rows.push({id:t.id,title:t.title,from:t.date,to:date,time:t.time,duration:blockMinutes(t)});}
  const changes=new Map(rows.map(r=>[r.id,r.to]));
  const next=tasks.map(t=>changes.has(t.id)?{...t,date:changes.get(t.id),anchor:Number(changes.get(t.id).slice(-2))}:t);
  const conflicts=taskConflicts(next);
- return {rows,skipped:selected.size-rows.length,conflicts:rows.filter(r=>conflicts.has(r.id)).length};
+ const conflictIds=rows.filter(r=>conflicts.has(r.id)).map(r=>r.id);
+ return {rows,ids:[...selected],skipped:selected.size-rows.length,conflicts:conflictIds.length,conflictIds};
 }
 export function applyPostpone(tasks,preview,days){
- const current=previewPostpone(tasks,preview.rows.map(r=>r.id),days);
+ if(!preview.rows.length)return tasks;
+ const current=previewPostpone(tasks,preview.ids,days);
  const byId=new Map(current.rows.map(r=>[r.id,r]));
- if(preview.rows.some(r=>{const c=byId.get(r.id);return !c||c.from!==r.from||c.to!==r.to||c.time!==r.time||c.duration!==r.duration}))return tasks;
+ const conflicts=new Set(current.conflictIds);
+ if(current.rows.length!==preview.rows.length||current.skipped!==preview.skipped||
+  conflicts.size!==preview.conflictIds.length||preview.conflictIds.some(id=>!conflicts.has(id))||
+  preview.rows.some(r=>{const c=byId.get(r.id);return !c||c.title!==r.title||c.from!==r.from||c.to!==r.to||c.time!==r.time||c.duration!==r.duration}))return tasks;
  const changes=new Map(preview.rows.map(r=>[r.id,r.to]));
  return tasks.map(t=>changes.has(t.id)?{...t,date:changes.get(t.id),anchor:Number(changes.get(t.id).slice(-2))}:t);
 }
