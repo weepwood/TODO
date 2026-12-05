@@ -10,7 +10,7 @@ export async function openV3Application(store:RecordStore,scope:Scope,transport:
  const repository=createV3Repository(store,scope);
  if(!await repository.isInitialized())await repository.bootstrap(await transport.bootstrap());
  const engine=createSyncEngine(repository,transport);
- const listeners=new Set<()=>void>();
+ const listeners=new Set<()=>void>(),delivering=new Set<string>();
  let closed=false;const active=new Set<Promise<unknown>>();
  const assertOpen=()=>{if(closed)throw Error('V3 application closed')};
  const run=<A extends unknown[],T>(fn:(...args:A)=>Promise<T>)=>(...args:A):Promise<T>=>{
@@ -36,11 +36,23 @@ export async function openV3Application(store:RecordStore,scope:Scope,transport:
   capture:run(async(command:Command,operationId:OperationId)=>{
    const result=await repository.execute(operationId,command,clock(),'capture');notify();return result;
   }),
+  reminderPage:run(repository.reminderPage),
+  deliverReminder:run(async(id:import('../../core/v3/contracts.ts').EntityId,identity:string,send:(candidate:NonNullable<Awaited<ReturnType<typeof repository.reminderCandidate>>>)=>Promise<void>)=>{
+   if(delivering.has(identity))return false;delivering.add(identity);
+   try{const candidate=await repository.reminderCandidate(id,identity,Date.now());if(!candidate||closed)return false;
+    await send(candidate);await repository.markReminder(id,identity);return true;
+   }finally{delivering.delete(identity)}
+  }),
   captureStatus:run(repository.captureStatus),
   sync:run(async()=>{try{await engine.sync()}finally{notify()}}),
   pruneConfirmedHistory:run(async(through:Cursor,limit:number=100,after?:Cursor)=>{const result=await repository.pruneConfirmedHistory(through,limit,after);notify();return result}),
   discardRejected:run(async()=>{await repository.discardRejected();notify()}),
   subscribe(listener:()=>void){assertOpen();listeners.add(listener);return()=>{listeners.delete(listener)}},
+  async freezeForRebind(){
+   assertOpen();closed=true;listeners.clear();await Promise.allSettled([...active]);
+   const state=await repository.syncState();
+   if(state.pendingCount!==0||(await repository.conflicts()).length!==0)throw Error('未同步或冲突操作仍在旧设备中，禁止重新绑定');
+  },
   dispose(){closed=true;listeners.clear();return Promise.allSettled([...active]).then(()=>undefined)}
 
  };

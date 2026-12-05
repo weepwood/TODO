@@ -23,6 +23,6 @@ export async function openV3NativeSession(owner:string,scope:Scope,transport:Tra
  try{
   const app=await openV3Application(serializeRecordStore(createV3NativeStore(owner,invoke,lease)),scope,transport);
   let closing:Promise<void>|undefined;
-  return {app,close:()=>closing??=(async()=>{try{await app.dispose()}finally{await release()}})()};
+  return {app,native:{invoke:<T>(cmd:string,args:Record<string,unknown>)=>invoke<T>(cmd,{...args,owner,scope:canonical([scope.workspaceId,scope.deviceId,scope.generation]),lease})},close:()=>closing??=(async()=>{try{await app.dispose()}finally{await release()}})()};
  }catch(e){await release();throw e}
 }

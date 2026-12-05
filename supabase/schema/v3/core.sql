@@ -1294,6 +1294,23 @@ BEGIN
  UPDATE todo_v3.devices SET revoked=true WHERE workspace_id=w AND device_id=target;
  IF NOT FOUND THEN RAISE EXCEPTION 'unknown device';END IF;
 END $$;
+-- Only the authenticated owner of a known device may inspect their own
+-- device roster, including the revoked state of that device for recovery.
+CREATE FUNCTION todo_v3.device_page(actor uuid,w uuid,d uuid,g bigint,after_id uuid,page_size integer) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
+DECLARE own todo_v3.devices%ROWTYPE;rows jsonb;next_id uuid;can_revoke boolean;
+BEGIN
+ PERFORM 1 FROM todo_v3.workspaces WHERE id=w FOR SHARE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'unknown workspace' USING ERRCODE='42501';END IF;
+ SELECT * INTO own FROM todo_v3.devices WHERE workspace_id=w AND device_id=d AND user_id=actor AND generation=g;
+ IF NOT FOUND THEN RAISE EXCEPTION 'device or membership unauthorized' USING ERRCODE='42501';END IF;
+ IF page_size IS NULL OR page_size NOT BETWEEN 1 AND 100 THEN RAISE EXCEPTION 'invalid device page' USING ERRCODE='22023';END IF;
+ SELECT EXISTS(SELECT 1 FROM todo_v3.members WHERE workspace_id=w AND user_id=actor AND role='owner') AND NOT own.revoked INTO can_revoke;
+ -- Revoked device receives only its own status, not the roster.
+ IF own.revoked THEN RETURN jsonb_build_object('currentRevoked',true,'canRevoke',false,'rows','[]'::jsonb,'next',NULL);END IF;
+ SELECT coalesce(jsonb_agg(jsonb_build_object('deviceId',device_id,'generation',generation::text,'revoked',revoked,'ackCursor',ack_cursor::text) ORDER BY device_id) FILTER(WHERE rn<=page_size),'[]'::jsonb),max(device_id::text) FILTER(WHERE rn=page_size AND total>page_size)::uuid INTO rows,next_id FROM
+ (SELECT x.*,row_number() OVER(ORDER BY device_id) rn,count(*) OVER() total FROM (SELECT device_id,generation,revoked,ack_cursor FROM todo_v3.devices WHERE workspace_id=w AND user_id=actor AND (after_id IS NULL OR device_id>after_id) ORDER BY device_id LIMIT page_size+1) x) p;
+ RETURN jsonb_build_object('currentRevoked',false,'canRevoke',can_revoke,'rows',rows,'next',next_id);
+END $$;
 -- Maintenance is owner-only, not granted to the request-serving role.
 -- Keep all receipts until an explicit retention/identity policy is implemented.
 CREATE FUNCTION todo_v3.compact(w uuid,through_cursor bigint) RETURNS bigint LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$

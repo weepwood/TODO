@@ -11,6 +11,7 @@ use tauri_plugin_notification::NotificationExt;
 
 mod storage;
 mod v3_storage;
+mod v3_cli;
 mod operation_history;
 pub mod cli;
 use storage::*;
@@ -78,16 +79,34 @@ fn native_v3_binding(window:tauri::WebviewWindow,owner:String,endpoint:String,bo
  v3_storage::schema(&conn)?;v3_storage::account_binding(&mut conn,&owner,&endpoint,body.as_deref())
 }
 #[tauri::command]
-fn native_v3_session_open(window:tauri::WebviewWindow,owner:String,scope:String,active:tauri::State<ActiveScope>,v3:tauri::State<V3Active>)->Result<String,String>{
+fn native_v3_rebind(window:tauri::WebviewWindow,owner:String,endpoint:String,expected:String,next:String,active:tauri::State<ActiveScope>,v3:tauri::State<V3Active>,db:tauri::State<Database>)->Result<(),String>{
+ if window.label()!="main"{return Err("V3 main window required".into())}
+ let a=active.0.lock().map_err(|e|e.to_string())?;let v=v3.0.lock().map_err(|e|e.to_string())?;
+ if a.is_some()||v.0.is_some(){return Err("close workspace before rotating binding".into())}
+ let mut c=db.0.lock().map_err(|e|e.to_string())?;v3_storage::schema(&c)?;v3_storage::rotate_binding(&mut c,&owner,&endpoint,&expected,&next)
+}
+#[tauri::command]
+fn native_v3_session_open(window:tauri::WebviewWindow,owner:String,scope:String,active:tauri::State<ActiveScope>,v3:tauri::State<V3Active>,db:tauri::State<Database>)->Result<String,String>{
  if window.label()!="main"{return Err("V3 main window required".into())}
  let current=active.0.lock().map_err(|e|e.to_string())?;
  if current.is_some(){return Err("V2 workspace is active".into())}
- v3.0.lock().map_err(|e|e.to_string())?.open(&owner,&scope)
+ let mut v=v3.0.lock().map_err(|e|e.to_string())?;
+ if v.0.is_some(){return Err("V3 session already open".into())}
+ let c=db.0.lock().map_err(|e|e.to_string())?;v3_storage::schema(&c)?;
+ // Authorization is per live app session; a previous crashed session never
+ // silently grants access to a newly opened account.
+ c.execute("DELETE FROM v3_cli_binding",[]).map_err(|e|e.to_string())?;
+ v.open(&owner,&scope)
 }
 #[tauri::command]
-fn native_v3_session_close(window:tauri::WebviewWindow,lease:String,v3:tauri::State<V3Active>)->Result<(),String>{
+fn native_v3_session_close(window:tauri::WebviewWindow,lease:String,v3:tauri::State<V3Active>,db:tauri::State<Database>)->Result<(),String>{
  if window.label()!="main"{return Err("V3 main window required".into())}
- v3.0.lock().map_err(|e|e.to_string())?.close(&lease)
+ let mut v=v3.0.lock().map_err(|e|e.to_string())?;
+ let (owner,scope,token)=v.0.as_ref().ok_or("V3 account lease expired")?;
+ if token!=&lease{return Err("V3 account lease expired".into())}
+ let c=db.0.lock().map_err(|e|e.to_string())?;
+ c.execute("DELETE FROM v3_cli_binding WHERE owner=?1 AND scope=?2",params![owner,scope]).map_err(|e|e.to_string())?;
+ v.close(&lease)
 }
 // The secondary window owns no workspace. It can hand a bounded draft to the
 // main window only while the same active scope and capture generation remain valid.
@@ -285,6 +304,33 @@ fn native_load(scope:String,db:tauri::State<Database>)->Result<Option<String>,St
 // The main window must hold the current account lease; stale window calls
 // cannot cross the native account boundary.
 #[tauri::command]
+fn native_v3_cli_binding(window:tauri::WebviewWindow,owner:String,scope:String,lease:String,list_id:Option<String>,change:bool,v3:tauri::State<V3Active>,db:tauri::State<Database>)->Result<serde_json::Value,String>{
+ if window.label()!="main"{return Err("V3 main window required".into())}
+ let v=v3.0.lock().map_err(|e|e.to_string())?;v.check(&owner,&scope,&lease)?;
+ let mut c=db.0.lock().map_err(|e|e.to_string())?;v3_cli::binding(&mut c,&owner,&scope,list_id.as_deref(),change)
+}
+#[tauri::command]
+fn native_v3_cli_pending(window:tauri::WebviewWindow,owner:String,scope:String,lease:String,v3:tauri::State<V3Active>,db:tauri::State<Database>)->Result<Option<serde_json::Value>,String>{
+ if window.label()!="main"{return Err("V3 main window required".into())}
+ let v=v3.0.lock().map_err(|e|e.to_string())?;v.check(&owner,&scope,&lease)?;
+ let c=db.0.lock().map_err(|e|e.to_string())?;v3_cli::pending(&c,&owner,&scope)
+}
+#[tauri::command]
+fn native_v3_cli_ack(window:tauri::WebviewWindow,owner:String,scope:String,lease:String,request_id:String,v3:tauri::State<V3Active>,db:tauri::State<Database>)->Result<(),String>{
+ if window.label()!="main"{return Err("V3 main window required".into())}
+ let v=v3.0.lock().map_err(|e|e.to_string())?;v.check(&owner,&scope,&lease)?;
+ let mut c=db.0.lock().map_err(|e|e.to_string())?;v3_cli::acknowledge(&mut c,&owner,&scope,&request_id)
+}
+#[tauri::command]
+fn native_v3_notify(window:tauri::WebviewWindow,owner:String,scope:String,lease:String,reminder_id:String,identity:String,v3:tauri::State<V3Active>,db:tauri::State<Database>,app:tauri::AppHandle)->Result<(),String>{
+ if window.label()!="main"{return Err("V3 main window required".into())}
+ let v=v3.0.lock().map_err(|e|e.to_string())?;v.check(&owner,&scope,&lease)?;
+ let c=db.0.lock().map_err(|e|e.to_string())?;let now=Local::now();
+ let (key,title)=v3_storage::due_notification(&c,&owner,&scope,&reminder_id,&identity,now.clone())?.ok_or("reminder no longer valid")?;
+ let scope=format!("v3:{}:{}",owner,scope);
+ match deliver_reminder(&c,&scope,&key,now.timestamp(),||app.notification().builder().title("TODO").body(&title).show().map_err(|e|e.to_string()))?{true=>Ok(()),false=>Err("notification retry scheduled".into())}
+}
+#[tauri::command]
 fn native_v3_read(window:tauri::WebviewWindow,owner:String,scope:String,lease:String,expected:Option<String>,exact:Option<String>,prefix:Option<String>,after:Option<String>,limit:Option<u32>,v3:tauri::State<V3Active>,db:tauri::State<Database>)->Result<v3_storage::Snapshot,String>{
  let current=v3.0.lock().map_err(|e|e.to_string())?;
  if window.label()!="main"{return Err("V3 main window required".into())}current.check(&owner,&scope,&lease)?;
@@ -409,7 +455,7 @@ pub fn run(){
  #[cfg(desktop)] let builder=if option_env!("TODO_SIGNED_RELEASE")==Some("1"){builder.plugin(tauri_plugin_updater::Builder::new().build()).plugin(tauri_plugin_process::init())}else{builder};
  #[cfg(target_os="android")] let builder=builder.plugin(tauri_plugin_todo_mobile::init());
  builder.plugin(tauri_plugin_deep_link::init()).plugin(tauri_plugin_opener::Builder::new().open_js_links_on_click(false).build()).plugin(tauri_plugin_notification::init())
- .invoke_handler(tauri::generate_handler![native_v3_binding,native_v3_session_open,native_v3_session_close,native_v3_read,native_v3_commit,native_load,native_load_store,native_write_store,native_activate,native_search,native_list_backups,native_read_backup,native_create_backup,native_notify,native_exit,native_test_notification,native_take_quick_capture,native_shortcut_status,native_open_capture,native_capture_generation,native_capture_handoff,native_capture_cancel,native_capture_submit_direct,native_capture_direct_status,native_direct_pending,native_direct_ack,native_direct_cancel_pending,native_cli_binding,native_activitywatch_status,native_activitywatch_report,native_cli_next,native_cli_write_store,native_operation_history])
+ .invoke_handler(tauri::generate_handler![native_v3_cli_binding,native_v3_cli_pending,native_v3_cli_ack,native_v3_notify,native_v3_rebind,native_v3_binding,native_v3_session_open,native_v3_session_close,native_v3_read,native_v3_commit,native_load,native_load_store,native_write_store,native_activate,native_search,native_list_backups,native_read_backup,native_create_backup,native_notify,native_exit,native_test_notification,native_take_quick_capture,native_shortcut_status,native_open_capture,native_capture_generation,native_capture_handoff,native_capture_cancel,native_capture_submit_direct,native_capture_direct_status,native_direct_pending,native_direct_ack,native_direct_cancel_pending,native_cli_binding,native_activitywatch_status,native_activitywatch_report,native_cli_next,native_cli_write_store,native_operation_history])
  .setup(|app|{
   let path=app.path().app_data_dir()?;std::fs::create_dir_all(&path)?;let c=Connection::open(path.join("todo.sqlite3"))?;c.busy_timeout(std::time::Duration::from_secs(5))?;schema(&c)?;
   app.manage(Database(Mutex::new(c)));app.manage(ActiveScope(Mutex::new(None)));app.manage(V3Active(Mutex::new(V3Lease::default())));app.manage(QuickCapture(Mutex::new(CaptureState::default())));app.manage(ShortcutStatus(Mutex::new("not-registered".into())));

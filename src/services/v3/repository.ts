@@ -1,3 +1,4 @@
+import {dueReminder,reminderIdentity} from '../../core/v3/reminder-delivery.ts';
 import {planningMatcher,validatePlanningQuery} from '../../core/v3/planning.ts';
 import type {PlanningQuery} from '../../core/v3/planning.ts';
 import {civilDay} from '../../core/v3/recurrence.ts';
@@ -644,6 +645,30 @@ export function createV3Repository(store:RecordStore,identity:Identity){
   const command:Command={type:'task.undoEdit',id:row.id,baseRevision:row.revision,originalOperationId:h.operation.operationId,patch:h.beforeEdit};
   return command;
  });
+ // Bounded traversal of existing child index; no migration required for
+ // deployed local format 3. The anchor is the last examined index key.
+ const reminderPage=(now:number,after?:string)=>read(async t=>{
+  if(!Number.isFinite(now)||after!==undefined&&!after.startsWith('view-child:'))throw Error('invalid reminder scan');
+  await meta(t);const items=await t.scan('view-child:',201,after),rows:{reminder:ReminderRow;task:TaskRow}[]=[];
+  for(const [k,raw] of items.slice(0,200)){
+   if(!k.includes(':reminder:'))continue;
+   const id=uuid(JSON.parse(raw),'entity'),r=await get<EntityRow>(t,key('view:',id));validateRow(r,space);
+   if(r.kind!=='reminder'||childIndex(r)!==k)throw Error('invalid reminder index');
+   const task=await get<EntityRow>(t,key('view:',r.taskId));validateRow(task,space);
+   if(task.kind!=='task')throw Error('invalid reminder task');
+   if(dueReminder(r,task,now)&&!await get<string[]>(t,'delivered:'+r.id).then(v=>v?.includes(reminderIdentity(r))))rows.push({reminder:r,task});
+  }
+  return {rows,next:items.length>200?items[199][0]:null};
+ });
+ const reminderCandidate=(id:EntityId,expected:string,now:number)=>read(async t=>{
+  uuid(id,'entity');const r=await get<EntityRow>(t,key('view:',id));if(r?.kind!=='reminder'||reminderIdentity(r)!==expected)return null;
+  const task=await get<EntityRow>(t,key('view:',r.taskId));if(task?.kind!=='task'||!dueReminder(r,task,now)||(await get<string[]>(t,'delivered:'+id))?.includes(expected))return null;
+  return {reminder:r,task};
+ });
+ const markReminder=(id:EntityId,identity:string)=>write(async t=>{
+  const history=await get<string[]>(t,'delivered:'+id)??[];
+  if(!history.includes(identity))await put(t,'delivered:'+id,[...history,identity]);
+ });
  const captureStatus=(operationId:OperationId)=>read(async t=>{
   uuid(operationId,'operation');await meta(t);
   const entry=await get<IdentityRecord|true>(t,key('identity:',operationId));
@@ -695,5 +720,5 @@ export function createV3Repository(store:RecordStore,identity:Identity){
   }
   return result;
  });
- return {isInitialized,hasAutomaticSeries,bootstrap,execute,nextPush,receiveReceipt,receiveCommit,find,list,listTasks,listCatalog,listChildren,listCheckins,listActiveTasks,listTrash,taskPage,taskWorkspace,planningPage,smartLists,taskDetail,taskOrganization,taskExtensions,modulePage,reorderContext,history,pruneConfirmedHistory,prepareUndoEdit,pointsBalance,captureStatus,status,syncState,discardRejected,conflicts};
+ return {isInitialized,hasAutomaticSeries,bootstrap,execute,nextPush,receiveReceipt,receiveCommit,find,list,listTasks,listCatalog,listChildren,listCheckins,listActiveTasks,listTrash,taskPage,taskWorkspace,planningPage,smartLists,taskDetail,taskOrganization,taskExtensions,modulePage,reorderContext,history,pruneConfirmedHistory,prepareUndoEdit,pointsBalance,reminderPage,reminderCandidate,markReminder,captureStatus,status,syncState,discardRejected,conflicts};
 }

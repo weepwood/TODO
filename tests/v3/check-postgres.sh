@@ -11,12 +11,22 @@ trap 'exit 143' TERM
 mkdir -m 700 "$base/socket"
 initdb -D "$base/db" --no-locale --encoding=UTF8 --auth-local=trust --auth-host=reject >/dev/null
 pg_ctl -D "$base/db" -l "$base/server.log" -o "-c listen_addresses='' -c unix_socket_directories=$base/socket -p 55439" -w start >/dev/null
-psql -X -v ON_ERROR_STOP=1 -h "$base/socket" -p 55439 -U "$(id -un)" -d postgres -f "$(dirname "$0")/../../supabase/schema/v3/core.sql"
-
 export PGHOST="$base/socket" PGPORT=55439 PGDATABASE=postgres PGUSER="$(id -un)"
-psql -X -v ON_ERROR_STOP=1 -c "CREATE ROLE todo_v3_backend NOLOGIN NOBYPASSRLS; CREATE ROLE v3_untrusted NOLOGIN NOBYPASSRLS; CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN; CREATE ROLE service_role NOLOGIN NOBYPASSRLS;"
-psql -X -v ON_ERROR_STOP=1 -f "$(dirname "$0")/../../supabase/schema/v3/backend-role.sql"
-psql -X -v ON_ERROR_STOP=1 -f "$(dirname "$0")/../../supabase/schema/v3/edge-gateway.sql"
+psql -X -v ON_ERROR_STOP=1 -c "CREATE ROLE v3_untrusted NOLOGIN NOBYPASSRLS; CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN; CREATE ROLE service_role NOLOGIN NOBYPASSRLS;"
+# Validate the actual deployed migration plus the pending additive upgrade.
+# This never connects to the cloud and does not alter migration history.
+psql -X -1 -v ON_ERROR_STOP=1 -f "$(dirname "$0")/../../supabase/migrations/20261205192020_todo_v3_initial_cloud_schema.sql"
+psql -X -v ON_ERROR_STOP=1 -f "$(dirname "$0")/../../supabase/schema/v3/device-management-upgrade.sql"
+# Fresh installations must expose exactly the same new gateway and roster.
+psql -X -v ON_ERROR_STOP=1 -c "CREATE DATABASE v3_fresh"
+PGDATABASE=v3_fresh psql -X -v ON_ERROR_STOP=1 -f "$(dirname "$0")/../../supabase/schema/v3/core.sql"
+PGDATABASE=v3_fresh psql -X -v ON_ERROR_STOP=1 -f "$(dirname "$0")/../../supabase/schema/v3/backend-role.sql"
+PGDATABASE=v3_fresh psql -X -v ON_ERROR_STOP=1 -f "$(dirname "$0")/../../supabase/schema/v3/edge-gateway.sql"
+for db in postgres v3_fresh; do
+ PGDATABASE="$db" psql -X -At -v ON_ERROR_STOP=1 -c "SELECT pg_get_functiondef('todo_v3.device_page(uuid,uuid,uuid,bigint,uuid,integer)'::regprocedure); SELECT pg_get_functiondef('public.todo_v3_sync(uuid,text,jsonb)'::regprocedure);" > "$base/$db.functions"
+done
+cmp "$base/postgres.functions" "$base/v3_fresh.functions"
+echo V3_DEPLOYED_SCHEMA_UPGRADE_PARITY_OK
 # Verify restrictive policy against an intentionally broad synthetic prior
 # storage policy; this is NOT the actual Supabase Storage schema/service.
 psql -X -v ON_ERROR_STOP=1 -c "CREATE SCHEMA storage; CREATE TABLE storage.objects(bucket_id text NOT NULL,name text NOT NULL); ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY; GRANT USAGE ON SCHEMA storage TO anon,authenticated; GRANT SELECT,INSERT,UPDATE,DELETE ON storage.objects TO anon,authenticated; CREATE POLICY synthetic_broad ON storage.objects FOR ALL TO anon,authenticated USING(true) WITH CHECK(true); INSERT INTO storage.objects VALUES('todo-v3-attachments','private'),('other','ordinary');"

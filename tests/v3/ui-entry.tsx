@@ -25,5 +25,5 @@ export async function mountAccount(owner:string,token:string,online=true){
  const node=document.getElementById('root');if(!node){await host.close();throw Error('missing root')}
  const root=createRoot(node);root.render(<V3TaskWorkspace app={host.app}/>);
  let state='idle';const auto=startV3AutoSync(host.app,{online:()=>online,visible:()=>true,listen(fn){wake=fn;return()=>{wake=()=>{}}},report:s=>{state=s.phase}},{debounce:20,poll:1000,maxBackoff:4000});
- return {app:host.app,scope:host.scope,setOnline(value:boolean){online=value;wake()},setCredentials(owner:string,token:string){credentials={owner,accessToken:token}},state:()=>state,retry:()=>auto.retry(),async close(){root.unmount();await auto.close();await host.close()}};
+ return {app:host.app,scope:host.scope,devices:host.devices,async rebind(){root.unmount();await auto.close();await host.rebind()},setOnline(value:boolean){online=value;wake()},setCredentials(owner:string,token:string){credentials={owner,accessToken:token}},state:()=>state,retry:()=>auto.retry(),async close(){root.unmount();await auto.close();await host.close()}};
 }

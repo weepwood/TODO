@@ -4,7 +4,7 @@ import {openV3IndexedDB} from './indexeddb.ts';
 import {checkScope} from './transport.ts';
 import type {Scope,Transport} from './transport.ts';
 export type V3Application=Awaited<ReturnType<typeof openV3Application>>;
-export type V3Session={app:V3Application;close:()=>Promise<void>};
+export type V3Session={app:V3Application;close:()=>Promise<void>;native?:{invoke:<T>(cmd:string,args:Record<string,unknown>)=>Promise<T>}};
 /** Bind only after the host has resolved an authenticated account and scope.
  * Keep the lock until all already-started operations settle. Do not silently
  * fall back to an unlocked writer, even if IndexedDB itself supports CAS. */

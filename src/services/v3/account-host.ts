@@ -5,10 +5,11 @@ import type {Scope,Transport} from './transport.ts';
 import {openV3IndexedDB} from './indexeddb.ts';
 import {openV3WebSession} from './web-session.ts';
 import type {V3Session} from './web-session.ts';
-type StoragePort={getItem(key:string):string|null|Promise<string|null>;setItem(key:string,value:string):void|Promise<void>};
+export type StoragePort={replaceItem?(key:string,expected:string,next:string):void|Promise<void>;getItem(key:string):string|null|Promise<string|null>;setItem(key:string,value:string):void|Promise<void>};
 type Credentials={owner:string;accessToken:string};
 type OpenSession=(owner:string,scope:Scope,transport:Transport)=>Promise<V3Session>;
 type Binding={owner:string;endpoint:string;deviceId:DeviceId;scope:Scope|null};
+export type AccountHost=V3Session&{scope:Scope;devices:ReturnType<typeof createV3Transport>['devices'];revoke:ReturnType<typeof createV3Transport>['revoke'];rebind():Promise<void>};
 export class AccountChanged extends Error{}
 export function accountToken(owner:string,credentials:()=>Promise<Credentials|null>,active:()=>boolean){
  return async()=>{
@@ -20,7 +21,7 @@ export function accountToken(owner:string,credentials:()=>Promise<Credentials|nu
 }
 // Identity binding is installation metadata, not a source of authorization.
 // Never overwrite a cached device/scope after rejection or invalid data.
-export async function openAccountHost(options:{owner:string;base:URL;storage:StoragePort;credentials:()=>Promise<Credentials|null>;locks:LockManager|undefined;openSession?:OpenSession;fetcher?:typeof fetch;publishableKey?:string;active?:()=>boolean}):Promise<V3Session&{scope:Scope}>{
+export async function openAccountHost(options:{owner:string;base:URL;storage:StoragePort;credentials:()=>Promise<Credentials|null>;locks:LockManager|undefined;openSession?:OpenSession;fetcher?:typeof fetch;publishableKey?:string;active?:()=>boolean}):Promise<AccountHost>{
  const {owner,base,storage,locks,credentials}=options;uuid(owner,'account');
  if(!locks)throw Error('V3 account lock unavailable');
  const endpoint=base.href.replace(/\/$/,'');
@@ -28,8 +29,8 @@ export async function openAccountHost(options:{owner:string;base:URL;storage:Sto
  const key='todo-v3-account:'+canonical([owner,endpoint]);
  let active=true;const current=()=>active&&(options.active?.()??true);
  const token=accountToken(owner,credentials,current);
- let resolveReady!:(s:V3Session&{scope:Scope})=>void,rejectReady!:(e:unknown)=>void,release!:()=>void;
- const ready=new Promise<V3Session&{scope:Scope}>((res,rej)=>{resolveReady=res;rejectReady=rej});
+ let resolveReady!:(s:AccountHost)=>void,rejectReady!:(e:unknown)=>void,release!:()=>void;
+ const ready=new Promise<AccountHost>((res,rej)=>{resolveReady=res;rejectReady=rej});
  const held=new Promise<void>(res=>{release=res});
  const lock=locks.request(key,{mode:'exclusive',ifAvailable:true},async lease=>{
   if(!lease)throw Error('V3 account already open');
@@ -52,7 +53,22 @@ export async function openAccountHost(options:{owner:string;base:URL;storage:Sto
   const session=await (options.openSession??openV3WebSession)(owner,scope,transport);
   if(!current()){await session.close();throw new AccountChanged('account session changed')}
   let closing:Promise<void>|undefined;
-  resolveReady({...session,scope,close:()=>closing??=(async()=>{active=false;try{await session.close()}finally{release()}await lock})()});
+  const close=()=>closing??=(async()=>{active=false;try{await session.close()}finally{release()}await lock})();
+  let rebinding=false;
+  resolveReady({...session,scope,devices:transport.devices,revoke:async target=>{if(target===scope.deviceId)throw Error('请从其他设备撤销本机');await transport.revoke(target)},close,
+   async rebind(){
+    if(rebinding||closing||!current()||!storage.replaceItem)throw Error('重新绑定不可用');
+    rebinding=true;
+    try{
+     const info=await transport.devices(null,1);if(!info.currentRevoked)throw Error('只有已撤销设备可以重新绑定');
+     await session.app.freezeForRebind();
+     await session.close();
+     if(!current())throw new AccountChanged('account session changed');
+     const next:Binding={owner,endpoint,deviceId:uuid(crypto.randomUUID(),'device'),scope:null};
+     await storage.replaceItem(key,canonical({...binding,scope}),canonical(next));
+    }finally{await close()}
+   }
+  });
   await held;
  });
  void lock.catch(rejectReady);
@@ -67,6 +83,16 @@ export function webAccountBinding(owner:string):StoragePort{
  return {
   async getItem(key){
    const db=await store();try{return await db.transact('account-binding','readonly',t=>t.get(key))??null}finally{db.close()}
+  },
+  async replaceItem(key,expected,next){
+   const db=await store();try{await db.transact('account-binding','readwrite',async t=>{
+    const raw=await t.get(key);if(raw!==expected)throw Error('账号绑定已变化');
+    const a=JSON.parse(expected) as Binding,b=JSON.parse(next) as Binding;
+    if(a.owner!==owner||b.owner!==owner||a.endpoint!==b.endpoint||!a.scope||b.scope!==null||a.deviceId===b.deviceId)throw Error('invalid binding rotation');
+    uuid(b.deviceId,'device');const archive='archive:'+a.deviceId;
+    if(await t.get(archive)!==undefined)throw Error('binding already archived');
+    await t.put(archive,expected);await t.put(key,next);
+   })}finally{db.close()}
   },
   async setItem(key,value){
    const db=await store();try{await db.transact('account-binding','readwrite',async t=>{

@@ -1,0 +1,67 @@
+import {useEffect,useRef,useState} from 'react';
+import {invoke} from '@tauri-apps/api/core';
+import {desktopNative,mobileNative} from '../runtime.js';
+import {requireMobileNotificationPermission} from '../android/notifications.js';
+import {startV3Reminders} from '../../services/v3/reminder-service.ts';
+import {uuid,exact,canonical} from '../../core/v3/contracts.ts';
+import type {EntityId} from '../../core/v3/contracts.ts';
+import type {AccountHost} from '../../services/v3/account-host.ts';
+export function PlatformTools({host}:{host:AccountHost}){
+ const [opened,setOpened]=useState(false),[notifications,setNotifications]=useState(false),[error,setError]=useState(''),[cli,setCli]=useState<EntityId|null>(null),[list,setList]=useState<EntityId|null>(null),[lists,setLists]=useState<Awaited<ReturnType<typeof host.app.listCatalog>>>([]);
+ const [busy,setBusy]=useState(false);const running=useRef<ReturnType<typeof startV3Reminders>|null>(null),polling=useRef(false);
+ useEffect(()=>{
+  if(!notifications)return;
+  const service=startV3Reminders(host.app,async ({reminder,task})=>{
+   if(host.native){if(mobileNative)await requireMobileNotificationPermission(invoke);await host.native.invoke('native_v3_notify',{reminderId:reminder.id,identity:canonical([reminder.id,reminder.when])});return}
+   if(typeof Notification==='undefined'||Notification.permission!=='granted')throw Error('浏览器通知权限已撤销');
+   const reg=await navigator.serviceWorker?.getRegistration();
+   if(reg?.active)await reg.showNotification('TODO',{body:task.title,tag:'todo-v3:'+reminder.id});
+   else new Notification('TODO',{body:task.title,tag:'todo-v3:'+reminder.id});
+  },setError);running.current=service;
+  return()=>{running.current=null;void service.close()}
+ },[host,notifications]);
+ const enable=async()=>{
+  if(busy)return;setBusy(true);setError('');
+  try{
+   if(notifications){await running.current?.close();setNotifications(false);return}
+   if(host.native){if(mobileNative)await requireMobileNotificationPermission(invoke,{request:true})}
+   else{if(typeof Notification==='undefined')throw Error('当前浏览器不支持通知');if(await Notification.requestPermission()!=='granted')throw Error('未授予通知权限')}
+   setNotifications(true);
+  }catch(e){setError(String(e))}finally{setBusy(false)}
+ };
+ const refreshCli=async()=>{if(!host.native||!desktopNative)return;const state=await host.native.invoke<{listId:EntityId|null}>('native_v3_cli_binding',{listId:null,change:false});setCli(state.listId);return state};
+ useEffect(()=>{if(!opened||!desktopNative||!host.native)return;let live=true;host.app.listCatalog('list',100).then(rows=>{if(live){setLists(rows);setList(rows[0]?.id??null)}}).catch(e=>{if(live)setError(String(e))});void refreshCli().catch(e=>{if(live)setError(String(e))});return()=>{live=false}},[host,opened]);
+ // The durable native queue remains bound to the exact owner/device scope.
+ // Only the live app port can create the domain operation.
+ useEffect(()=>{
+  const port=host.native;if(!desktopNative||!port)return;
+  let active=true;
+  const tick=async()=>{
+   if(!active||polling.current)return;polling.current=true;
+   try{
+    const req=await port.invoke<unknown>('native_v3_cli_pending',{});
+    if(!active||req===null)return;
+    if(!exact(req,['requestId','listId','title'])||typeof req.title!=='string')throw Error('invalid CLI capture');
+    const requestId=uuid(req.requestId,'operation'),id=uuid(req.requestId,'entity'),listId=uuid(req.listId,'entity');
+    await host.app.capture({type:'task.create',id,listId,title:req.title,notes:'',priority:0},requestId);
+    await port.invoke('native_v3_cli_ack',{requestId});
+   }catch(e){if(active)setError('CLI：'+String(e))}
+   finally{polling.current=false}
+  };
+  const timer=setInterval(()=>void tick(),1000);void tick();
+  return()=>{active=false;clearInterval(timer)}
+ },[host]);
+ const bind=async(value:EntityId|null)=>{
+  if(!host.native||busy)return;
+  if(value&&!window.confirm('授权本机 CLI 向这个清单提交任务？不允许读取其他账号或直接修改数据库。'))return;
+  setBusy(true);setError('');try{const result=await host.native.invoke<{listId:EntityId|null}>('native_v3_cli_binding',{listId:value,change:true});setCli(result.listId)}catch(e){setError(String(e))}finally{setBusy(false)}
+ };
+ return <><button className="secondary" onClick={()=>setOpened(v=>!v)}>通知与 CLI</button>{opened&&<section className="v3-form" aria-label="通知与 CLI">
+  <h2>本机平台功能</h2><p>提醒在本会话运行期间检查，应用关闭或系统挂起时不保证投递。每台设备独立去重，超过 24 小时不再补发。</p>
+  <button className="secondary" disabled={busy} onClick={()=>void enable()}>{notifications?'关闭本机提醒':'启用本机提醒'}</button>
+  {desktopNative&&host.native&&<><h3>CLI 快捷录入</h3><p>授权后可使用 todo v3 add TITLE。received 表示入队，saved 表示 V3 本地操作持久化，不代表云端确认。</p>
+   <label>默认清单<select aria-label="CLI 默认清单" value={list??''} onChange={e=>setList(uuid(e.target.value,'entity'))}>{lists.filter(r=>r.kind==='list').map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</select></label>
+   <p>{cli?'已授权：'+cli:'未授权'}</p><button className="secondary" disabled={busy||!list} onClick={()=>void bind(list)}>授权 CLI 录入</button><button className="secondary" disabled={busy||!cli} onClick={()=>void bind(null)}>撤销 CLI 授权</button></>}
+  {error&&<p role="alert">{error}</p>}
+ </section>}</>
+}

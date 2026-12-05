@@ -820,3 +820,49 @@ test('recurrence reset uses configured civil time across DST gaps, folds and dev
  assert.equal(effectiveRecurrenceDay(new Date('2026-11-01T05:45:00Z'),ny),'2026-10-31');
  assert.equal(effectiveRecurrenceDay(new Date('2026-11-01T06:45:00Z'),ny),'2026-10-31');
 });
+
+test('reminders are due only for active tasks, deduplicated after successful delivery and preserved through restart',async()=>{
+ const {reminderIdentity,reminderInstant}=await import('../../src/core/v3/reminder-delivery.ts');
+ const store=sqliteFixture();
+ const now=Date.now(),when={kind:'instant',timestamp:new Date(now-5000).toISOString()};
+ const r={kind:'reminder',id:id(50),workspaceId:w,revision:'1',taskId:task.id,when,enabled:true};
+ const future={...r,id:id(51),when:{kind:'instant',timestamp:new Date(now+60000).toISOString()}};
+ const disabled={...r,id:id(52),enabled:false};
+ const old={...r,id:id(53),when:{kind:'instant',timestamp:new Date(now-25*3600000).toISOString()}};
+ const day={...r,id:id(54),when:{kind:'date',date:'2026-12-05'}};
+ const transport={async bootstrap(){return {...initial,rows:[list,task,r,future,disabled,old]}}};
+ let app;
+ try{
+  assert.equal(reminderInstant(day.when),null);
+  app=await openV3Application(store,scope,transport);
+  assert.deepEqual((await app.reminderPage(now)).rows.map(x=>x.reminder.id),[r.id]);
+  const identity=reminderIdentity(r);
+  let sends=0;
+  await assert.rejects(app.deliverReminder(r.id,identity,async()=>{throw Error('injected notification failure')}),/injected/);
+  let release,started;const entered=new Promise(resolve=>started=resolve);
+  const first=app.deliverReminder(r.id,identity,async()=>{sends++;started();await new Promise(resolve=>release=resolve)});
+  await entered;
+  assert.equal(await app.deliverReminder(r.id,identity,async()=>{sends++}),false);release();assert.equal(await first,true);
+  assert.equal(sends,1);assert.equal((await app.reminderPage(now)).rows.length,0);
+  await app.dispose();store.close();store.reopen();
+  app=await openV3Application(store,scope,transport);
+  assert.equal(await app.deliverReminder(r.id,identity,async()=>{sends++}),false);
+  await app.execute({type:'reminder.edit',id:r.id,baseRevision:'1',when:{kind:'instant',timestamp:new Date(now-1000).toISOString()},enabled:true});
+  assert.equal((await app.reminderPage(now)).rows.length,1);
+  await app.execute({type:'task.complete',id:task.id,baseRevision:'1'});
+  assert.equal((await app.reminderPage(now)).rows.length,0);
+  assert.equal(sends,1);
+ }finally{await app?.dispose();store.destroy()}
+});
+test('rebinding freeze preserves pending requests and refuses further writes',async()=>{
+ const store=sqliteFixture();
+ try{
+  const app=await openV3Application(store,scope,{async bootstrap(){return initial}});
+  await app.execute({type:'task.edit',id:task.id,baseRevision:'1',patch:{title:'not yet synced'}});
+  await assert.rejects(app.freezeForRebind(),/未同步或冲突/);
+  await assert.rejects(app.execute({type:'task.edit',id:task.id,baseRevision:'2',patch:{title:'new'}}),/closed/);
+  const repo=createV3Repository(store,scope);
+  assert.equal((await repo.syncState()).pendingCount,1);
+  assert.equal((await repo.find(task.id)).title,'not yet synced');
+ }finally{store.destroy()}
+});

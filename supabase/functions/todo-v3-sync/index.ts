@@ -5,7 +5,7 @@ import {createAttachmentHandler} from '../../../server/v3/attachment-handler.ts'
 import {readAttachmentBytes} from '../../../src/services/v3/attachment-binary.ts';
 import {ATTACHMENT_LIMIT} from '../../../src/core/v3/contracts.ts';
 import type {Bootstrap,BootstrapPage,Receipt,AttachmentRow} from '../../../src/core/v3/contracts.ts';
-import type {Pull,Handshake,AccountHandshake,ScheduleResult} from '../../../src/services/v3/transport.ts';
+import type {Pull,Handshake,AccountHandshake,ScheduleResult,DevicePage} from '../../../src/services/v3/transport.ts';
 const url=Deno.env.get('SUPABASE_URL');
 // Prefer the platform-provided modern server key. Never send it to clients.
 const supplied=Deno.env.get('SUPABASE_SECRET_KEYS');
@@ -23,6 +23,7 @@ async function verify(token:string){
  return data.user?.id??null;
 }
 const handler=createSyncHandler({
+ devices:(actor,scope,afterId,limit)=>rpc<DevicePage>(actor,'devices',{...scope,afterId,limit}),
  schedule:(actor,scope)=>rpc<ScheduleResult>(actor,'schedule',scope),
  connectAccount:(actor,deviceId)=>rpc<AccountHandshake>(actor,'connect-account',{protocolVersion:1,deviceId}),
  handshake:(actor,request)=>rpc<Handshake>(actor,'handshake',request),

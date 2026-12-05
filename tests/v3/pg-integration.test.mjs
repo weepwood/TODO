@@ -7,6 +7,9 @@ import {Readable} from 'node:stream';
 import {chromium,webkit} from 'playwright';
 import {build} from 'esbuild';
 import {fileURLToPath} from 'node:url';
+import {mkdtempSync,readFileSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {resolve,extname,sep} from 'node:path';
 import {createV3Repository} from '../../src/services/v3/repository.ts';
 import {createV3Transport,handshakeV3,connectV3Account} from '../../src/services/v3/transport.ts';
 import {createSyncEngine} from '../../src/services/v3/sync-engine.ts';
@@ -29,6 +32,7 @@ function sql(statement,backend=false){
 }
 const pgJson=(statement)=>JSON.parse(sql(statement,true));
 const db={
+ async devices(actor,s,after,limit){return pgJson('SELECT todo_v3.device_page('+[actor,s.workspaceId,s.deviceId].map(q).join(',')+','+q(s.generation)+'::bigint,'+(after===null?'NULL':q(after)+'::uuid')+','+limit+')')},
  async schedule(actor,s){return pgJson('SELECT todo_v3.schedule_due('+[actor,s.workspaceId,s.deviceId].map(q).join(',')+','+q(s.generation)+'::bigint)')},
  async connectAccount(actor,d){return pgJson('SELECT todo_v3.connect_account('+[actor,d].map(q).join(',')+')')},
  async handshake(actor,input){return pgJson('SELECT todo_v3.handshake('+[actor,input.workspaceId,input.deviceId].map(q).join(',')+','+(input.createWorkspace?'true':'false')+')')},
@@ -62,11 +66,32 @@ test('real PostgreSQL, HTTP transport and five persistent SQLite devices converg
   async begin(actor,s,target,token){return pgJson('SELECT todo_v3.begin_attachment_upload('+[actor,s.workspaceId,s.deviceId].map(q).join(',')+','+q(s.generation)+'::bigint,'+[target,token].map(q).join(',')+')')},
   async finish(actor,s,target,token){sql('SELECT todo_v3.finish_attachment_upload('+[actor,s.workspaceId,s.deviceId].map(q).join(',')+','+q(s.generation)+'::bigint,'+[target,token].map(q).join(',')+')',true)}
  });
+ let appDist=null;
+ const authUser={id:user(20),aud:'authenticated',role:'authenticated',email:'v3-fixture@example.invalid',app_metadata:{provider:'email',providers:['email']},user_metadata:{},created_at:iso};
+ const fakeJwt=()=>[Buffer.from(JSON.stringify({alg:'HS256',typ:'JWT'})).toString('base64url'),Buffer.from(JSON.stringify({sub:authUser.id,role:'authenticated',aud:'authenticated',exp:Math.floor(Date.now()/1000)+3600})).toString('base64url'),'fixture'].join('.');
+ const actualVerify=async token=>{if(token===fixtureToken)return authUser.id;return verify(token)};
+ const fixtureToken=fakeJwt(),fixtureHandler=createSyncHandler(db,actualVerify);
  const http=createServer(async(req,res)=>{
   try{
+   const path=new URL(req.url,'http://127.0.0.1').pathname;
+   if(appDist&&path.startsWith('/v3-app/')&&req.method==='GET'){
+    const name=path.slice('/v3-app/'.length)||'index.html',file=resolve(appDist,name);
+    if(!file.startsWith(appDist+sep)){res.writeHead(403);res.end();return}
+    const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css','.png':'image/png','.svg':'image/svg+xml','.webmanifest':'application/manifest+json','.woff2':'font/woff2'}[extname(file)]??'application/octet-stream';
+    try{res.writeHead(200,{'content-type':mime});res.end(readFileSync(file))}catch{res.end()}return
+   }
+   if(path==='/auth/v1/settings'){res.writeHead(200,{'content-type':'application/json'});res.end(JSON.stringify({external:{github:false,google:false,email:true}}));return}
+   if(path==='/auth/v1/token'&&req.method==='POST'){
+    const chunks=[];for await(const chunk of req)chunks.push(chunk);
+    const body=JSON.parse(Buffer.concat(chunks).toString());
+    if(body.email!==authUser.email||body.password!=='isolated-fixture-password'){res.writeHead(400,{'content-type':'application/json'});res.end(JSON.stringify({error:'invalid_grant',error_description:'invalid test credentials'}));return}
+    res.writeHead(200,{'content-type':'application/json'});res.end(JSON.stringify({access_token:fixtureToken,token_type:'bearer',refresh_token:'fixture-refresh-token',expires_in:3600,user:authUser}));return
+   }
+   if(path==='/auth/v1/user'){res.writeHead(200,{'content-type':'application/json'});res.end(JSON.stringify(authUser));return}
+   if(path==='/auth/v1/logout'){res.writeHead(204);res.end();return}
    if(req.method==='GET'&&req.url==='/'){res.writeHead(200,{'content-type':'text/html'});res.end('<!doctype html><title>Isolated V3 test</title>');return}
    const body=Readable.toWeb(req),request=new Request('http://127.0.0.1'+req.url,{method:req.method,headers:req.headers,body,duplex:'half'});
-   const reply=await (new URL(request.url).pathname.split('/').at(-1).startsWith('attachment-')?binaryHandler(request):handler(request));res.writeHead(reply.status,Object.fromEntries(reply.headers));res.end(Buffer.from(await reply.arrayBuffer()));
+   const reply=await (path.startsWith('/functions/v1/todo-v3-sync/')?fixtureHandler(request):new URL(request.url).pathname.split('/').at(-1).startsWith('attachment-')?binaryHandler(request):handler(request));res.writeHead(reply.status,Object.fromEntries(reply.headers));res.end(Buffer.from(await reply.arrayBuffer()));
   }catch{res.writeHead(500);res.end()}
  });
  await new Promise(r=>http.listen(0,'127.0.0.1',r));
@@ -1367,7 +1392,11 @@ test('real PostgreSQL, HTTP transport and five persistent SQLite devices converg
    const scope={workspaceId:a.workspaceId,deviceId:a.deviceId,generation:a.generation},remote=createV3Transport(url,scope,async()=>'one');
    assert.equal((await remote.bootstrap()).rows.length,1);
    assert.deepEqual(await connectV3Account(url,user(1),dev(108),async()=>'one'),scope);
+   const roster=await remote.devices(null,1);assert.equal(roster.rows.length,1);assert.ok(roster.next);assert.equal(roster.canRevoke,true);
+   const rosterNext=await remote.devices(roster.next,1);assert.equal(rosterNext.rows.length,1);assert.equal(rosterNext.next,null);assert.notEqual(roster.rows[0].deviceId,rosterNext.rows[0].deviceId);
+   await assert.rejects(createV3Transport(url,scope,async()=>'two').devices(),/403/);
    await remote.revoke(b.deviceId);
+   assert.deepEqual(await createV3Transport(url,{workspaceId:b.workspaceId,deviceId:b.deviceId,generation:b.generation},async()=>'one').devices(),{currentRevoked:true,canRevoke:false,rows:[],next:null});
    await assert.rejects(connectV3Account(url,user(1),b.deviceId,async()=>'one'),/403/);
    assert.throws(()=>sql('SET ROLE authenticated; SELECT * FROM todo_v3.personal_workspaces'),/permission denied|forbidden/);
    await assert.rejects(connectV3Account(url,user(1),dev(111),async()=>'two'),/invalid account connection/);
@@ -1420,11 +1449,62 @@ test('real PostgreSQL, HTTP transport and five persistent SQLite devices converg
      await remote.revoke(first.deviceId);await page.evaluate(()=>window.account.retry());
      await page.waitForFunction(()=>window.account.state()==='blocked');
      assert.equal(await page.locator('.task-body').filter({hasText:title}).count(),1);
+     assert.equal(await page.evaluate(async()=> (await window.account.devices()).currentRevoked),true);
+     // Explicit rotation retains the old namespace and registers a new device.
+     await page.evaluate(()=>window.account.rebind());await init(page);
+     const rebound=await mount(page,user(1),'one',true);assert.equal(rebound.workspaceId,first.workspaceId);assert.notEqual(rebound.deviceId,first.deviceId);
+     await page.locator('.task-body').filter({hasText:title}).waitFor();
      await page.evaluate(()=>window.account.close());await context.close();
+     console.log('V3_DEVICE_REBIND_OK '+engine.name());
      console.log('V3_ACCOUNT_HOST_OK '+engine.name()+' offline-auto-sync-account-fence-revocation');
     }finally{await browser.close()}
    }
   }
+  // Exercise the compiled application entry, real Supabase JS login flow,
+  // generated worker, and offline static-shell navigation. Auth provider is
+  // an isolated fixture, not a live Supabase account.
+  appDist=mkdtempSync(resolve(tmpdir(),'todo-v3-real-entry-'));
+  execFileSync(process.execPath,['node_modules/vite/bin/vite.js','build','--outDir',appDist,'--emptyOutDir'],{env:{...process.env,VITE_TODO_V3_HOST:'1',VITE_SUPABASE_URL:url.origin,VITE_SUPABASE_PUBLISHABLE_KEY:'synthetic-publishable-key'},stdio:'pipe',timeout:120000});
+  for(const engine of [chromium,webkit]){
+   const browser=await engine.launch({headless:true});
+   try{
+    const context=await browser.newContext({viewport:{width:1280,height:800},serviceWorkers:'allow'});
+    await context.route('**/*',route=>new URL(route.request().url()).origin===url.origin?route.continue():route.abort());
+    const page=await context.newPage();page.setDefaultTimeout(15000);page.on('dialog',d=>d.accept());
+    await page.goto(url.origin+'/v3-app/');
+    await page.getByLabel('邮箱',{exact:true}).fill(authUser.email);await page.getByLabel('密码',{exact:true}).fill('isolated-fixture-password');
+    await page.getByRole('button',{name:'登录',exact:true}).click();
+    await page.getByRole('button',{name:'快捷录入',exact:true}).waitFor();
+    await page.getByRole('button',{name:'Inbox',exact:true}).waitFor();
+    await page.waitForFunction(()=>navigator.serviceWorker.controller!==null);
+    const protocol=await page.evaluate(()=>new Promise(resolve=>{const channel=new MessageChannel();channel.port1.onmessage=e=>resolve(e.data);navigator.serviceWorker.controller.postMessage({type:'TODO_STORAGE_PROTOCOL'},[channel.port2])}));
+    assert.equal(protocol.mode,'v3');assert.equal(protocol.version,3);
+    const title='Real PWA entry '+engine.name();
+    await page.getByRole('button',{name:'快捷录入',exact:true}).click();await page.getByLabel('快捷任务标题').fill(title);
+    await page.getByRole('button',{name:'保存快捷任务',exact:true}).click();
+    await page.locator('.task-body').filter({hasText:title}).waitFor();
+    await page.waitForFunction(()=>document.querySelector('footer')?.textContent.includes('待同步 0 项'));
+    const actualScope=await connectV3Account(url,authUser.id,dev(200),async()=>fixtureToken,async(input,init)=>fetch(new URL(String(input).replace('/v3/sync/','/functions/v1/todo-v3-sync/')),init));
+    const authoritative=createV3Transport(new URL(url.origin+'/functions/v1/todo-v3-sync'),actualScope,async()=>fixtureToken);
+    assert.ok((await authoritative.bootstrap()).rows.some(r=>r.kind==='task'&&r.title===title));
+    await page.getByRole('button',{name:'设备管理',exact:true}).click();await page.getByRole('region',{name:'设备管理'}).getByText('本机',{exact:true}).waitFor();
+    await page.getByRole('button',{name:'关闭',exact:true}).click();
+    // Use the installed worker and cached build while offline.
+    await context.setOffline(true);
+    await page.reload({waitUntil:'domcontentloaded'});
+    await page.locator('.task-body').filter({hasText:title}).waitFor();
+    await page.getByRole('button',{name:'快捷录入',exact:true}).click();await page.getByLabel('快捷任务标题').fill(title+' offline');
+    await page.getByRole('button',{name:'保存快捷任务',exact:true}).click();
+    await page.locator('.task-body').filter({hasText:title+' offline'}).waitFor();
+    await context.setOffline(false);
+    await page.getByRole('button',{name:'重试同步',exact:true}).click();
+    await page.waitForFunction(()=>document.querySelector('footer')?.textContent.includes('待同步 0 项'));
+    assert.ok((await authoritative.bootstrap()).rows.some(r=>r.kind==='task'&&r.title===title+' offline'));
+    await page.getByRole('button',{name:'退出登录',exact:true}).click();await page.getByLabel('邮箱',{exact:true}).waitFor();
+    console.log('V3_REAL_PWA_ENTRY_OK '+engine.name()+' login-fixture-sw-offline-capture-sync');
+    await context.close();
+   }finally{await browser.close()}
+  }
   console.log('V3_PG_FIVE_DEVICE_OK cursor='+final.cursor+' rows='+final.rows.length);
- }finally{for(const b of browsers)await b.browser.close();for(const s of stores)s.destroy();await new Promise(r=>http.close(r))}
+ }finally{if(appDist)rmSync(appDist,{recursive:true,force:true});for(const b of browsers)await b.browser.close();for(const s of stores)s.destroy();await new Promise(r=>http.close(r))}
 });

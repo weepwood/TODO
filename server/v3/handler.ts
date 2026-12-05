@@ -3,8 +3,9 @@
 import {exact,uuid,counter,validateOperation} from '../../src/core/v3/contracts.ts';
 import type {Bootstrap,BootstrapPage,Cursor,EntityId,Operation,Receipt} from '../../src/core/v3/contracts.ts';
 import {checkScope} from '../../src/services/v3/transport.ts';
-import type {Scope,Pull,HandshakeRequest,Handshake,AccountHandshake,ScheduleResult} from '../../src/services/v3/transport.ts';
+import type {Scope,Pull,HandshakeRequest,Handshake,AccountHandshake,ScheduleResult,DevicePage} from '../../src/services/v3/transport.ts';
 export interface SyncDatabase{
+ devices(actor:string,scope:Scope,afterId:string|null,limit:number):Promise<DevicePage>;
  schedule(actor:string,scope:Scope):Promise<ScheduleResult>;
  connectAccount(actor:string,deviceId:string):Promise<AccountHandshake>;
  handshake(actor:string,input:HandshakeRequest):Promise<Handshake>;
@@ -45,6 +46,12 @@ export function createSyncHandler(db:SyncDatabase,verify:(token:string)=>Promise
     if(!exact(input,['protocolVersion','workspaceId','deviceId','createWorkspace'])||input.protocolVersion!==1||typeof input.createWorkspace!=='boolean')throw Error('invalid handshake');
     const body:HandshakeRequest={protocolVersion:1,workspaceId:uuid(input.workspaceId,'workspace'),deviceId:uuid(input.deviceId,'device'),createWorkspace:input.createWorkspace};
     call=()=>db.handshake(actor,body);
+   }else if(route==='devices'){
+    if(!exact(input,['workspaceId','deviceId','generation','afterId','limit']))throw Error('invalid device page');
+    const scope={workspaceId:input.workspaceId,deviceId:input.deviceId,generation:input.generation};checkScope(scope);
+    const after=input.afterId===null?null:uuid(input.afterId,'device'),limit=input.limit;
+    if(typeof limit!=='number'||!Number.isInteger(limit)||limit<1||limit>100)throw Error('invalid device page');
+    call=()=>db.devices(actor,scope,after,limit);
    }else if(route==='revoke'){
     if(!exact(input,['workspaceId','deviceId','generation','targetDeviceId']))throw Error('invalid revocation');
     const scope={workspaceId:input.workspaceId,deviceId:input.deviceId,generation:input.generation};checkScope(scope);

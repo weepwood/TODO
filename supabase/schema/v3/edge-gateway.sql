@@ -15,6 +15,7 @@ BEGIN
  w:=(p_payload->>'workspaceId')::uuid;d:=(p_payload->>'deviceId')::uuid;g:=(p_payload->>'generation')::bigint;
  CASE p_action
  WHEN 'handshake' THEN RETURN todo_v3.handshake(p_actor,w,d,(p_payload->>'createWorkspace')::boolean);
+ WHEN 'devices' THEN RETURN todo_v3.device_page(p_actor,w,d,g,(p_payload->>'afterId')::uuid,(p_payload->>'limit')::integer);
  WHEN 'revoke' THEN PERFORM todo_v3.revoke_device(p_actor,w,d,g,(p_payload->>'targetDeviceId')::uuid);RETURN '{"ok":true}'::jsonb;
  WHEN 'attachment-upload-begin' THEN RETURN todo_v3.begin_attachment_upload(p_actor,w,d,g,(p_payload->>'attachmentId')::uuid,(p_payload->>'reservation')::uuid);
  WHEN 'attachment-upload-finish' THEN PERFORM todo_v3.finish_attachment_upload(p_actor,w,d,g,(p_payload->>'attachmentId')::uuid,(p_payload->>'reservation')::uuid);RETURN '{"ok":true}'::jsonb;

@@ -25,8 +25,9 @@ pub fn schema(c:&Connection)->Result<()>{
  c.execute_batch("CREATE TABLE IF NOT EXISTS v3_local_heads(owner TEXT NOT NULL,scope TEXT NOT NULL,version INTEGER NOT NULL CHECK(version>=0),PRIMARY KEY(owner,scope)) STRICT;
  CREATE TABLE IF NOT EXISTS v3_local_records(owner TEXT NOT NULL,scope TEXT NOT NULL,key TEXT NOT NULL,body TEXT NOT NULL CHECK(json_valid(body)),PRIMARY KEY(owner,scope,key),FOREIGN KEY(owner,scope) REFERENCES v3_local_heads(owner,scope)) STRICT;
  CREATE TABLE IF NOT EXISTS v3_account_bindings(owner TEXT NOT NULL,endpoint TEXT NOT NULL,body TEXT NOT NULL CHECK(json_valid(body)),PRIMARY KEY(owner,endpoint)) STRICT;
+ CREATE TABLE IF NOT EXISTS v3_binding_archive(owner TEXT NOT NULL,endpoint TEXT NOT NULL,device_id TEXT NOT NULL,body TEXT NOT NULL CHECK(json_valid(body)),PRIMARY KEY(owner,endpoint,device_id)) STRICT;
  CREATE TEMP TABLE IF NOT EXISTS v3_bulk_heads(owner TEXT NOT NULL,scope TEXT NOT NULL,id TEXT NOT NULL,expected TEXT NOT NULL,total INTEGER NOT NULL,staged INTEGER NOT NULL,bytes INTEGER NOT NULL,PRIMARY KEY(owner,scope)) STRICT;
- CREATE TEMP TABLE IF NOT EXISTS v3_bulk_records(owner TEXT NOT NULL,scope TEXT NOT NULL,key TEXT NOT NULL,body TEXT,PRIMARY KEY(owner,scope,key)) STRICT;").map_err(err)
+ CREATE TEMP TABLE IF NOT EXISTS v3_bulk_records(owner TEXT NOT NULL,scope TEXT NOT NULL,key TEXT NOT NULL,body TEXT,PRIMARY KEY(owner,scope,key)) STRICT;").map_err(err)?;crate::v3_cli::schema(c)
 }
 // Bindings are durable outside the WebView storage; never replace an
 // installation identity merely because the WebView cache was cleared.
@@ -62,6 +63,44 @@ pub fn account_binding(c:&mut Connection,owner:&str,endpoint:&str,body:Option<&s
   tx.commit().map_err(err)?;return Ok(Some(body.into()))
  }
  tx.commit().map_err(err)?;Ok(old)
+}
+pub fn rotate_binding(c:&mut Connection,owner:&str,endpoint:&str,expected:&str,next:&str)->Result<()>{
+ let a=parse_binding(expected,owner,endpoint)?;let b=parse_binding(next,owner,endpoint)?;
+ if a.scope.is_none()||b.scope.is_some()||a.device_id==b.device_id{return Err("invalid binding rotation".into())}
+ let tx=c.transaction_with_behavior(TransactionBehavior::Immediate).map_err(err)?;
+ let raw:Option<String>=tx.query_row("SELECT body FROM v3_account_bindings WHERE owner=?1 AND endpoint=?2",params![owner,endpoint],|r|r.get(0)).optional().map_err(err)?;
+ if raw.as_deref()!=Some(expected){return Err("account binding changed".into())}
+ let old=a.scope.as_ref().unwrap();let scope=serde_json::json!([old.workspace_id,old.device_id,old.generation]).to_string();
+ let meta:Option<String>=tx.query_row("SELECT body FROM v3_local_records WHERE owner=?1 AND scope=?2 AND key='meta'",params![owner,scope],|r|r.get(0)).optional().map_err(err)?;
+ let m:serde_json::Value=serde_json::from_str(&meta.ok_or("old workspace not initialized")?).map_err(err)?;
+ if tx.query_row("SELECT EXISTS(SELECT 1 FROM v3_cli_intake WHERE owner=?1 AND scope=?2 AND status='received')",params![owner,scope],|r|r.get::<_,bool>(0)).map_err(err)?||m["pendingCount"].as_u64()!=Some(0)||tx.query_row("SELECT EXISTS(SELECT 1 FROM v3_local_records WHERE owner=?1 AND scope=?2 AND key LIKE 'conflict:%')",params![owner,scope],|r|r.get::<_,bool>(0)).map_err(err)?{return Err("old workspace has unresolved operations".into())}
+ tx.execute("DELETE FROM v3_cli_binding WHERE owner=?1 AND scope=?2",params![owner,scope]).map_err(err)?;
+ tx.execute("INSERT INTO v3_binding_archive VALUES(?1,?2,?3,?4)",params![owner,endpoint,a.device_id,expected]).map_err(err)?;
+ tx.execute("UPDATE v3_account_bindings SET body=?3 WHERE owner=?1 AND endpoint=?2",params![owner,endpoint,next]).map_err(err)?;
+ tx.commit().map_err(err)
+}
+pub fn due_notification(c:&Connection,owner:&str,scope:&str,id:&str,identity:&str,now:chrono::DateTime<chrono::Local>)->Result<Option<(String,String)>>{
+ use chrono::{TimeZone,Local,LocalResult};
+ if !canonical_uuid(id)||identity.len()>1024{return Err("invalid reminder identity".into())}
+ let read=|id:&str|->Result<Option<serde_json::Value>>{
+  let raw:Option<String>=c.query_row("SELECT body FROM v3_local_records WHERE owner=?1 AND scope=?2 AND key=?3",params![owner,scope,format!("view:{id}")],|r|r.get(0)).optional().map_err(err)?;
+  raw.map(|s|serde_json::from_str(&s).map_err(err)).transpose()
+ };
+ let Some(r)=read(id)? else{return Ok(None)};
+ let when=&r["when"];
+ let expected:serde_json::Value=serde_json::from_str(identity).map_err(err)?;
+ if r["kind"]!="reminder"||r["id"]!=id||r["enabled"]!=true||expected!=serde_json::json!([id,when]){return Ok(None)}
+ let at=match when["kind"].as_str(){
+  Some("instant"|"zoned")=>when["timestamp"].as_str().and_then(|s|chrono::DateTime::parse_from_rfc3339(s).ok()).map(|d|d.timestamp_millis()),
+  Some("floating")=>when["dateTime"].as_str().and_then(|s|chrono::NaiveDateTime::parse_from_str(s,"%Y-%m-%dT%H:%M").ok()).and_then(|d|match Local.from_local_datetime(&d){LocalResult::Single(d)=>Some(d.timestamp_millis()),LocalResult::Ambiguous(a,b)=>Some(a.min(b).timestamp_millis()),LocalResult::None=>None}),
+  _=>None
+ };
+ let Some(at)=at else{return Ok(None)};let clock=now.timestamp_millis();if at>clock||clock-at>86400000{return Ok(None)}
+ let Some(task_id)=r["taskId"].as_str().filter(|s|canonical_uuid(s)) else{return Ok(None)};
+ let Some(task)=read(task_id)? else{return Ok(None)};
+ if task["kind"]!="task"||task["id"]!=task_id||task["status"]!="pending"{return Ok(None)}
+ let Some(title)=task["title"].as_str() else{return Ok(None)};
+ Ok(Some((expected.to_string(),title.to_string())))
 }
 fn version(c:&Connection,owner:&str,scope:&str)->Result<i64>{
  c.query_row("SELECT version FROM v3_local_heads WHERE owner=?1 AND scope=?2",params![owner,scope],|r|r.get(0)).optional().map(|v|v.unwrap_or(0)).map_err(err)
@@ -178,6 +217,43 @@ mod tests{
   assert_eq!(account_binding(&mut c,owner,endpoint,None).unwrap(),Some(bound.clone()));
   assert!(account_binding(&mut c,owner,endpoint,Some(&initial)).is_err());assert!(account_binding(&mut c,other,endpoint,None).unwrap().is_none());
   assert!(account_binding(&mut c,other,endpoint,Some(&bound)).is_err());
+ }
+ #[test]fn rotate_binding_preserves_old_records_and_blocks_unresolved_operations(){
+  let mut c=Connection::open_in_memory().unwrap();schema(&c).unwrap();
+  let owner="10000000-0000-4000-8000-000000000001";let endpoint="https://example.invalid/v3";
+  let old="20000000-0000-4000-8000-000000000001";let new="20000000-0000-4000-8000-000000000002";let workspace="30000000-0000-4000-8000-000000000001";
+  let initial=serde_json::json!({"owner":owner,"endpoint":endpoint,"deviceId":old,"scope":null}).to_string();
+  let bound=serde_json::json!({"owner":owner,"endpoint":endpoint,"deviceId":old,"scope":{"workspaceId":workspace,"deviceId":old,"generation":"1"}}).to_string();
+  let replacement=serde_json::json!({"owner":owner,"endpoint":endpoint,"deviceId":new,"scope":null}).to_string();
+  let scope=serde_json::json!([workspace,old,"1"]).to_string();
+  account_binding(&mut c,owner,endpoint,Some(&initial)).unwrap();account_binding(&mut c,owner,endpoint,Some(&bound)).unwrap();
+  c.execute("INSERT INTO v3_local_heads VALUES(?1,?2,1)",params![owner,scope]).unwrap();
+  c.execute(r#"INSERT INTO v3_local_records VALUES(?1,?2,'meta','{"pendingCount":1}')"#,params![owner,scope]).unwrap();
+  assert!(rotate_binding(&mut c,owner,endpoint,&bound,&replacement).is_err());
+  c.execute(r#"UPDATE v3_local_records SET body='{"pendingCount":0}' WHERE key='meta'"#,[]).unwrap();
+  c.execute("INSERT INTO v3_local_records VALUES(?1,?2,'conflict:example','{}')",params![owner,scope]).unwrap();
+  assert!(rotate_binding(&mut c,owner,endpoint,&bound,&replacement).is_err());
+  c.execute("DELETE FROM v3_local_records WHERE key='conflict:example'",[]).unwrap();
+  rotate_binding(&mut c,owner,endpoint,&bound,&replacement).unwrap();
+  assert_eq!(account_binding(&mut c,owner,endpoint,None).unwrap(),Some(replacement));
+  assert_eq!(c.query_row("SELECT body FROM v3_binding_archive",[],|r|r.get::<_,String>(0)).unwrap(),bound);
+  assert_eq!(c.query_row("SELECT count(*) FROM v3_local_records",[],|r|r.get::<_,i64>(0)).unwrap(),1);
+ }
+ #[test]fn native_notification_checks_saved_time_status_and_scope(){
+  use chrono::{Local,Duration};
+  let c=Connection::open_in_memory().unwrap();schema(&c).unwrap();
+  let owner="10000000-0000-4000-8000-000000000001";let other="10000000-0000-4000-8000-000000000002";
+  let task="20000000-0000-4000-8000-000000000001";let reminder="20000000-0000-4000-8000-000000000002";
+  let now=Local::now();let when=serde_json::json!({"kind":"instant","timestamp":(now.clone()-Duration::seconds(30)).to_rfc3339()});
+  let identity=serde_json::json!([reminder,when]).to_string();
+  c.execute("INSERT INTO v3_local_heads VALUES(?1,?2,1)",params![owner,S]).unwrap();
+  for (id,body) in [(task,serde_json::json!({"kind":"task","id":task,"title":"Fixture title","status":"pending"})),(reminder,serde_json::json!({"kind":"reminder","id":reminder,"taskId":task,"enabled":true,"when":when}))]{c.execute("INSERT INTO v3_local_records VALUES(?1,?2,?3,?4)",params![owner,S,format!("view:{id}"),body.to_string()]).unwrap();}
+  assert_eq!(due_notification(&c,owner,S,reminder,&identity,now.clone()).unwrap().unwrap().1,"Fixture title");
+  assert!(due_notification(&c,other,S,reminder,&identity,now.clone()).unwrap().is_none());
+  assert!(due_notification(&c,owner,S,reminder,&identity,now.clone()+Duration::hours(25)).unwrap().is_none());
+  assert!(due_notification(&c,owner,S,reminder,&identity,now.clone()-Duration::hours(1)).unwrap().is_none());
+  c.execute("UPDATE v3_local_records SET body=json_set(body,'$.status','completed') WHERE key=?1",[format!("view:{task}")]).unwrap();
+  assert!(due_notification(&c,owner,S,reminder,&identity,now).unwrap().is_none());
  }
  const S:&str=r#"["10000000-0000-4000-8000-000000000001","20000000-0000-4000-8000-000000000001","1"]"#;
  fn put(key:&str,body:&str)->Write{Write{key:key.into(),body:Some(body.into())}}

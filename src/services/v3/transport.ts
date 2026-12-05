@@ -5,6 +5,8 @@ export type HandshakeRequest={protocolVersion:1;workspaceId:WorkspaceId;deviceId
 export type Handshake=Scope&{protocolVersion:1};
 export type AccountHandshake=Handshake&{owner:string};
 export type Pull={status:'ok';head:Cursor;commits:Commit[]}|{status:'reset-required';head:Cursor};
+export type DeviceSummary={deviceId:DeviceId;generation:string;revoked:boolean;ackCursor:Cursor};
+export type DevicePage={currentRevoked:boolean;canRevoke:boolean;rows:DeviceSummary[];next:DeviceId|null};
 export type ScheduleResult={created:number;examined:number};
 export interface Transport{
  schedule?():Promise<ScheduleResult>;
@@ -51,9 +53,17 @@ export async function handshakeV3(base:URL,request:HandshakeRequest,token:()=>Pr
  if(!exact(response,['protocolVersion','workspaceId','deviceId','generation'])||response.protocolVersion!==1||response.workspaceId!==request.workspaceId||response.deviceId!==request.deviceId)throw Error('invalid handshake reply');
  checkScope({workspaceId:response.workspaceId,deviceId:response.deviceId,generation:response.generation});return response;
 }
-export function createV3Transport(base:URL,scope:Scope,token:()=>Promise<string>,fetcher:typeof fetch=fetch,publishableKey?:string):Transport&{revoke(target:DeviceId):Promise<void>}{
+export function createV3Transport(base:URL,scope:Scope,token:()=>Promise<string>,fetcher:typeof fetch=fetch,publishableKey?:string):Transport&{revoke(target:DeviceId):Promise<void>;devices(afterId?:DeviceId|null,limit?:number):Promise<DevicePage>}{
  checkScope(scope);const call=requester(base,token,fetcher,publishableKey);
  return {
+  async devices(afterId=null,limit=50){
+   if(afterId!==null)uuid(afterId,'device');if(!Number.isInteger(limit)||limit<1||limit>100)throw Error('invalid device page');
+   const p=await call<DevicePage>('devices',{...scope,afterId,limit});
+   if(!exact(p,['currentRevoked','canRevoke','rows','next'])||typeof p.currentRevoked!=='boolean'||typeof p.canRevoke!=='boolean'||!Array.isArray(p.rows)||p.rows.length>limit||p.currentRevoked&&(p.canRevoke||p.rows.length!==0||p.next!==null))throw Error('invalid device page');
+   let previous=afterId;for(const r of p.rows){if(!exact(r,['deviceId','generation','revoked','ackCursor'])||typeof r.revoked!=='boolean')throw Error('invalid device row');uuid(r.deviceId,'device');counter(r.generation,'revision');counter(r.ackCursor,'cursor');if(previous!==null&&r.deviceId<=previous)throw Error('invalid device order');previous=r.deviceId}
+   if(p.next!==null&&(p.rows.length!==limit||uuid(p.next,'device')!==previous))throw Error('invalid device continuation');
+   return p;
+  },
   async revoke(target){uuid(target,'device');await call('revoke',{...scope,targetDeviceId:target})},
   async bootstrap(){
    // Every page observes the same workspace head, or the partial result is

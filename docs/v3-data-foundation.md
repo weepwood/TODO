@@ -229,3 +229,16 @@
 - 正式 v2 的 16 项真实 HTTPS 附件检查通过：双 Auth 账号、双设备、任务与附件 manifest、缺失对象 HTTP 404、错误哈希及对象路径注入 HTTP 400、真实上传 200、重复上传、第二设备下载内容完整、直连 Storage 拒绝、跨账号读写拒绝、归档后拒绝、恢复后可读、设备撤销后拒绝。正式云端附件对象路径由 workspace/attachment/hash 生成，未向客户端暴露服务端凭据或签名地址。
 - 清理：两次成功测试合计 4 个专用合成 Auth 用户均全局退出并通过官方 Admin deleteUser 删除；2 个隔离工作空间按精确 owner、entity ID、测试标题/哈希校验后通过事务删除，文件经 Storage API remove。最终查询确认三个 QA run 的 Auth 用户、V3 workspaces/tasks/attachment_manifests/attachment_uploads、附件 Bucket 对象均为 0；没有 V2 数据写入或删除。保留 QA 关闭函数的云端记录，并非仍可执行的管理测试入口。
 - 当前门禁：真实云端 Auth、同步和附件后端已验收，V3 客户端尚未正式启用；浏览器实际 OAuth 回调、V3 正式 Web/PWA 与 macOS/Windows/Android GUI 真机登录、附件 UI 和实际本地缓存验收仍需继续。官方 changelog markdown 无法获取；已核对 Auth Admin 文档。不创建收费项目、不迁移旧数据、不发布客户端。
+
+## V3 设备管理、完整 PWA 入口与平台录入
+
+基于 25da8bc，新增设备列表与显式重新绑定、基础通知与 CLI 录入。保留 V2 默认入口，不操作真实业务数据。
+
+- 设备接口：通过现有认证网关新增 devices 分页查询，限制同一 actor 所属设备、校验当前设备代次，已撤销设备仅可读取自身撤销状态。原撤销接口不变，UI 阻止自行撤销当前设备。重新绑定要求服务端确认已撤销，冻结并等待所有已启动的应用操作，若存在未确认 Outbox 或归档冲突则拒绝。Web 与 SQLite 保留旧命名空间及原绑定记录，以新的设备 ID 重新注册。原生还阻止存在未消费 CLI 入队记录的设备重新绑定。未实现未同步旧操作的交互式导出、重新应用和清理，不能用重新绑定绕过待处理记录；设备列表暂不含硬件名称、最后活跃时间和在线状态。
+- 部署差异：supabase/schema/v3/device-management-upgrade.sql 为尚未部署的增量升级源码，并非已登记云端 migration。隔离 PostgreSQL 先执行上次真实迁移，再执行该升级，并与全新 schema 的 device_page、public.todo_v3_sync 函数定义逐字比较一致。未修改已应用迁移。云端同步函数仍为 v2，设备新接口需后续显式部署。
+- PWA：实际 Vite opt-in 构建使用真实 AccountPanel、Supabase JS SDK、V3 AccountRoot、IndexedDB 与生成的 Service Worker，worker 明确声明 v3/3 协议；默认构建仍为 legacy/1。Chromium/WebKit 使用隔离 Auth HTTP fixture 与真实 PostgreSQL 验证密码登录表单、会话恢复、离线重载、快捷录入、自动/手动同步、设备列表、退出；原双浏览器测试新增设备撤销后重新绑定。不是实际 GitHub Pages V3 发布或真实云端 OAuth 验收。尝试准备一次性真实云端浏览器测试账号时被连接环境安全检查拒绝，不尝试绕过；本机临时凭据文件删除，确认云端函数版本不变，未创建新测试账号。
+- 提醒：本机显式启用、每次最多检查 200 条现有子项索引、只对待办且启用、到期 24 小时内的提醒投递。浮动时间按设备本地时区，DST 不存在的时间不猜测；绝对时间采用显式 timestamp。同一会话串行投递并按提醒身份/时间持久化去重；发送失败保留重试资格。原生 IPC 校验主窗口及 V3 租约，并从已提交 SQLite 记录二次核对任务/时间/状态，复用原生通知及重试机制。浏览器使用已授权 Notification 或活动 Service Worker。每台设备独立投递，不能保证系统挂起、应用关闭后的后台执行；启用设置是本次会话级别，未做移动后台通知/推送或真实系统通知界面验收。
+- 快捷录入：接入统一应用 capture 端口，Web 工具栏、桌面原有 todo-quick-add 事件唤起主窗口内的录入表单，支持标题与清单、生成独立请求及任务 UUID、保存后触发原有自动同步。不启用旧 V2 快捷录入写入路径；未验证实际桌面全局快捷键/浮窗。
+- CLI：复用现有可执行文件的 --cli v3 子命令，UI 显式绑定当前设备工作空间及目标清单。v3 doctor、v3 add TITLE [--request-id UUID]、v3 status UUID、v3 unbind；独立 SQLite intake 表，不直接写领域记录，不使用云密钥。每个工作空间最多一个待处理请求；相同请求/内容重试幂等，改写拒绝。主窗口经应用 capture 端口创建，Rust 必须检查持久化 identity 与精确命令后才确认 saved，状态区分本地保存与云端确认。正常关闭会话撤销绑定，下次打开清除遗留授权；进程崩溃时可能留有绑定，直到重新打开或显式 unbind，排队数据保留，不能直接写业务表。暂未移植旧 CLI 高级查询、批量、修改、历史、REST/MCP 等功能，也未进行打包后的实际命令端到端验收。
+- 完整验收 sh tests/v3/check-all.sh 通过：537/537 常规、58/58 本地及容量（55+3）、1/1 PostgreSQL/HTTP 综合；Chromium/WebKit 实际构建 PWA 与原工作台、账号宿主、设备重新绑定均通过；Rust 39 通过/6 既有 ignored；TS、架构检查、Deno cached-only Edge 检查、默认构建通过。10k/50k/100k 合成 SQLite 初始化 1014.11/3093.67/5510.09ms，编辑 1.92/0.56/0.79ms，分页 100 条 1.60/1.05/1.14ms；编辑仍为 6 get、6 put、0 scan、0 remove。单次本机合成测试，不代表真机性能。新增提醒测试首次错误地构造契约禁止的 date-only 提醒，删除非法 fixture 并保留日期不触发断言后通过，未放宽契约。
+- 本轮没有应用真实数据库 migration、部署正式 Edge Function、推送或发布。继续保留 V2 默认入口。剩余重点：设备升级部署授权与实际 Web Auth 测试身份、原生真机、旧操作安全恢复、通知后台、完整 CLI/MCP、附件 UI 与正式切换门禁。
