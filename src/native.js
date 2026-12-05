@@ -6,10 +6,10 @@ import {initialState,migrateState,STORAGE_KEY} from './core/domain.js';
 import {scopedStorage} from './services/cloud-core.js';
 import {createNativeActivationCoordinator} from './services/native-activation.js';
 import {STORE_KEYS,migrationStore,createNativeStore,attachNativeLifecycle,createNativeWorkspaceRegistry} from './services/native-store.js';
-import {native,mobileNative} from './platform/runtime.js';
+import {native,mobileNative,desktopNative} from './platform/runtime.js';
 import {requireMobileNotificationPermission} from './platform/android/notifications.js';
 export {native,desktopNative,mobileNative} from './platform/runtime.js';
-export {useNativeShortcut,useNativeShortcutStatus,useNativeQuit,nativeOpenCapture,useDirectCapture} from './platform/desktop/native.jsx';
+export {useNativeShortcut,useNativeShortcutStatus,useNativeQuit,nativeOpenCapture,useDirectCapture,useCliOperations} from './platform/desktop/native.jsx';
 const nativeActivation=createNativeActivationCoordinator(invoke);
 const nativeWorkspaces=createNativeWorkspaceRegistry(async scope=>{
  const raw=await invoke('native_load_store',{scope});
@@ -22,7 +22,7 @@ const nativeWorkspaces=createNativeWorkspaceRegistry(async scope=>{
  const values=migrationStore(saved,mirror,legacy);
  if(!values[STORAGE_KEY])values[STORAGE_KEY]=JSON.stringify(initialState());
  if(!existing)await invoke('native_write_store',{scope,store:JSON.stringify(values)});
- return createNativeStore(values,s=>invoke('native_write_store',{scope,store:JSON.stringify(s)}));
+ return createNativeStore(values,s=>invoke('native_write_store',{scope,store:JSON.stringify(s)}),()=>{},desktopNative?(s,receipt)=>invoke('native_cli_write_store',{scope,store:JSON.stringify(s),receipt}):null);
 });
 export async function prepareNativeTransition(){
  const releaseUI=acquireNativeTransition();let releaseStore;

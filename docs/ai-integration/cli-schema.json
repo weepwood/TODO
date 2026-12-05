@@ -1,0 +1,489 @@
+{
+  "version": 4,
+  "command": "todo run --file - --request-id UUID --wait 10",
+  "status": "received means queued; saved means local SQLite commit (or query result); cancelled means rejected; not_checked means cloud sync unknown",
+  "operations": {
+    "create": {
+      "required": [
+        "tasks"
+      ],
+      "optional": [
+        "allowConflict"
+      ],
+      "taskFields": [
+        "title",
+        "notes",
+        "listId",
+        "sectionId",
+        "tags",
+        "date",
+        "time",
+        "duration",
+        "deadline",
+        "priority",
+        "reminderAt",
+        "reminders",
+        "reminderOffsets",
+        "repeat",
+        "interval",
+        "weekdays",
+        "repeatUntil",
+        "repeatCount",
+        "miss",
+        "reset",
+        "blocks",
+        "planMinutes",
+        "planLocked",
+        "checklist",
+        "parentId",
+        "dependsOn",
+        "children"
+      ]
+    },
+    "query": {
+      "optional": [
+        "view",
+        "q",
+        "listId",
+        "tagId",
+        "offset",
+        "limit"
+      ],
+      "views": [
+        "today",
+        "upcoming",
+        "overdue",
+        "all",
+        "someday",
+        "recurring",
+        "completed",
+        "skipped",
+        "trash"
+      ]
+    },
+    "show": {
+      "required": [
+        "id"
+      ],
+      "optional": [
+        "includeDeleted"
+      ]
+    },
+    "catalog": {},
+    "calendar": {
+      "optional": [
+        "from",
+        "to"
+      ]
+    },
+    "stats": {
+      "optional": [
+        "date",
+        "period"
+      ]
+    },
+    "update": {
+      "required": [
+        "id",
+        "version",
+        "fields"
+      ],
+      "optional": [
+        "scope",
+        "allowConflict"
+      ]
+    },
+    "complete": {
+      "required": [
+        "id",
+        "version"
+      ]
+    },
+    "reopen": {
+      "required": [
+        "id",
+        "version"
+      ],
+      "optional": [
+        "confirmSeries"
+      ]
+    },
+    "restore": {
+      "required": [
+        "id",
+        "version"
+      ]
+    },
+    "move": {
+      "required": [
+        "id",
+        "version",
+        "listId"
+      ],
+      "optional": [
+        "sectionId"
+      ]
+    },
+    "postpone": {
+      "required": [
+        "id",
+        "version",
+        "days"
+      ],
+      "optional": [
+        "allowConflict"
+      ]
+    },
+    "series": {
+      "required": [
+        "id",
+        "version",
+        "scope",
+        "action"
+      ],
+      "actions": [
+        "pause",
+        "resume",
+        "end"
+      ]
+    },
+    "undo-completion": {
+      "required": [
+        "id",
+        "version",
+        "completedAt",
+        "stage"
+      ]
+    },
+    "entity-create": {
+      "required": [
+        "kind",
+        "name"
+      ],
+      "optional": [
+        "parentId",
+        "color"
+      ]
+    },
+    "entity-rename": {
+      "required": [
+        "kind",
+        "id",
+        "version",
+        "name"
+      ],
+      "optional": [
+        "parentId",
+        "color"
+      ]
+    },
+    "habit-check": {
+      "required": [
+        "id",
+        "version",
+        "checked"
+      ],
+      "optional": [
+        "date"
+      ]
+    },
+    "focus-start": {
+      "required": [
+        "version"
+      ],
+      "optional": [
+        "mode",
+        "minutes",
+        "taskId",
+        "planned"
+      ]
+    },
+    "focus-change": {
+      "required": [
+        "version",
+        "action"
+      ],
+      "actions": [
+        "pause",
+        "resume",
+        "save"
+      ]
+    },
+    "habit-create": {
+      "required": [
+        "name"
+      ],
+      "optional": [
+        "weeklyGoal"
+      ]
+    },
+    "context": {
+      "optional": [
+        "date",
+        "days",
+        "start",
+        "end",
+        "reserve",
+        "ignoreWeek",
+        "includeBacklog",
+        "limit"
+      ]
+    },
+    "plan-preview": {
+      "optional": [
+        "date",
+        "days",
+        "start",
+        "end",
+        "reserve",
+        "ignoreWeek",
+        "includeBacklog"
+      ]
+    },
+    "plan-explain": {
+      "required": [
+        "id"
+      ],
+      "optional": [
+        "date",
+        "days",
+        "start",
+        "end",
+        "reserve",
+        "ignoreWeek",
+        "includeBacklog"
+      ]
+    },
+    "reflow-preview": {
+      "optional": [
+        "date",
+        "days",
+        "start",
+        "end",
+        "reserve",
+        "ignoreWeek",
+        "includeBacklog"
+      ]
+    },
+    "changes-preview": {
+      "required": [
+        "changes"
+      ],
+      "change": {
+        "required": [
+          "id",
+          "version",
+          "fields"
+        ],
+        "fields": [
+          "date",
+          "time",
+          "blocks",
+          "planMinutes",
+          "duration",
+          "deadline",
+          "priority",
+          "listId",
+          "sectionId",
+          "tags",
+          "reminders",
+          "reminderOffsets",
+          "reminderAt"
+        ]
+      }
+    },
+    "split-preview": {
+      "required": [
+        "id",
+        "version",
+        "children"
+      ],
+      "child": {
+        "required": [
+          "title",
+          "duration"
+        ],
+        "optional": [
+          "after",
+          "checklist",
+          "notes",
+          "priority"
+        ]
+      }
+    },
+    "preview-apply": {
+      "required": [
+        "previewId",
+        "confirm"
+      ],
+      "confirm": true
+    },
+    "changes-undo": {
+      "required": [
+        "receiptId",
+        "confirm"
+      ],
+      "confirm": true
+    },
+    "audit": {
+      "optional": [
+        "limit",
+        "ageDays"
+      ]
+    },
+    "review": {
+      "optional": [
+        "date",
+        "period"
+      ]
+    },
+    "history-list": {
+      "optional": [
+        "limit"
+      ]
+    },
+    "history-show": {
+      "required": [
+        "version"
+      ]
+    },
+    "history-preview": {
+      "oneOf": [
+        "version",
+        "afterVersion",
+        "groupId"
+      ],
+      "optional": [
+        "selection"
+      ],
+      "selection": {
+        "id": "task ID",
+        "fields": "optional array of field names"
+      }
+    },
+    "history-apply": {
+      "required": [
+        "previewId",
+        "confirm"
+      ],
+      "confirmation": "native application must be foreground and user must confirm"
+    }
+  },
+  "repeat": [
+    "none",
+    "daily",
+    "weekly",
+    "monthly",
+    "workdays",
+    "weekdays",
+    "completion"
+  ],
+  "weekdays": "0=Sunday, 6=Saturday; repeat=weekdays requires nonempty weekdays",
+  "block": {
+    "date": "YYYY-MM-DD",
+    "start": "HH:mm",
+    "end": "HH:mm",
+    "endDate": "optional explicit date for overnight"
+  },
+  "limits": {
+    "tasksIncludingChildren": 50,
+    "supplementalBlocks": 30,
+    "reminders": 21,
+    "queryLimit": 50,
+    "calendarDays": 31,
+    "payloadBytes": 262144,
+    "receiptBytes": 524288
+  },
+  "examples": [
+    {
+      "op": "create",
+      "tasks": [
+        {
+          "title": "学习数学",
+          "blocks": [
+            {
+              "date": "2026-12-02",
+              "start": "19:00",
+              "end": "20:00"
+            }
+          ],
+          "repeat": "weekdays",
+          "weekdays": [
+            1,
+            3,
+            5
+          ],
+          "repeatUntil": "2027-03-02",
+          "reminderOffsets": [
+            15,
+            5
+          ],
+          "checklist": [
+            "阅读",
+            "练习"
+          ]
+        }
+      ]
+    },
+    {
+      "op": "query",
+      "view": "today",
+      "limit": 20
+    },
+    {
+      "op": "catalog"
+    },
+    {
+      "op": "calendar",
+      "from": "2026-12-02",
+      "to": "2026-12-03"
+    }
+  ],
+  "authorization": "create uses explicit workspace binding; all other operations require advanced permission enabled in native settings; reads are scoped to the bound workspace; v4 desktop application requires explicit UI confirmation for advanced mutations except focus operations and for conflict-allowed or side-effecting structured create; confirm=true is not user approval",
+  "management": {
+    "requires": "operation_api>=3 and advanced=true",
+    "previewExpiryMinutes": 15,
+    "receiptResultRetentionDays": 7,
+    "confirm": "User must explicitly approve the actual preview and undo; never invent a reference ID",
+    "undo": "Narrow field inverse only; unchanged workspace and safe schedule required; split has no automatic undo",
+    "errors": [
+      "INVALID_ARGUMENT",
+      "STALE_VERSION",
+      "STALE_PREVIEW",
+      "STALE_WORKSPACE",
+      "REFERENCE_INVALID",
+      "REFERENCE_EXPIRED",
+      "CONFIRM_REQUIRED",
+      "TIME_CONFLICT",
+      "UNSAFE_CHANGE",
+      "UNPREVIEWED_EFFECT",
+      "NOT_FOUND",
+      "DOMAIN_REJECTED",
+      "RECEIPT_TOO_LARGE"
+    ]
+  },
+  "operationGroup": "Optional UUID for grouping structured requests (not legacy add/batch).",
+  "history": {
+    "requires": "operation_api>=4 and advanced=true",
+    "retentionDays": 30,
+    "maxVersions": 300,
+    "maxBytesPerScope": 16777216,
+    "previewExpiryMinutes": 15,
+    "confirmationTimeoutSeconds": 60,
+    "scope": "local SQLite only; recovery is a new compensation, not a workspace snapshot; afterVersion reverts CLI commits only",
+    "selection": "task IDs and reversible field groups; schedule and classification are grouped",
+    "conflicts": "three-way before/after/current values for reversible fields; conflicting fields stay unchanged",
+    "protected": "Repeat series, focus, delivered reminders, reward redemption and note/link/checklist bodies remain protected. Exact single-version ordinary lifecycle proof may permit completion/reopen compensation; points are derived and guarded.",
+    "errors": [
+      "HISTORY_GAP",
+      "HISTORY_NOT_FOUND",
+      "USER_CONFIRM_REQUIRED",
+      "CONFIRM_TOO_LARGE",
+      "CONFIRM_REQUIRED",
+      "STALE_VERSION",
+      "STALE_PREVIEW",
+      "TIME_CONFLICT"
+    ],
+    "ordinaryLifecycle": "Only a single-version, exact ordinary todo/done transition with a saved lifecycle proof, unchanged business fingerprint, no later task changes, no related tasks, focus, reminder, or redemption risk. Original completedAt retained; pointsImpact reports balance before/after. Older versions without proof remain protected."
+  }
+}

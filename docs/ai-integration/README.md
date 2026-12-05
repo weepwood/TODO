@@ -1,5 +1,21 @@
 # TODO 外部 AI 接入（第二批，本地候选）
 
+## AI 操作可靠性与版本恢复 v4（2026-11-26，本分支最新）
+基线64d647b，SQLite原事务增量版本日志，按scope、request/group、实际差异与确认元数据记录；历史30天/300版本/16MiB预算，非CLI保存不细分人工/系统/同步，保护字段仅名称。新增history-list/show/preview/apply，累计34项；指定版本/操作组/时点后CLI、任务及关联字段组的补偿式恢复，三方冲突、保留后续编辑、回收站撤回未使用普通新任务、补偿版本重做。高风险CLI应用内确认，confirm=true不是用户授权；旧预览15分钟、确认60秒、日志缺口/版本/计划/保护字段安全拒绝；不覆盖整个快照，不做重复生命周期/积分/专注/已送达提醒或全量跨端历史恢复。历史入口复用原归档检索。隔离Mac原生8组、真实MCP及Codex创建/历史/仅预览通过，4任务/11版本/34 saved/1 cancelled/无pending；定向43/43、Rust17/17、合成同步22/22、浏览器7/7（含模拟IPC）、云协议3/3、构建通过。真实确认由QA探针模拟点击，未进入安装候选；未执行真实用户授权/Claude/正式双端同步。CLI v4及共享Skill已更新、备份旧入口；正式应用未替换。见 docs/ai-integration/operation-history.md、第五十四节。不推送合并发布、不增加付费资源。
+
+
+## AI 实际使用集成候选（2026-11-26，本分支最新）
+基于056d798，核对3d47350五个规划领域模块及测试逐文件一致，独立候选feat/ai-use-candidate仅补入未集成的4个UI文件及7个浏览器测试文件，不合并原分支。未新增业务操作。独立Mac候选com.weepwood.todo.qa.aiuse，定向38/38、Rust16/16、浏览器26/26、真实原生6/6；实际Codex会话通过QA限定包装器读取共享Skill、自主创建1项任务及context，日回顾并发触发单队列保护。共享Skill补充串行/原UUID重试；ChatGPT RDC按原UUID恢复review并实际执行任务查询、批量预览/提交及规划预览，最终12个合成任务、44份saved、5份预期cancelled、SQLite integrity ok。Claude Code登录正常但真实会话100秒超时、无调用回执，不认定通过；未修改登录配置、未新增付费资源，既有模型额度可能消耗。全局CLI v3契约及QA doctor通过，正式应用未替换、正式数据库/账号/同步未操作；不推送合并发布。详见第五十三节与docs/ai-integration/actual-use-closure.md。
+
+
+## AI 任务管理深化 v3（2026-11-26，本分支最新）
+基于 CLI d528ccf，精确复用规划3d47350五个领域核心模块及测试（未合并原分支或搬入其UI变更）。增加10项管理操作，累计30项：context/plan-preview/plan-explain/reflow-preview/changes-preview/split-preview/preview-apply/changes-undo/audit/review。仅明确高级授权；真实同工作空间预览回执引用、15分钟有效期、用户确认、完整工作空间指纹和重算、截止/冲突/自动化效果保护；安全字段逆操作，不支持任意撤销或删除。7天v3回执逻辑过期，后续提交清理正文、保留去重墓碑；旧v2保持。详见 docs/ai-integration/cli-management.md、cli-schema.json。真实独立Mac原生6组、11项合成任务/41份saved/5份cancelled、Rust16/16、领域38/38、浏览器6/6、云协议3/3。用户级CLI与共享Skill已更新，正式应用未替换，模型与正式同步待验收。不增加付费资源、不推送合并发布。详见第五十二节。
+
+
+## CLI 业务完整化（2026-11-26，本分支最新）
+原生 CLI v2 20项结构化操作：丰富录入、重复/多提醒/多段、查询/日历、生命周期、分类、习惯/专注/回顾；统一领域层、版本令牌、事务回执、原历史及同步路径。旧录入保持兼容，绑定默认仅录入，高级权限由用户在原设置明确启用。不得擅自绑定/读取正式数据/授权；CLI 不直接写工作空间，不开放删除、任意撤销、账户或自动排程。见 docs/ai-integration/cli-business.md 与 cli-schema.json。隔离原生验收通过，CLI/共享Skill已升级，正式桌面应用未替换。并行规划专项保留在原工作树；本批从2a9c41e独立 feat/cli-business，不合并。
+
+
 ## macOS 本地安装收口（2026-11-26，最新）
 基于37a254d的独立git archive构建候选1.2.0-alpha.1（arm64，正式identifier com.weepwood.todo，普通正式云配置、外部云接入UI关闭、无签名发布更新能力）。新版已复制到 `~/Applications/TODO.app`，本地ad-hoc签名完整性核验通过（非Developer ID公证发布），未启动。旧版0.4.0位于 `/Volumes/data/Project/TODO/src-tauri/target/debug/bundle/macos/TODO.app`，未运行、未覆盖，已完整备份并逐文件SHA256校验。macOS已知正式Application Support、WebKit、Containers、Preferences路径检查时均无对应数据，正式SQLite未发现，因而没有真实数据库可备份；不读取浏览器个人数据，网页端/云端数据是否存在不作推断。若用户已有Web任务，请先在原界面使用既有导出功能备份；切勿把QA数据目录复制到正式目录。
 安装证据：`/Volumes/data/AI-Development/artifacts/TODO/local-cli-install-37a254d/` 下 old-TODO.app、old-app-backup.json、TODO.app、install-report.json、bundle.log。正式应用候选与用户Applications安装副本4文件哈希一致；本次不启用或修改真实账号、不做正式迁移/同步。已安装todo命令与Skill保持原样；候选可执行文件的--cli help及对明确隔离QA数据目录的doctor、历史saved回执读取通过。此前真实QA原生设置绑定与保存验收继续有效；正式doctor在未首次启动/绑定前返回数据库不存在。
