@@ -74,3 +74,43 @@ test('explicit discard retires deferred operation identities across reopen',()=>
  await client.queueEdit(op(3),'a',{notes:'new'});await drainDurable(client,connection);
  assert.equal((await client.state()).confirmed[0].notes,'new');
 }));
+test('batch receipt consumption is all-or-nothing across local commit failures',()=>use(async({store,connection,client})=>{
+ await client.queueEdit(op(1),'a',{title:'one'});await client.queueEdit(op(2),'b',{title:'two'});
+ const before=await client.state(),batchId=op(90),ids=[op(1),op(2)];
+ const reply=connection.pushBatch(batchId,before.pending.map(p=>p.operation));
+ const bad=structuredClone(reply);bad.receipts[1].deviceId=dev(2);
+ assert.throws(()=>client.receiveBatchReceipt(bad,batchId,ids),/identity/);
+ assert.deepEqual(await client.state(),before);
+ store.failNextCommit();assert.throws(()=>client.receiveBatchReceipt(reply,batchId,ids),/Injected/);assert.deepEqual(await client.state(),before);
+ await client.receiveBatchReceipt(reply,batchId,ids);store.close();store.reopen();
+ assert.equal((await client.state()).pending.every(p=>p.receipt?.status==='accepted'),true);
+ const page=connection.pull('0',1);assert.equal(page.changes.length,2);
+ await client.receivePull(page);assert.equal((await client.state()).pending.length,0);
+ await client.receiveBatchReceipt(reply,batchId,ids);
+}));
+test('persisted batch membership never leaks individual operations after reopen or lost reply',()=>use(async({store,connection,client})=>{
+ const batchId=op(90),members=[{operationId:op(1),entityId:'a',command:{type:'edit',patch:{title:'one'}}},{operationId:op(2),entityId:'b',command:{type:'edit',patch:{notes:'two'}}}];
+ const batch=await client.stageBatch(batchId,members);assert.equal(await client.nextPush(),null);
+ assert.throws(()=>client.queueEdit(batchId,'c',{title:'reuse'}),/already used/);
+ store.close();store.reopen();assert.deepEqual(await client.nextBatch(),batch);
+ const reply=connection.pushBatch(batchId,batch.operations);
+ assert.throws(()=>client.receiveReceipt(reply.receipts[0]),/Batch receipt required/);
+ store.close();store.reopen();assert.deepEqual(connection.pushBatch(batchId,(await client.nextBatch()).operations),reply);
+ store.failNextCommit();assert.throws(()=>client.receiveBatchReceipt(reply,batchId,[op(1),op(2)]),/Injected/);
+ assert.deepEqual(await client.nextBatch(),batch);
+ await drainDurable(client,connection,{pageSize:1});assert.equal(await client.nextBatch(),null);assert.equal((await client.state()).pending.length,0);
+ store.close();store.reopen();assert.equal((await client.state()).batches[0].receipt.cursor,'2');
+}));
+test('rejected batch is durable, cannot retry members individually, and discards only explicitly',()=>use(async({server,store,connection,client})=>{
+ const batchId=op(90);
+ await client.stageBatch(batchId,[{operationId:op(1),entityId:'a',command:{type:'edit',patch:{title:'local'}}},{operationId:op(2),entityId:'b',command:{type:'edit',patch:{title:'local b'}}}]);
+ assert.throws(()=>client.queueEdit(op(3),'a',{notes:'dependent'}),/awaiting outcome/);
+ const other=server.connect(space,dev(2));other.push({workspaceId:space,deviceId:dev(2),operationId:op(99),entityId:'b',baseRevision:'1',command:{type:'edit',patch:{title:'remote'}}});
+ const final=await drainDurable(client,connection);
+ assert.equal(final.confirmed.find(r=>r.id==='a').title,'a');assert.equal(final.batches[0].rejection.status,'rejected');
+ assert.equal(await client.nextPush(),null);assert.equal(await client.nextBatch(),null);
+ store.close();store.reopen();assert.deepEqual(await client.state(),final);
+ await client.discardRejectedBatch(batchId);
+ assert.equal((await client.state()).pending.length,0);
+ assert.throws(()=>client.queueEdit(op(1),'a',{title:'reuse'}),/already used/);
+}));

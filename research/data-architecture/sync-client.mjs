@@ -55,10 +55,13 @@ export function createProtocolClient(space,device,initial=null){
   checkEnvelope(message,space,['status','from','to','head','changes']);
   if(reset!==null)throw Error('Bootstrap recovery required');
   const from=cursor(message.from),to=cursor(message.to),serverHead=cursor(message.head);
-  if(message.status!=='ok'||from!==head||to<from||to>serverHead||!Array.isArray(message.changes)||message.changes.length>100||message.changes.length!==to-from||to===from&&serverHead>from)throw Error('Invalid pull sequence');
-  const next=new Map(rows);
+  if(message.status!=='ok'||from!==head||to<from||to>serverHead||!Array.isArray(message.changes)||message.changes.length>199||message.changes.length!==to-from||to===from&&serverHead>from)throw Error('Invalid pull sequence');
+  const next=new Map(rows);let groupEnd=from;
   for(const [i,change] of message.changes.entries()){
-   if(!keys(change,['cursor','row'])||cursor(change.cursor)!==from+i+1)throw Error('Invalid change sequence');
+   if(!keys(change,['cursor','commitEnd','row'])||cursor(change.cursor)!==from+i+1)throw Error('Invalid change sequence');
+   const seq=cursor(change.cursor),end=cursor(change.commitEnd);
+   if(end<seq||end>to||end-seq>=100||seq<=groupEnd&&end!==groupEnd)throw Error('Incomplete commit group');
+   groupEnd=end;
    const row=change.row;checkRow(row,space);if(!next.has(row.id))throw Error('Unknown changed entity');
    compareRow(next.get(row.id),row,true);next.set(row.id,copy(row));
   }
@@ -95,6 +98,23 @@ export function createProtocolClient(space,device,initial=null){
    pending.delete(opId);finished.set(opId,copy(receipt));
   }else p.receipt=copy(receipt);
  }
+ // Consume a whole expected batch on a detached state first; no partial ack.
+ function receiveBatchReceipt(reply,batchId,operationIds){
+  checkEnvelope(reply,space,['batchId','deviceId','receipts','cursor']);
+  uuid('operation',batchId);
+  if(reply.batchId!==batchId||reply.deviceId!==device||!Array.isArray(operationIds)||!operationIds.length||operationIds.length>100||new Set(operationIds).size!==operationIds.length||!Array.isArray(reply.receipts)||reply.receipts.length!==operationIds.length)throw Error('Invalid batch receipt');
+  const end=cursor(reply.cursor),candidate=createProtocolClient(space,device,checkpoint());
+  for(const [i,r] of reply.receipts.entries()){
+   if(r?.operationId!==operationIds[i]||r.status!=='accepted'||cursor(r.cursor)>end||i>0&&cursor(r.cursor)<cursor(reply.receipts[i-1].cursor))throw Error('Invalid batch member receipt');
+   candidate.receiveReceipt(r);
+  }
+  if(reply.receipts.at(-1).cursor!==reply.cursor)throw Error('Invalid batch receipt cursor');
+  const c=candidate.checkpoint();
+  pending.clear();finished.clear();conflicts.clear();
+  for(const p of c.pending)pending.set(p.operation.operationId,p);
+  for(const r of c.finished)finished.set(r.operationId,r);
+  for(const p of c.conflicts)conflicts.set(p.operation.operationId,p);
+ }
  function discardConflict(opId){
   if(!conflicts.has(opId))throw Error('Unknown conflict');
   finished.set(opId,conflicts.get(opId).receipt);conflicts.delete(opId);
@@ -103,9 +123,14 @@ export function createProtocolClient(space,device,initial=null){
  // Local pending intentions are exposed separately: never overwrite confirmed remote data
  // while a conflict or accepted-but-not-pulled receipt remains unresolved.
  const state=()=>({cursor:head===null?null:String(head),resetRequired:reset!==null,confirmed:confirmed(),pending:copy([...pending.values()]),conflicts:copy([...conflicts.values()])});
- const nextPush=()=>copy([...pending.values()].find(p=>p.receipt===null)?.operation??null);
+ // Only the trusted batch-rejection adapter may retire never-committed members.
+ function cancelRejectedMembers(ids){
+  if(!Array.isArray(ids)||!ids.length||ids.some(id=>!pending.has(id)||pending.get(id).receipt!==null))throw Error('Invalid rejected member state');
+  for(const id of ids)pending.delete(id);
+ }
+ const nextPush=()=>reset!==null?null:copy([...pending.values()].find(p=>p.receipt===null)?.operation??null);
  const checkpoint=()=>({format:1,workspaceId:space,deviceId:device,cursor:head===null?null:String(head),resetHead:reset===null?null:String(reset),confirmed:confirmed(),pending:copy([...pending.values()]),finished:copy([...finished.values()]),conflicts:copy([...conflicts.values()])});
- return {stage,receiveBootstrap,receivePull,receiveReceipt,discardConflict,state,nextPush,checkpoint};
+ return {stage,receiveBootstrap,receivePull,receiveReceipt,receiveBatchReceipt,cancelRejectedMembers,discardConflict,state,nextPush,checkpoint};
 }
 // Restoring a checkpoint validates cross-record identity, protocol and lifecycle.
 export function validateCheckpoint(value,space,device){

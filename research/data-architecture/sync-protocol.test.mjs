@@ -142,7 +142,38 @@ test('batch conflict or injected failure rolls back prior entity, log and receip
  const a=make(s,1),one=edit(a.client,1,'a',{title:'one'}),two=edit(a.client,2,'b',{notes:'two'});
  assert.throws(()=>a.connection.pushBatch(op(90),[one,{...two,baseRevision:'99'}]),/Batch conflict/);
  assert.equal(a.connection.bootstrap().cursor,'0');assert.equal(a.connection.bootstrap().rows[0].title,'a');
- assert.throws(()=>a.connection.pushBatch(op(90),[one,two],{failBeforeCommit:true}),/Injected/);
+ const bad=[one,{...two,baseRevision:'99'}];
+ s.close();s.reopen();assert.throws(()=>a.connection.pushBatch(op(90),bad),/Batch conflict/);
+ assert.throws(()=>a.connection.push(one),/identity conflict/);
+ const fresh=[{...one,operationId:op(3)},{...two,operationId:op(4)}];
+ assert.throws(()=>a.connection.pushBatch(op(91),fresh,{failBeforeCommit:true}),/Injected/);
  assert.equal(a.connection.pull('0').changes.length,0);
- const accepted=a.connection.pushBatch(op(90),[one,two]);assert.equal(accepted.cursor,'2');
+ const accepted=a.connection.pushBatch(op(91),fresh);assert.equal(accepted.cursor,'2');
+}));
+test('pull pages and compaction never split a committed batch',()=>use(s=>{
+ const a=make(s,1),b=make(s,2),one=edit(a.client,1,'a',{title:'one'}),two=edit(a.client,2,'b',{title:'two'});
+ const reply=a.connection.pushBatch(op(90),[one,two]);
+ const page=b.connection.pull('0',1);
+ assert.equal(page.to,'2');assert.equal(page.changes.length,2);assert.deepEqual(page.changes.map(c=>c.commitEnd),['2','2']);
+ const cut={...page,to:'1',changes:page.changes.slice(0,1)},before=b.client.state();
+ assert.throws(()=>b.client.receivePull(cut),/Incomplete commit/);assert.deepEqual(b.client.state(),before);
+ assert.throws(()=>b.connection.pull('1'),/inside transaction/);
+ s.compact(space,1);assert.equal(b.connection.pull('0',1).changes.length,2);
+ b.client.receivePull(page);for(const r of reply.receipts)a.client.receiveReceipt(r);converge(s,[a,b]);
+ s.compact(space,0);assert.equal(b.connection.pull('0').status,'reset-required');
+}));
+test('batch and single operation identities cannot collide',()=>use(s=>{
+ const a=make(s,1),one=edit(a.client,1,'a',{title:'one'}),two=edit(a.client,2,'b',{title:'two'});
+ a.connection.pushBatch(op(90),[one]);
+ assert.throws(()=>a.connection.push({...two,operationId:op(90)}),/identity conflict/);
+ assert.throws(()=>a.connection.pushBatch(op(1),[two]),/Batch identity conflict/);
+}));
+test('bounded rank rebalance preserves order and rejects stale workspace baseline',()=>use(s=>{
+ const a=make(s,1),b=make(s,2);
+ a.client.stage(op(1),'c',{type:'move',afterId:'a',beforeId:'b'});drainClient(a.client,a.connection);
+ assert.throws(()=>a.connection.rebalance(op(90),'0'),/Stale rebalance/);
+ const before=a.connection.bootstrap(),r=a.connection.rebalance(op(90),before.cursor);
+ assert.equal(r.changed,true);assert.deepEqual(a.connection.rebalance(op(90),before.cursor),r);
+ assert.deepEqual(a.connection.bootstrap().rows.map(x=>x.id),before.rows.map(x=>x.id));
+ converge(s,[a,b]);
 }));

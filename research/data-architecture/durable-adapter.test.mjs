@@ -59,6 +59,20 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
    }
    await both('receivePull',connection.pull((await local.state()).cursor));
    assert.equal((await local.state()).pending.length,0);
+   const batchId=op(50),items=[{operationId:op(51),entityId:'b',command:{type:'edit',patch:{title:'batch b'}}},{operationId:op(52),entityId:'c',command:{type:'edit',patch:{title:'batch c'}}}];
+   const batch=await both('stageBatch',batchId,items);assert.equal(await both('nextPush'),null);
+   await page.evaluate(()=>window.store.close());await page.reload();await init();await compare();
+   assert.deepEqual(await both('nextBatch'),batch);
+   const reply=connection.pushBatch(batchId,batch.operations);
+   await both('receiveBatchReceipt',reply,batchId,[op(51),op(52)]);
+   const group=connection.pull((await local.state()).cursor,1);assert.equal(group.changes.length,2);
+   await both('receivePull',group);assert.equal((await local.state()).pending.length,0);
+   const rejected=await both('stageBatch',op(60),[{operationId:op(61),entityId:'b',command:{type:'edit',patch:{title:'conflicting'}}}]);
+   const row=connection.bootstrap().rows.find(r=>r.id==='b');
+   remote.push({workspaceId:space,deviceId:dev(2),operationId:op(100),entityId:'b',baseRevision:row.revision,command:{type:'edit',patch:{title:'remote'}}});
+   let rejection;try{connection.pushBatch(rejected.batchId,rejected.operations)}catch(e){rejection=e.batchRejection}
+   assert.ok(rejection);await both('receiveBatchRejection',rejection);assert.equal(await both('nextBatch'),null);
+   await both('discardRejectedBatch',op(60));await both('receivePull',connection.pull((await local.state()).cursor));assert.equal((await local.state()).pending.length,0);
    await page.evaluate(()=>window.store.close());await context.close();
   }finally{sqlite.destroy();server.destroy();await browser.close()}
  });
