@@ -64,7 +64,7 @@ def worker(item):
  status=None
  try:
   with (folder/'transcript.jsonl').open('w') as out,(folder/'stderr.log').open('w') as err:
-   try:status=subprocess.run(args,cwd=cwd,env=env,stdout=out,stderr=err,timeout=SPEC['timeoutSeconds']).returncode
+   try:status=subprocess.run(args,cwd=cwd,env=env,stdin=subprocess.DEVNULL,stdout=out,stderr=err,timeout=SPEC['timeoutSeconds']).returncode
    except subprocess.TimeoutExpired:status=124
  finally:
   if (authhome/'auth.json').is_symlink():(authhome/'auth.json').unlink()

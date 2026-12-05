@@ -1,0 +1,1 @@
+Setup attempt aborted before any model JSONL event: CLI inherited open stdin, waited for EOF. Closed stdin for actual evaluation; no sampled responses discarded.
