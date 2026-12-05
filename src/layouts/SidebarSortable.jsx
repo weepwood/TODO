@@ -2,7 +2,7 @@ import React,{useState} from 'react';
 import {DndContext,MouseSensor,TouchSensor,useSensor,useSensors,pointerWithin} from '@dnd-kit/core';
 import {SortableContext,useSortable,verticalListSortingStrategy} from '@dnd-kit/sortable';
 import {CSS} from '@dnd-kit/utilities';
-import {orderSidebarItems,moveSidebarItem} from '../core/sidebar-order.js';
+import {orderSidebarItems,moveSidebarItem} from '../core/sidebar-order.ts';
 
 function SortableEntry({item,onMove,section}){
  const {attributes,listeners,setNodeRef,setActivatorNodeRef,transform,transition,isDragging}=useSortable({id:item.id});

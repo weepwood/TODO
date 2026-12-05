@@ -1,7 +1,7 @@
 import {blockMinutes} from './plan-block.js';
 import {newTask,shiftDay,validDate,validTime} from './domain.js';
 import {taskConflicts,quickParse} from './advanced.js';
-import {validPoints} from './points.js';
+import {validPoints} from './points.ts';
 export function normalizeTaskDefaults(value){
  const v=value||{};
  return {reminderTime:validTime(v.reminderTime)?v.reminderTime:'',duration:Number.isInteger(v.duration)&&v.duration>=1&&v.duration<=1440?v.duration:30,priority:[0,1,2,3].includes(v.priority)?v.priority:0,points:validPoints(v.points)?v.points:0,date:['none','today','tomorrow'].includes(v.date)?v.date:'none',sectionId:typeof v.sectionId==='string'&&v.sectionId.length<=256?v.sectionId:null};

@@ -1,4 +1,4 @@
-import {MAX_POINTS,validPoints,summarizePoints} from './points.js';
+import {MAX_POINTS,validPoints,summarizePoints} from './points.ts';
 import {dayKey,shiftDay,validDate,civilWeekday} from './domain.js';
 export const GOAL_KEYS=['daily','weekly','monthly'];
 export const MAX_REWARDS=100,MAX_REDEMPTIONS=10000;

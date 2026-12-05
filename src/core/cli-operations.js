@@ -6,7 +6,7 @@ import {prepareExternalTasks,normalizeExternalTasks} from './external-capture.js
 import {appendCapture} from './professional-workflow.js';
 import {scheduleSnapshot,scheduleChanges,reminderBefore} from './task-schedule.js';
 import {blockPatch,expandPlanBlocks,blockMinutes} from './plan-block.js';
-import {uniqueWallInstant} from './wall-time.js';
+import {uniqueWallInstant} from './wall-time.ts';
 import {blockInterval} from './time-intervals.js';
 import {taskConflicts} from './advanced.js';
 import {calendarBusy} from './productivity.js';
@@ -15,7 +15,7 @@ import {previewPostpone,applyPostpone} from './task-defaults.js';
 import {buildReview,reviewPeriod,undoOrdinaryCompletion} from './task-review.js';
 import {startFocusTimer,changeFocusTimer,focusTimerKey} from './focus-engine.js';
 import {digest} from '../services/cloud-core.js';
-import {sameRecord} from './record-equality.js';
+import {sameRecord} from './record-equality.ts';
 import {saveOrganizationEntity} from './organization.js';
 import {appendHabit,setHabitChecked} from './habit-plan.js';
 import {HISTORY_OPS,prepareHistory} from './operation-history.js';

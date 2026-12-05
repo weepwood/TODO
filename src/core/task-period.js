@@ -1,4 +1,4 @@
-import {isolatedQaEnabled} from './isolated-qa.js';
+import {isolatedQaEnabled} from './isolated-qa.ts';
 // A calendar-day execution window, not a deadline or a reservation of time.
 import {validDate,shiftDay} from './domain.js';
 export const taskPeriodQA=isolatedQaEnabled(import.meta.env?.VITE_TODO_TASK_PERIOD_QA,['4178','4340','4341','4342','4343','4344']);

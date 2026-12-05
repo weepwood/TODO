@@ -1,5 +1,5 @@
 import {validDate,dayKey,shiftDay} from './domain.js';
-import {uniqueWallInstant} from './wall-time.js';
+import {uniqueWallInstant} from './wall-time.ts';
 import {rhythmAt} from './habit-rhythm.js';
 
 const statuses=['active','paused','archived'];

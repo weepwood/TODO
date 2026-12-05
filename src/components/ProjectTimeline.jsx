@@ -19,7 +19,7 @@ import {calendarDaysBetween,periodDays} from '../core/task-period.js';
 import {timelinePeriodEditable,timelinePeriodSnapshot,timelinePeriodDraft} from '../core/timeline-edit.js';
 import {useTimelineDrag} from './useTimelineDrag.js';
 import TimelinePeriodDialog from './TimelinePeriodDialog.jsx';
-import {sameRecord} from '../core/record-equality.js';
+import {sameRecord} from '../core/record-equality.ts';
 import {shiftDay} from '../core/domain.js';
 import {timelineWindow,timelineProjection,timelinePage,readTimelinePreferences,normalizeTimelinePreferences,TIMELINE_PREFS_KEY,TIMELINE_SCALES,timelineDayWidth,timelineStartFor,timelineAnchor,timelineScrollFor,timelineTicks} from '../core/project-timeline.js';
 import './project-timeline.css';

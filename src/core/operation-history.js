@@ -1,6 +1,6 @@
 // Compensate selected, verified task fields, never replace a workspace snapshot.
 import {digest} from '../services/cloud-core.js';
-import {sameRecord} from './record-equality.js';
+import {sameRecord} from './record-equality.ts';
 import {migrateState,STORAGE_KEY,dayKey} from './domain.js';
 import {taskConflicts} from './advanced.js';
 import {calendarBusy} from './productivity.js';

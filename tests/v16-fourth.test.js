@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {initialState,newTask} from '../src/core/domain.js';
-import {sameRecord} from '../src/core/record-equality.js';
+import {sameRecord} from '../src/core/record-equality.ts';
 import {backupTaskChanges,previewContentRestore,applyContentRestore} from '../src/core/backup-selection.js';
 import {previewBulkProperties,applyBulkProperties,appendCapture,workspaceDiff,noteDraftKey} from '../src/core/professional-workflow.js';
 import {appendTemplateInstance,changeTemplate,templateTask} from '../src/core/task-workflow.js';

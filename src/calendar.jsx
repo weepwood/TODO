@@ -6,7 +6,7 @@ import {CalendarYear} from './components/CalendarYear.jsx';
 import {calendarProjection,calendarEventMatches} from './core/calendar-projection.js';
 import {SmartSelect,SelectOption} from './components/SmartSelect.jsx';
 import './calendar-productivity.css';
-import {uniqueWallInstant} from './core/wall-time.js';
+import {uniqueWallInstant} from './core/wall-time.ts';
 import {blockMinutes,expandPlanBlocks,planBlockSnapshot} from './core/plan-block.js';
 import {eventColor} from './core/workspace-visual.js';
 import {SearchField,Segmented,CheckInput} from "./design-system/Controls.jsx";

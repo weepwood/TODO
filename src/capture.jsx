@@ -1,4 +1,4 @@
-import {signedPoints} from './core/points.js';
+import {signedPoints} from './core/points.ts';
 import React,{useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {invoke,isTauri} from '@tauri-apps/api/core';

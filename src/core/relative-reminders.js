@@ -1,5 +1,5 @@
-import {isolatedQaEnabled} from './isolated-qa.js';
-import {uniqueWallInstant,localDate} from './wall-time.js';
+import {isolatedQaEnabled} from './isolated-qa.ts';
+import {uniqueWallInstant,localDate} from './wall-time.ts';
 
 export const relativeRemindersQA=isolatedQaEnabled(import.meta.env?.VITE_TODO_RELATIVE_REMINDERS_QA,['4178','4331','4332','4333','4334','4335','4336','4337','4338','4339','4340','4341','4342','4343','4344']);
 export const relativeAnchorLabels={start:'计划开始',end:'计划结束',deadline:'截止期限'};

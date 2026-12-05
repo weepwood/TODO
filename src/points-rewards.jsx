@@ -2,7 +2,7 @@ import {numberError} from './design-system/FieldFeedback.jsx';
 import {DraftNumberField,CheckInput} from "./design-system/Controls.jsx";
 import {SmartSelect,SelectOption} from './components/SmartSelect.jsx';
 import React,{useEffect,useMemo,useState} from 'react';
-import {MAX_POINTS,signedPoints} from './core/points.js';
+import {MAX_POINTS,signedPoints} from './core/points.ts';
 import {GOAL_KEYS,MAX_REWARDS,MAX_REDEMPTIONS,programOf,goalProgress,pointsWallet,setGoals,saveReward,archiveReward,redeemReward,refundReward} from './core/points-program.js';
 import {ActionButton,Field,Modal} from './ui.jsx';
 const labels={daily:'每日',weekly:'每周',monthly:'每月'};

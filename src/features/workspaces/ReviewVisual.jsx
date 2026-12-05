@@ -1,6 +1,6 @@
 import {TrendLine} from './TrendLine.jsx';
 import React from 'react';
-import {signedPoints} from '../../core/points.js';
+import {signedPoints} from '../../core/points.ts';
 export const metricLabels=[['completed','完成任务','项'],['plannedMinutes','计划时长','分钟'],['focusMinutes','实际专注','分钟'],['habitCount','习惯打卡','次'],['points','净任务积分','分'],['conflicts','当前待办冲突','项']];
 export function ReviewVisual({visual,comparison,label}){
  const timeMax=(visual.lists||[]).reduce((max,r)=>Math.max(max,r.planned,r.actual),1);

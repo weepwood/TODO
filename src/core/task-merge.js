@@ -1,7 +1,7 @@
-import {isolatedQaEnabled} from './isolated-qa.js';
+import {isolatedQaEnabled} from './isolated-qa.ts';
 // A conservative content merge. Source records remain in trash, with their IDs
 // and history intact. No schedule, lifecycle or relationship is transferred.
-import {sameRecord} from './record-equality.js';
+import {sameRecord} from './record-equality.ts';
 import {validCustomValues,fieldKey} from './task-custom-fields.js';
 export const taskMergeQA=isolatedQaEnabled(import.meta.env?.VITE_TODO_TASK_MERGE_QA,['4178','4344']);
 export const MERGE_LIMIT=20;

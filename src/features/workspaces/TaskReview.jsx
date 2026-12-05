@@ -16,7 +16,7 @@ import {Segmented} from '../../design-system/Controls.jsx';
 import {WorkspaceMetrics} from './WorkspaceMetrics.jsx';
 import {buildReview,reviewPeriod,reviewMarkdown} from '../../core/task-review.js';
 import {shiftDay,dayKey} from '../../core/domain.js';
-import {signedPoints} from '../../core/points.js';
+import {signedPoints} from '../../core/points.ts';
 
 export function TaskReview({storage,open,onClose,data,today,select,schedule,closeout,blocked,page=false,initialDate,onEditingChange}){
  const [mode,setMode]=useState('day'),[anchor,setAnchor]=useState(initialDate||today),[chosen,setChosen]=useState([]),[snapshotId,setSnapshotId]=useState(''),[snapshotMessage,setSnapshotMessage]=useState(''),[rawReport,setRawReport]=useState(false),[compareId,setCompareId]=useState('');

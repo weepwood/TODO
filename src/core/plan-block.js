@@ -1,4 +1,4 @@
-import {uniqueWallInstant} from './wall-time.js';
+import {uniqueWallInstant} from './wall-time.ts';
 // A task estimate is not its calendar occupancy. Legacy tasks use the estimate
 // until an explicit block length is chosen. Locks protect scheduling tools.
 export const blockMinutes=t=>Number.isInteger(t.planMinutes)&&t.planMinutes>=1&&t.planMinutes<=1440?t.planMinutes:t.duration;

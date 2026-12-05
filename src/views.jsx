@@ -54,7 +54,7 @@ import {TimeControl} from './components/TimeControl.jsx';
 import {DateControl} from './components/DatePicker.jsx';
 import {SmartSelect,SelectOption} from './components/SmartSelect.jsx';
 import {PointsStats} from './points-stats.jsx';
-import {taskPoints,signedPoints} from './core/points.js';
+import {taskPoints,signedPoints} from './core/points.ts';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {dayKey,shiftDay,id,timerSeconds,validDate,civilWeekday} from './core/domain.js';
 import {CalendarDays,Clock,Plus,Play,Pause,Square,RotateCcw,Check,Flame,Circle,CheckCircle2,AlertCircle,Layers,Timer,CalendarCheck} from 'lucide-react';

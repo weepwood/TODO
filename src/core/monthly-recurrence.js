@@ -1,4 +1,4 @@
-import {isolatedQaEnabled} from './isolated-qa.js';
+import {isolatedQaEnabled} from './isolated-qa.ts';
 // New rule type is deliberately incompatible with old generators. Never
 // disguise it as a legacy monthly rule (which would create wrong dates).
 export const COMPLEX_MONTHLY='monthly-rule';

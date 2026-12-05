@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {isolatedQaEnabled} from '../src/core/isolated-qa.js';
+import {isolatedQaEnabled} from '../src/core/isolated-qa.ts';
 const context={url:'https://example.invalid',externalApi:'0',location:{hostname:'127.0.0.1',port:'4178'},native:false};
 test('every QA gate requires synthetic backend, external API off, loopback, allowed port and non-native runtime',()=>{
  assert.equal(isolatedQaEnabled('1',['4178'],context),true);

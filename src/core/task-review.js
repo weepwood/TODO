@@ -1,5 +1,5 @@
 import {dayKey,shiftDay,validDate,civilWeekday} from './domain.js';
-import {summarizePoints,signedPoints} from './points.js';
+import {summarizePoints,signedPoints} from './points.ts';
 import {taskConflicts} from './advanced.js';
 import {calendarBusy} from './productivity.js';
 

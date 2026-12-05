@@ -8,7 +8,7 @@ import {DEFAULT_VIEW_FIELDS} from '../../core/view-preferences.js';
 import {deadlineStatus} from '../../core/deadline.js';
 import React from 'react';
 import {shortcutAction} from "../../core/shortcuts.js";
-import {taskPoints,signedPoints} from "../../core/points.js";
+import {taskPoints,signedPoints} from "../../core/points.ts";
 import {useState,useRef} from "react";
 import {useTouchGesture} from "../../components/useTouchGesture.js";
 import {Repeat,GripVertical,MoreHorizontal,Pin,Sun,Sunrise,CalendarDays,CalendarPlus,CalendarX,Flag,CheckCircle2,Pencil,Copy,FolderInput,Tag,Timer,Trash2,FileText,Bookmark,Undo2,Clock,Layers} from "lucide-react";

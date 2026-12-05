@@ -1,6 +1,6 @@
 import {shiftDay,validDate} from './domain.js';
 import {validTaskPeriod,changeTaskPeriod} from './task-period.js';
-import {sameRecord} from './record-equality.js';
+import {sameRecord} from './record-equality.ts';
 export const timelinePeriodEditable=t=>!!t&&t.status==='pending'&&!t.deletedAt&&!t.planLocked;
 export const timelinePeriodSnapshot=t=>({period:t.taskPeriod??null,date:t.date});
 export function timelinePeriodProposal(period,mode,delta){

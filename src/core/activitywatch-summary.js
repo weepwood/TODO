@@ -1,5 +1,5 @@
 import {expandPlanBlocks,blockMinutes} from './plan-block.js';
-import {uniqueWallInstant} from './wall-time.js';
+import {uniqueWallInstant} from './wall-time.ts';
 
 export function activityDayRange(day,now=Date.now()){
  if(!/^\d{4}-\d{2}-\d{2}$/.test(day))return null;

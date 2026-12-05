@@ -1,4 +1,4 @@
-import {sameRecord} from './record-equality.js';
+import {sameRecord} from './record-equality.ts';
 import {quickParse} from './advanced.js';
 import {taskFromCapture} from './task-defaults.js';
 import {migrateState} from './domain.js';

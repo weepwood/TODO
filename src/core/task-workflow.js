@@ -1,9 +1,9 @@
 import {resetProgress} from './task-progress.js';
-import {sameRecord} from './record-equality.js';
-import {uniqueWallInstant} from './wall-time.js';
+import {sameRecord} from './record-equality.ts';
+import {uniqueWallInstant} from './wall-time.ts';
 import {migrateState} from './domain.js';
 import {newTask,validDate,validTime,id} from './domain.js';
-import {validPoints} from './points.js';
+import {validPoints} from './points.ts';
 export function templateTask(template,data,{listId,date='',title,duration,priority,time,project=''}={}){
  const old=template.task,list=data.lists.find(l=>l.id===listId);
  if(!list||typeof title!=='string'||!title.trim()||(date&&!validDate(date))||duration!==undefined&&(!Number.isInteger(duration)||duration<1||duration>1440)||priority!==undefined&&![0,1,2,3].includes(priority)||time!==undefined&&time!==''&&(!date||!validTime(time)||uniqueWallInstant(date,time)===null))return null;

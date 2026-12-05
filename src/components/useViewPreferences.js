@@ -1,4 +1,4 @@
-import {normalizeSidebarOrder} from '../core/sidebar-order.js';
+import {normalizeSidebarOrder} from '../core/sidebar-order.ts';
 import {mergePortablePreferences,replaceLocalPreferences,restoreLocalPreferences} from '../core/preference-sync.js';
 import {archivePreference} from '../core/archive-review.js';
 import {useState,useRef} from 'react';

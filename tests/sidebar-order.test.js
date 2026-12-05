@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {normalizeSidebarOrder,orderSidebarItems,moveSidebarItem} from '../src/core/sidebar-order.js';
+import {normalizeSidebarOrder,orderSidebarItems,moveSidebarItem} from '../src/core/sidebar-order.ts';
 import {readViewPreferences} from '../src/core/view-preferences.js';
 import {makePreferenceProfile,mergePortablePreferences} from '../src/core/preference-sync.js';
 test('侧栏顺序去重、删除失效项、新增追加且不改变业务对象',()=>{

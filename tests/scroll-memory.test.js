@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readScrollMemory,rememberScroll,SCROLL_MEMORY_KEY} from '../src/core/scroll-memory.js';
+import {readScrollMemory,rememberScroll,SCROLL_MEMORY_KEY} from '../src/core/scroll-memory.ts';
 test('scroll memory merges independent keys, bounds entries, rejects invalid values',()=>{
  const map=new Map(),storage={getItem:k=>map.get(k),setItem:(k,v)=>map.set(k,v)};
  assert.equal(rememberScroll(storage,'tasks',123.7),true);

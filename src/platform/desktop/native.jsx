@@ -94,7 +94,7 @@ export function useCliOperations({uid,storage,data,blocked,apply,editor,onSaved,
       // An automation may change other fields; actual saved result is the
       // editor output, not an independently constructed snapshot.
      }
-     const {sameRecord}=await import('../../core/record-equality.js');
+     const {sameRecord}=await import('../../core/record-equality.ts');
      const existing=new Map(expected.tasks.map(t=>[t.id,t]));
      const createSideEffects=request.op==='create'&&(Object.keys(next).some(k=>k!=='tasks'&&!sameRecord(expected[k],next[k]))||next.tasks.some(t=>existing.has(t.id)&&!sameRecord(existing.get(t.id),t)));
      if(prepared.next!==expected&&(!request.op.startsWith('focus-')&&(request.op!=='create'||request.allowConflict===true||createSideEffects))){

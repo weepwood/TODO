@@ -12,7 +12,7 @@ import {planningEvidence,durationDiagnostics} from './duration-forecast.js';
 import {focusSecondsByTask} from './pomodoro-planner.js';
 import {buildReview,reviewPeriod} from './task-review.js';
 import {digest} from '../services/cloud-core.js';
-import {sameRecord} from './record-equality.js';
+import {sameRecord} from './record-equality.ts';
 
 export const MANAGEMENT_OPS=['context','plan-preview','plan-explain','reflow-preview','changes-preview','split-preview','preview-apply','changes-undo','audit','review'];
 const previews=['plan-preview','reflow-preview','changes-preview','split-preview'];

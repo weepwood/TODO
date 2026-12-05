@@ -1,4 +1,4 @@
-import {isolatedQaEnabled} from './isolated-qa.js';
+import {isolatedQaEnabled} from './isolated-qa.ts';
 // Follow-ups belong to the current task instance, never the recurrence rule.
 // UTC instants preserve elapsed time across DST and restart.
 export const MAX_FOLLOWUPS=200,MAX_DELIVERIES=10;

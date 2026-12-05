@@ -1,6 +1,6 @@
 import {validImportRuns} from './import-receipt-validation.js';
 export {validImportRuns} from './import-receipt-validation.js';
-import {validPoints} from './points.js';
+import {validPoints} from './points.ts';
 import {canonical,digest} from '../services/cloud-core.js';
 import {validDate,validTime,newTask,migrateState} from './domain.js';
 import {validDeadline} from './deadline.js';

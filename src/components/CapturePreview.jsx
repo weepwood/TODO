@@ -2,7 +2,7 @@ import {captureProperties} from '../core/task-defaults.js';
 import React from 'react';
 import {CalendarDays,Clock,Flag,Plus,Hash,Bell} from 'lucide-react';
 import {quickParse} from '../core/advanced.js';
-import {signedPoints} from '../core/points.js';
+import {signedPoints} from '../core/points.ts';
 export function CapturePreview({text,today,defaultDate='',onChange,expanded=false,defaults,list}){
  const parsed=quickParse(text,today),p={...parsed,...captureProperties({parsed,list:list||{sections:[]},today,date:defaultDate,defaults})},date=p.date;
  const append=token=>onChange(text.trimEnd()+' '+token);

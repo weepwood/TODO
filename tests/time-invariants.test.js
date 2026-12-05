@@ -33,7 +33,7 @@ test('日历日期计算独立于本地时区历史跳日，墙钟仍拒绝不�
  import {habitPlanned,habitWeek} from './src/core/habit-plan.js';
  import {heatmapCells} from './src/core/workspace-visual.js';
  import {goalProgress} from './src/core/points-program.js';
- import {uniqueWallInstant} from './src/core/wall-time.js';
+ import {uniqueWallInstant} from './src/core/wall-time.ts';
  assert.equal(shiftDay('2011-12-29',1),'2011-12-30');
  assert.equal(shiftDay('2011-12-31',-1),'2011-12-30');
  assert.equal(validDate('2011-12-30'),true);

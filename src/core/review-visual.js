@@ -1,6 +1,6 @@
 import {reviewInsights,validInsights} from './review-insights.js';
 import {dayKey,shiftDay,validDate} from './domain.js';
-import {taskPoints} from './points.js';
+import {taskPoints} from './points.ts';
 export const reviewMetricValues=r=>({completed:r.completed.length,plannedMinutes:r.plannedMinutes,focusMinutes:r.focusMinutes,habitCount:r.habitCount,points:r.points,conflicts:r.conflictCount});
 export function reviewTrend(data,{since,until}){
  const rows=new Map();

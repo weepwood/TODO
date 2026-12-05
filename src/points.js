@@ -1,2 +1,2 @@
 // Compatibility entrypoint. Implementation lives in core/.
-export * from './core/points.js';
+export * from './core/points.ts';

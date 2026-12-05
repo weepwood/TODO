@@ -3,7 +3,7 @@ import {Field,Modal} from '../ui.jsx';
 import {DateControl} from './DatePicker.jsx';
 import {periodDays,validTaskPeriod,MAX_PERIOD_DAYS} from '../core/task-period.js';
 import {timelinePeriodEditable,timelinePeriodSnapshot} from '../core/timeline-edit.js';
-import {sameRecord} from '../core/record-equality.js';
+import {sameRecord} from '../core/record-equality.ts';
 
 export default function TimelinePeriodDialog({draft,task,blocked,compact,open,onExited,onClose,onApply,onRestoreFocus}){
  const [start,setStart]=useState(draft.period.start),[end,setEnd]=useState(draft.period.end);

@@ -1,5 +1,5 @@
 import {TimeControl} from './TimeControl.jsx';
-import {MAX_POINTS} from '../core/points.js';
+import {MAX_POINTS} from '../core/points.ts';
 import React,{useState} from 'react';
 import {Field,NumberField} from '../ui.jsx';
 import {SmartSelect,SelectOption} from './SmartSelect.jsx';

@@ -1,4 +1,4 @@
-import {sameRecord} from './record-equality.js';
+import {sameRecord} from './record-equality.ts';
 import {migrateState} from './domain.js';
 const KEYS=['title','notes','listId','sectionId','date','time','duration','deadline','priority','status','deletedAt','parentId','dependsOn','checklist','links','planMinutes','planSegments','planLocked','tags','repeat','seriesHold'];
 export function backupTaskChanges(current,incoming){

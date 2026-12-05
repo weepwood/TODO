@@ -1,4 +1,4 @@
-import {validInstant} from './wall-time.js';
+import {validInstant} from './wall-time.ts';
 import {taskFieldsQA,hasCustomFields,validFieldDefinitions,validCustomValues} from './task-custom-fields.js';
 import {taskPeriodQA,hasTaskPeriods,validTaskPeriod,repeatTaskPeriod} from './task-period.js';
 import {taskStatusQA,hasCustomStatuses,validStatusConfig,validCustomStage} from './task-status.js';
@@ -20,7 +20,7 @@ import {validActivity} from './task-activity.js';
 import {validPreferenceProfile} from './preference-sync.js';
 import {validRun} from './workflow-rules.js';
 import {validHold,seriesSafetyKeys} from './series-control.js';
-import {validPoints} from './points.js';
+import {validPoints} from './points.ts';
 import {validPointsProgram} from './points-program.js';
 import {validSmartLists} from './smart-lists.js';
 import {nextWeekday,offsetDate,blockers,acyclicTaskLinks} from './advanced.js';

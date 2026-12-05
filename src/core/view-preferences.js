@@ -1,4 +1,4 @@
-import {normalizeSidebarOrder} from './sidebar-order.js';
+import {normalizeSidebarOrder} from './sidebar-order.ts';
 import {normalizeAdvancedView} from './advanced-task-view.js';
 import {normalizeTaskDefaults} from './task-defaults.js';
 import {SORTS,GROUPS,ORDERS,defaultOrder} from './task-list-interaction.js';

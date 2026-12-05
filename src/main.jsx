@@ -61,7 +61,7 @@ import {useMobileAlarms} from "./platform/android/scheduled-reminders.js";
 import {MobileNav} from './layouts/mobile/MobileNav.jsx';
 import {DesktopNav} from './layouts/DesktopNav.jsx';
 import {useMobileLifecycle,mobileBackAction} from './platform/android/lifecycle.js';
-import {MAX_POINTS,taskPoints} from "./core/points.js";
+import {MAX_POINTS,taskPoints} from "./core/points.ts";
 import React,{lazy,Suspense,useEffect,useMemo,useRef,useState,useLayoutEffect,useSyncExternalStore} from 'react';
 import {createRoot} from 'react-dom/client';
 import {CalendarDays,CalendarRange,ChartGantt,Layers,Repeat,AlertCircle,CheckCircle2,SkipForward,Plus,Search,PanelRightClose,PanelRightOpen,PanelLeftClose,PanelLeftOpen,Settings,Trash2,ChevronDown,Menu as MenuIcon,X,ListTodo,LayoutGrid,Columns3,Clock,Timer,Flame,ChartNoAxesColumn,Command,Bell,Archive,ChevronRight,MoreHorizontal,Undo2,Redo2,Workflow,FileText,Target,Activity} from "lucide-react";

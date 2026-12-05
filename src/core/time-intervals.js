@@ -1,7 +1,7 @@
 import {blockMinutes,expandPlanBlocks} from './plan-block.js';
 const MINUTE=60000;
-import {localDate,uniqueWallInstant} from './wall-time.js';
-export {localDate,wallInstant,uniqueWallInstant} from './wall-time.js';
+import {localDate,uniqueWallInstant} from './wall-time.ts';
+export {localDate,wallInstant,uniqueWallInstant} from './wall-time.ts';
 export function blockInterval(t){
  const start=t.external&&Number.isFinite(t.startInstant)?t.startInstant:+new Date(t.date+'T'+t.time);
  const end=t.external&&Number.isFinite(t.endInstant)?t.endInstant:start+blockMinutes(t)*MINUTE;

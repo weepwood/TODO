@@ -1,4 +1,4 @@
-import {isolatedQaEnabled} from './isolated-qa.js';
+import {isolatedQaEnabled} from './isolated-qa.ts';
 // Progress describes work, not the task lifecycle. Reaching 100% never
 // bypasses completion, dependency checks, repeat generation or points.
 export const taskProgressQA=isolatedQaEnabled(import.meta.env?.VITE_TODO_TASK_PROGRESS_QA,['4178','4338','4339','4340','4341','4342','4343','4344']);

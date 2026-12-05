@@ -1,4 +1,4 @@
-import {isolatedQaEnabled} from './isolated-qa.js';
+import {isolatedQaEnabled} from './isolated-qa.ts';
 // List-scoped definitions and self-contained task values. Detached or archived
 // values stay readable; moving a task never guesses a mapping by field name.
 import {validDate} from './domain.js';

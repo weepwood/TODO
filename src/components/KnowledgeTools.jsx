@@ -55,7 +55,7 @@ function OperationHistory({data,scope,storage,blocked,onRestore}){
  const apply=async()=>{if(!preview?.rows.length||blocked||busy)return;
   if(data!==preview.expected||Date.now()-preview.generatedAt>15*60000){setError('任务已变化或预览已过期，请重新预览');return}
   setBusy(true);try{
-   const {buildHistoryPreview,readConsistentHistory}=await import('../core/operation-history.js'),{sameRecord}=await import('../core/record-equality.js');
+   const {buildHistoryPreview,readConsistentHistory}=await import('../core/operation-history.js'),{sameRecord}=await import('../core/record-equality.ts');
    const j=await readConsistentHistory(storage,data,()=>invoke('native_operation_history',{scope,detail:true}));
    const next=await buildHistoryPreview(data,request,j,new Date());
    // Trash timestamp is regenerated; compare the exact original proposal by reusing its timestamp.

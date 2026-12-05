@@ -1,5 +1,5 @@
 import {useLayoutEffect} from 'react';
-import {readScrollMemory,rememberScroll} from '../core/scroll-memory.js';
+import {readScrollMemory,rememberScroll} from '../core/scroll-memory.ts';
 // Scoped to the actual scroll host. Restore after lazy content mounts; user
 // input always wins. Never persist a clamped intermediate restore position.
 export function useScrollMemory(ref,storage,key,{enabled=true}={}){

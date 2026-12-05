@@ -3,7 +3,7 @@ import * as Popover from '@radix-ui/react-popover';
 import {Check,ChevronDown,Search} from 'lucide-react';
 import {useFieldControl} from '../design-system/FieldFeedback.jsx';
 import {useTransientPopover,popoverGeometry,useAnchoredPopoverMotion} from '../design-system/popover.js';
-import {filterOptions,visibleOptions} from '../core/search-options.js';
+import {filterOptions,visibleOptions} from '../core/search-options.ts';
 
 // Same value contract as SmartSelect; Radix supplies positioning and dismissal.
 // Explicit searchText keeps filtering independent of icon/rendered JSX.

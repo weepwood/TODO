@@ -1,4 +1,4 @@
-import {validInstant} from './wall-time.js';
+import {validInstant} from './wall-time.ts';
 import {creditHabitFocus,focusHabitEligible} from './habit-focus.js';
 import {validQueueRun,queueRunProgress,finishQueueRun,makeQueueRun} from './focus-queue.js';
 import {pomodoroPlan,planningConfig,taskFocusSeconds,plannedBreakSeconds,splitPomodoro} from './pomodoro-planner.js';

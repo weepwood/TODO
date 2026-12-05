@@ -32,7 +32,7 @@ import {TimeControl} from "../../components/TimeControl.jsx";
 import {TaskTitle} from "../../components/TaskTitle.jsx";
 import {SearchSelect} from '../../components/SearchSelect.jsx';
 import {SmartSelect,SelectOption} from "../../components/SmartSelect.jsx";
-import {MAX_POINTS,taskPoints} from "../../core/points.js";
+import {MAX_POINTS,taskPoints} from "../../core/points.ts";
 import {useState,useRef,useMemo} from "react";
 import {CalendarDays,Layers,CheckCircle2,Plus,Trash2,X,Clock,Copy,Pencil,Paperclip,FileText,History,ListChecks,Repeat,ChevronRight,Tag,ListTree,Link2} from "lucide-react";
 import {id} from "../../core/domain.js";

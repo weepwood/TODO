@@ -1,4 +1,4 @@
-import {isolatedQaEnabled} from './isolated-qa.js';
+import {isolatedQaEnabled} from './isolated-qa.ts';
 // Custom columns refine pending stages; the existing completion contract remains authoritative.
 export const taskStatusQA=isolatedQaEnabled(import.meta.env?.VITE_TODO_TASK_STATUS_QA,['4178','4339','4340','4341','4342','4343','4344']);
 const colors=['#778396','#6784da','#9279bb','#c18f48','#47a58d','#c46f78'];

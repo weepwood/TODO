@@ -37,7 +37,7 @@ test('历史实例不能重开为第二个活动待办，回收站恢复遵守�
 
 test('固定种子状态机：随机任务操作始终保持关系、导入、系列和积分不变量',async()=>{
  const {restoreTask,purgeTask,moveTaskToList,dayKey,shiftDay}=await import('../src/core/domain.js');
- const {summarizePoints}=await import('../src/core/points.js');
+ const {summarizePoints}=await import('../src/core/points.ts');
  const day=dayKey();
  for(let seed=1;seed<=24;seed++){
   let x=seed,h={data:fixture([task('root',{date:day,seriesStart:day,repeat:'daily',repeatCount:10,points:4})]),past:[],future:[]};
