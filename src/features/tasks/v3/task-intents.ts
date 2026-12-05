@@ -1,5 +1,5 @@
 import {canonical,uuid,validateCommand} from '../../../core/v3/contracts.ts';
-import type {Command,TaskRow,TaskFields,TaskTiming,EntityId,Priority} from '../../../core/v3/contracts.ts';
+import type {Command,TaskRow,TaskFields,TaskTiming,EntityId,Priority,ListRow} from '../../../core/v3/contracts.ts';
 import type {TemporalValue} from '../../../core/v3/temporal.ts';
 export function newEntityId(){return uuid(crypto.randomUUID(),'entity')}
 export function editTask(base:TaskRow,draft:TaskFields):Command|null{
@@ -40,4 +40,22 @@ export function temporalLabel(v:TemporalValue|null):string{
 export function taskEditFingerprint(row:TaskRow):string{
  const {createdAt,updatedAt,completedAt,deletedAt,...domain}=row;
  return canonical(domain);
+}
+
+export function organizeTask(base:TaskRow,patch:Partial<Pick<TaskRow,'sectionId'|'parentId'|'tagIds'|'dependsOn'>>):Command|null{
+ const prior={listId:base.listId,sectionId:base.sectionId,parentId:base.parentId,tagIds:base.tagIds,dependsOn:base.dependsOn,sortKey:base.sortKey};
+ const fields={...prior,...patch,tagIds:[...(patch.tagIds??base.tagIds)].sort(),dependsOn:[...(patch.dependsOn??base.dependsOn)].sort()};
+ if(canonical(prior)===canonical(fields))return null;
+ const command:Command={type:'task.organize',id:base.id,baseRevision:base.revision,...fields};validateCommand(command);return command;
+}
+export function completeSelected(rows:readonly TaskRow[]):Command{
+ if(!rows.length||rows.length>100||rows.some(r=>r.status!=='pending'||r.occurrence?.mode==='completion'))throw Error('批量完成仅支持普通待办和固定周期实例');
+ const members=rows.map(r=>({id:r.id,baseRevision:r.revision}));
+ const command:Command=members.length===1?{type:'task.complete',...members[0]}:{type:'task.completeBatch',...members[0],others:members.slice(1)};
+ validateCommand(command);return command;
+}
+export function reorderList(list:ListRow,rows:readonly TaskRow[]):Command{
+ if(!rows.length||rows.length>100||rows.some(r=>r.listId!==list.id||r.status==='deleted'))throw Error('仅支持完整清单内最多 100 个未删除任务');
+ const command:Command={type:'list.reorder',id:list.id,baseRevision:list.revision,members:rows.map(r=>({id:r.id,baseRevision:r.revision}))};
+ validateCommand(command);return command;
 }

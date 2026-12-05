@@ -1,3 +1,6 @@
+import {validateTaskQuery,browseMatcher,BROWSE_BUDGET} from '../../core/v3/task-query.ts';
+import type {TaskPageQuery} from '../../core/v3/task-query.ts';
+export type {TaskPageQuery} from '../../core/v3/task-query.ts';
 import {canonical,counter,exact,nextCounter,uuid,validateCommand,validateCommit,validateOperation,validateRow,instant} from '../../core/v3/contracts.ts';
 import type {Bootstrap,Command,Commit,Cursor,DeviceId,EntityId,EntityRow,Operation,OperationId,Receipt,WorkspaceId,TaskFields,TaskRow,ListRow,ChecklistRow} from '../../core/v3/contracts.ts';
 import {businessKey,requestedBusinessKey,walletContribution} from '../../core/v3/life-domain.ts';
@@ -5,7 +8,6 @@ import {decide,relationshipError,commandTargets,multiEntityCommand} from '../../
 import type {RecordStore,RecordTransaction} from './record-store.ts';
 type Meta={format:3;cursor:Cursor;sequence:Cursor;viewVersion:Cursor;pendingCount:number};
 export type TaskPageToken={viewVersion:Cursor;anchor:EntityId;query:TaskPageQuery};
-export type TaskPageQuery={kind:'list';listId:EntityId}|{kind:'trash'};
 type Prediction=Pick<EntityRow,'id'|'kind'|'revision'>;
 type Pending={operation:Operation;at:string;receipt:Receipt|null;blocked:string|null;predicted:Prediction[];beforeEdit:Partial<TaskFields>|null};
 type IdentityRecord={operation:Operation;sequence:Cursor;source:'capture'};
@@ -230,9 +232,10 @@ export function createV3Repository(store:RecordStore,identity:Identity){
    const m:Meta={format:3,cursor,sequence:old?.sequence??counter('0','cursor'),viewVersion:nextCounter(old?.viewVersion??counter('0','cursor'),'cursor'),pendingCount:old?.pendingCount??0};await rebuild(t,identity,m);await put(t,'meta',m);
   });
  }
- async function execute(operationId:OperationId,command:Command,at:string,source:'application'|'capture'='application'){
+ async function execute(operationId:OperationId,command:Command,at:string,source:'application'|'capture'='application',expectedView?:Cursor){
   return write(async t=>{
    const m=await meta(t);uuid(operationId,'operation');validateCommand(command);
+   if(expectedView!==undefined&&counter(expectedView,'cursor')!==m.viewVersion)throw Error('view-changed');
    if(source!=='application'&&source!=='capture')throw Error('invalid operation source');
    const existing=await get<IdentityRecord|true>(t,key('identity:',operationId));
    if(existing!==undefined){
@@ -373,14 +376,30 @@ export function createV3Repository(store:RecordStore,identity:Identity){
  // Any intervening optimistic edit, pull, discard or bootstrap invalidates it.
  const readTaskPage=async(t:RecordTransaction,query:TaskPageQuery,limit:number,token:TaskPageToken|null)=>{
   const m=await meta(t);
-  if(query.kind==='list'){if(!exact(query,['kind','listId']))throw Error('invalid task query');uuid(query.listId,'entity')}
-  else if(!exact(query,['kind'])||query.kind!=='trash')throw Error('invalid task query');
+  validateTaskQuery(query);
   if(!Number.isSafeInteger(limit)||limit<1||limit>499)throw Error('invalid task page size');
   if(token!==null){if(!exact(token,['viewVersion','anchor','query'])||canonical(token.query)!==canonical(query))throw Error('invalid page token');counter(token.viewVersion,'cursor');uuid(token.anchor,'entity');if(token.viewVersion!==m.viewVersion)return {status:'restart' as const,viewVersion:m.viewVersion}}
+  if(query.kind==='browse'){
+   const prefix='view-active:'+(query.listId===null?'':query.listId+':'),match=browseMatcher(query);
+   // Continuation is the last EXAMINED task, not the last match. A sparse
+   // search may return an empty page with a continuation; never claim that
+   // the whole result is empty until the bounded scan has reached its end.
+   let after:string|undefined;
+   if(token){const r=await get<EntityRow>(t,key('view:',token.anchor));after=r?lifecycleIndex(r)??undefined:undefined;if(!after||!after.startsWith(prefix))throw Error('invalid page anchor')}
+   const candidates=await t.scan(prefix,BROWSE_BUDGET+1,after),rows:TaskRow[]=[];
+   let examined=0,anchor:EntityId|null=null;
+   for(const [k,raw] of candidates.slice(0,BROWSE_BUDGET)){
+    const id=uuid(JSON.parse(raw),'entity'),r=await get<EntityRow>(t,key('view:',id));validateRow(r,space);
+    if(r.kind!=='task'||lifecycleIndex(r)!==k)throw Error('invalid active index');
+    examined++;anchor=id;if(match(r))rows.push(r);
+    if(rows.length>=limit)break;
+   }
+   return {status:'ok' as const,viewVersion:m.viewVersion,cursor:m.cursor,rows,examined,next:examined<candidates.length&&anchor?{viewVersion:m.viewVersion,anchor,query}:null};
+  }
   const prefix=query.kind==='list'?'view-active:'+query.listId+':':'view-trash:';
   const rows=await readLifecyclePage(t,prefix,limit+1,token?.anchor);
   const page=rows.slice(0,limit),last=page.at(-1);
-  return {status:'ok' as const,viewVersion:m.viewVersion,cursor:m.cursor,rows:page,next:rows.length>limit&&last?{viewVersion:m.viewVersion,anchor:last.id,query}:null};
+  return {status:'ok' as const,viewVersion:m.viewVersion,cursor:m.cursor,rows:page,examined:page.length,next:rows.length>limit&&last?{viewVersion:m.viewVersion,anchor:last.id,query}:null};
  };
  const taskPage=(query:TaskPageQuery,limit=100,token:TaskPageToken|null=null)=>read(t=>readTaskPage(t,query,limit,token));
 
@@ -410,6 +429,23 @@ export function createV3Repository(store:RecordStore,identity:Identity){
   const blockers:EntityId[]=[];
   for(const id of task.dependsOn){const r=await get<EntityRow>(t,key('view:',id));validateRow(r,space);if(r.kind!=='task')throw Error('invalid dependency');if(r.status!=='completed')blockers.push(id)}
   return {viewVersion:m.viewVersion,task,list,checklist,nextChecklist:all.length>100?checklist.at(-1)!.id:null,blockers};
+ });
+ const taskOrganization=(id:EntityId,tagAfter?:EntityId,sectionAfter?:EntityId)=>read(async t=>{
+  uuid(id,'entity');const m=await meta(t),task=await get<EntityRow>(t,key('view:',id));validateRow(task,space);
+  if(task.kind!=='task')throw Error('invalid task detail');
+  const tags=await queryIndex(t,'view-kind:tag:',101,tagAfter),sections=await queryIndex(t,'view-kind:section:',101,sectionAfter);
+  const resolve=async(ids:EntityId[])=>{
+   const rows:EntityRow[]=[];
+   for(const id of ids){const r=await get<EntityRow>(t,key('view:',id));validateRow(r,space);rows.push(r)}
+   return rows;
+  };
+  const related=await resolve([...new Set([...task.tagIds,...(task.sectionId?[task.sectionId]:[]),...(task.parentId?[task.parentId]:[]),...task.dependsOn])]);
+  return {viewVersion:m.viewVersion,task,tags:tags.slice(0,100),sections:sections.slice(0,100).filter(r=>r.kind==='section'&&r.listId===task.listId),tagsTruncated:tags.length>100,sectionsTruncated:sections.length>100,nextTag:tags.length>100?tags[99].id:null,nextSection:sections.length>100?sections[99].id:null,related};
+ });
+ const reorderContext=(listId:EntityId)=>read(async t=>{
+  uuid(listId,'entity');const m=await meta(t),list=await get<EntityRow>(t,key('view:',listId));validateRow(list,space);if(list.kind!=='list')throw Error('invalid list');
+  const rows=await readLifecyclePage(t,'view-active:'+listId+':',101);
+  return {viewVersion:m.viewVersion,list,rows:rows.slice(0,100),complete:rows.length<=100};
  });
  function readHistory(raw:string):History{
   const h=JSON.parse(raw) as History;
@@ -490,5 +526,5 @@ export function createV3Repository(store:RecordStore,identity:Identity){
   }
   return result;
  });
- return {isInitialized,bootstrap,execute,nextPush,receiveReceipt,receiveCommit,find,list,listTasks,listCatalog,listChildren,listCheckins,listActiveTasks,listTrash,taskPage,taskWorkspace,taskDetail,history,prepareUndoEdit,pointsBalance,captureStatus,status,syncState,discardRejected,conflicts};
+ return {isInitialized,bootstrap,execute,nextPush,receiveReceipt,receiveCommit,find,list,listTasks,listCatalog,listChildren,listCheckins,listActiveTasks,listTrash,taskPage,taskWorkspace,taskDetail,taskOrganization,reorderContext,history,prepareUndoEdit,pointsBalance,captureStatus,status,syncState,discardRejected,conflicts};
 }

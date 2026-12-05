@@ -388,3 +388,69 @@ test('workspace summary reads only the queue head and preserves count atomically
   await assert.rejects(repo.isInitialized(),/outbox count mismatch/);
  }finally{store.destroy()}
 });
+
+test('browse views distinguish local dates, zoned instants and completion state',async()=>{
+ const {browseMatcher,validateTaskQuery}=await import('../../src/core/v3/task-query.ts');
+ const q={kind:'browse',view:'today',day:'2026-12-06',timeZone:'Asia/Tokyo',text:'',priority:null,listId:null,tagId:null};
+ const dated=(date)=>({...task,start:{kind:'date',date}});
+ assert.ok(browseMatcher(q)(dated('2026-12-05')));assert.ok(browseMatcher(q)(dated('2026-12-06')));assert.ok(!browseMatcher(q)(dated('2026-12-07')));
+ assert.ok(browseMatcher({...q,view:'upcoming'})(dated('2026-12-13')));assert.ok(!browseMatcher({...q,view:'upcoming'})(dated('2026-12-14')));
+ const late={...task,start:{kind:'instant',timestamp:'2026-12-05T16:00:00.000Z'}};
+ assert.ok(!browseMatcher({...q,view:'overdue'})(late));assert.ok(browseMatcher({...q,view:'overdue',timeZone:'UTC'})(late));
+ assert.ok(browseMatcher({...q,view:'someday'})(task));
+ assert.ok(browseMatcher({...q,view:'completed'})({...task,status:'completed'}));assert.ok(!browseMatcher({...q,view:'all'})({...task,status:'completed'}));
+ assert.ok(!browseMatcher({...q,view:'all'})({...task,status:'deleted'}));
+ assert.ok(browseMatcher({...q,view:'all',text:'CAFÉ',priority:2,tagId:id(3)})({...task,title:'Cafe\u0301',priority:2,tagIds:[id(3)]}));
+ assert.throws(()=>validateTaskQuery({...q,timeZone:'Invalid/Zone'}),/time zone/);
+ assert.throws(()=>validateTaskQuery({...q,day:'2026-02-30'}),/invalid task query/);
+});
+test('sparse browse is bounded, empty intermediate pages continue, and changed view invalidates token',async()=>{
+ const store=sqliteFixture(),scans=[];
+ try{
+  const instrument={transact:(s,m,fn)=>store.transact(s,m,tx=>fn({...tx,scan:(prefix,limit,after)=>{scans.push([prefix,limit]);return tx.scan(prefix,limit,after)}}))};
+  const repo=createV3Repository(instrument,scope);
+  const rows=Array.from({length:450},(_,i)=>({...task,id:id(i+2),title:i===205||i===449?'Needle':'ordinary'}));
+  await repo.bootstrap({...initial,rows:[list,...rows]});scans.length=0;
+  const q={kind:'browse',view:'all',day:'2026-12-06',timeZone:'UTC',text:'needle',priority:null,listId:null,tagId:null};
+  const a=await repo.taskPage(q,1);assert.equal(a.rows.length,0);assert.equal(a.examined,200);assert.ok(a.next);
+  const b=await repo.taskPage(q,1,a.next);assert.deepEqual(b.rows.map(r=>r.id),[id(207)]);assert.ok(b.next);
+  let token=b.next,found=[];
+  while(token){const p=await repo.taskPage(q,1,token);assert.ok(p.examined<=200);found.push(...p.rows);token=p.next}
+  assert.deepEqual(found.map(r=>r.id),[id(451)]);
+  assert.ok(scans.filter(([p])=>p==='view-active:').every(([,limit])=>limit===201));
+  await assert.rejects(repo.taskPage({...q,text:'different'},1,a.next),/invalid page token/);
+  await repo.execute(op(1),{type:'task.edit',id:id(2),baseRevision:'1',patch:{title:'Needle'}},at);
+  assert.equal((await repo.taskPage(q,1,a.next)).status,'restart');
+ }finally{store.destroy()}
+});
+test('view-fenced writes cannot act on stale selection even with unchanged task revision',()=>use(async(repo,store)=>{
+ const p=await repo.taskWorkspace(null,10);
+ const unrelated={type:'tag.create',id:id(5),name:'Tag'};
+ await repo.execute(op(1),unrelated,at);
+ const c={type:'task.edit',id:task.id,baseRevision:'1',patch:{title:'stale'}};
+ await assert.rejects(repo.execute(op(2),c,at,'application',p.viewVersion),/view-changed/);
+ assert.equal((await repo.find(task.id)).title,task.title);
+ const next=await repo.taskWorkspace(null,10);
+ await repo.execute(op(2),c,at,'application',next.viewVersion);
+ assert.equal((await repo.find(task.id)).title,'stale');
+}));
+test('organization query retains linked rows beyond directory cap and atomic batch intents retain revisions',async()=>{
+ const {organizeTask,completeSelected,reorderList}=await import('../../src/features/tasks/v3/task-intents.ts');
+ const store=sqliteFixture();try{
+  const repo=createV3Repository(store,scope);
+  const tags=Array.from({length:101},(_,i)=>({kind:'tag',id:id(100+i),workspaceId:w,revision:'1',name:'tag '+i}));
+  const second={...task,id:id(3),title:'Second'};
+  const first={...task,tagIds:[tags.at(-1).id],dependsOn:[second.id]};
+  await repo.bootstrap({...initial,rows:[list,first,second,...tags]});
+  const org=await repo.taskOrganization(task.id);assert.equal(org.tags.length,100);assert.ok(org.tagsTruncated);assert.ok(org.related.some(r=>r.id===tags.at(-1).id));
+  assert.equal((await repo.taskOrganization(task.id,org.nextTag)).tags[0].id,tags.at(-1).id);
+  const patch=organizeTask(first,{parentId:second.id});assert.deepEqual(patch.dependsOn,[second.id]);assert.deepEqual(patch.tagIds,first.tagIds);
+  const context=await repo.reorderContext(list.id);assert.ok(context.complete);
+  assert.deepEqual(reorderList(list,[second,first]).members.map(m=>m.id),[second.id,first.id]);
+  const batch=completeSelected([first,second]);assert.equal(batch.type,'task.completeBatch');
+  store.failNext();await assert.rejects(repo.execute(op(1),batch,at,'application',context.viewVersion),/injected/);
+  assert.equal((await repo.find(first.id)).status,'pending');assert.equal((await repo.find(second.id)).status,'pending');
+  await repo.execute(op(1),batch,at,'application',context.viewVersion);
+  assert.equal((await repo.find(first.id)).status,'completed');assert.equal((await repo.find(second.id)).status,'completed');
+ }finally{store.destroy()}
+});

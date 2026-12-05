@@ -19,9 +19,12 @@ export async function openV3Application(store:RecordStore,scope:Scope,transport:
  };
  const notify=()=>{if(closed)return;for(const listener of listeners){try{listener()}catch{/* observer failures cannot reverse a committed write */}}};
  return {
-  find:run(repository.find),listTasks:run(repository.listTasks),listCatalog:run(repository.listCatalog),listChildren:run(repository.listChildren),listCheckins:run(repository.listCheckins),listActiveTasks:run(repository.listActiveTasks),listTrash:run(repository.listTrash),taskPage:run(repository.taskPage),taskWorkspace:run(repository.taskWorkspace),taskDetail:run(repository.taskDetail),history:run(repository.history),pointsBalance:run(repository.pointsBalance),status:run(repository.status),conflicts:run(repository.conflicts),
+  find:run(repository.find),listTasks:run(repository.listTasks),listCatalog:run(repository.listCatalog),listChildren:run(repository.listChildren),listCheckins:run(repository.listCheckins),listActiveTasks:run(repository.listActiveTasks),listTrash:run(repository.listTrash),taskPage:run(repository.taskPage),taskWorkspace:run(repository.taskWorkspace),taskDetail:run(repository.taskDetail),taskOrganization:run(repository.taskOrganization),reorderContext:run(repository.reorderContext),history:run(repository.history),pointsBalance:run(repository.pointsBalance),status:run(repository.status),conflicts:run(repository.conflicts),
   execute:run(async(command:Command,operationId:OperationId=uuid(crypto.randomUUID(),'operation'))=>{
    const result=await repository.execute(operationId,command,clock());notify();return result;
+  }),
+  executeFromView:run(async(command:Command,viewVersion:Cursor,operationId:OperationId=uuid(crypto.randomUUID(),'operation'))=>{
+   const result=await repository.execute(operationId,command,clock(),'application',viewVersion);notify();return result;
   }),
   undoEdit:run(async(sequence:Cursor,operationId:OperationId=uuid(crypto.randomUUID(),'operation'))=>{
    const command=await repository.prepareUndoEdit(sequence);
