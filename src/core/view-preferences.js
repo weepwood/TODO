@@ -1,7 +1,8 @@
+import {normalizeSidebarOrder} from './sidebar-order.js';
 import {normalizeAdvancedView} from './advanced-task-view.js';
 import {normalizeTaskDefaults} from './task-defaults.js';
 import {SORTS,GROUPS,ORDERS,defaultOrder} from './task-list-interaction.js';
-const DETAIL_MODULES=['tasks','calendar','board','matrix','timeline','planner','focus','habits','stats','workflow','goals','report'];
+const DETAIL_MODULES=['tasks','calendar','board','matrix','timeline','planner','focus','habits','stats','workflow','goals','report','activity'];
 export function normalizeDetailPreferences(value){return Object.fromEntries(DETAIL_MODULES.filter(k=>Object.hasOwn(value||{},k)&&typeof value[k]==='boolean').map(k=>[k,value[k]]))}
 export function updateDetailPreference(state,module,value){if(!DETAIL_MODULES.includes(module))return state;const next=normalizeDetailPreferences(state.detailPreferences);if(typeof value==='boolean')next[module]=value;else delete next[module];return {...state,detailPreferences:next}}
 export const VIEW_PREFS_KEY='todo-view-preferences-v1';
@@ -15,8 +16,8 @@ export const groupPreferenceKey=(mode,id)=>JSON.stringify([mode,id]);
 export function normalizeView(value){const sort=allowed(SORTS,value?.sort)?value.sort:'manual';return {sort,group:allowed(GROUPS,value?.group)?value.group:'section',order:allowed(ORDERS,value?.order)?value.order:defaultOrder(sort),collapsedGroups:strings(value?.collapsedGroups),...(normalizeAdvancedView(value?.advanced)?{advanced:normalizeAdvancedView(value.advanced)}:{}),...(Array.isArray(value?.fields)?{fields:normalizeViewFields(value.fields)}:{}),completed:['show','hide'].includes(value?.completed)?value.completed:'inherit'}}
 export function readViewPreferences(storage){
  try{const value=JSON.parse(storage.getItem(VIEW_PREFS_KEY)||'{}');const views=Object.fromEntries(Object.entries(value?.views||{}).filter(([k])=>k.length<=256).slice(-300).map(([k,v])=>[k,normalizeView(v)]));
- return {views,...(Array.isArray(value.layoutPresets)?{layoutPresets:normalizeLayoutPresets(value.layoutPresets)}:{}),archivedLists:strings(value.archivedLists).filter(id=>id!=='inbox'),favoriteLists:strings(value.favoriteLists),taskDefaults:Object.fromEntries(Object.entries(value.taskDefaults||{}).filter(([k])=>k.length<=256).slice(-300).map(([k,v])=>[k,normalizeTaskDefaults(v)])),detailPreferences:normalizeDetailPreferences(value.detailPreferences),pinnedTasks:strings(value.pinnedTasks),showCompleted:value.showCompleted===true,sidebarHidden:value.sidebarHidden===true,collapsed:strings(value.collapsed)};
- }catch{return {views:{},archivedLists:[],favoriteLists:[],taskDefaults:{},detailPreferences:{},pinnedTasks:[],showCompleted:false,sidebarHidden:false,collapsed:[]}}
+ return {views,...(Array.isArray(value.layoutPresets)?{layoutPresets:normalizeLayoutPresets(value.layoutPresets)}:{}),archivedLists:strings(value.archivedLists).filter(id=>id!=='inbox'),favoriteLists:strings(value.favoriteLists),taskDefaults:Object.fromEntries(Object.entries(value.taskDefaults||{}).filter(([k])=>k.length<=256).slice(-300).map(([k,v])=>[k,normalizeTaskDefaults(v)])),detailPreferences:normalizeDetailPreferences(value.detailPreferences),pinnedTasks:strings(value.pinnedTasks),showCompleted:value.showCompleted===true,sidebarHidden:value.sidebarHidden===true,collapsed:strings(value.collapsed),sidebarOrder:normalizeSidebarOrder(value.sidebarOrder)};
+ }catch{return {views:{},archivedLists:[],favoriteLists:[],taskDefaults:{},detailPreferences:{},pinnedTasks:[],showCompleted:false,sidebarHidden:false,collapsed:[],sidebarOrder:{}}}
 }
 export function updateViewPreference(state,key,patch){return {...state,views:Object.fromEntries([...Object.entries(state.views).filter(([k])=>k!==key),[key,normalizeView({...Object.hasOwn(state.views,key)?state.views[key]:defaultView(),...patch})]].slice(-300))}}
 export function toggleGroupPreference(state,key,mode,id,collapsed){
