@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {initialState,newTask} from '../src/core/domain.js';
-import {buildHistoryPreview,prepareHistory,confirmationText} from '../src/core/operation-history.js';
+import {buildHistoryPreview,prepareHistory,confirmationText} from '../src/core/operation-history.ts';
 import {digest} from '../src/services/cloud-core.js';
 const now=new Date('2026-11-26T08:00:00'),id='00000000-0000-4000-8000-000000000601';
 const task=(id,fields={})=>({...newTask(id,'inbox','',id),...fields});
@@ -54,7 +54,7 @@ test('saved reference, expiry and current snapshot guard; confirmation contains 
  const a=await prepareHistory(d,req,id,now,{journal:j,reference:ref});assert.equal(a.next.tasks[0].priority,0);assert.match(confirmationText(req.op,d,a.next),/priority: 3 → 0/);
 });
 test('persisted snapshot and journal must match after the save barrier',async()=>{
- const {readConsistentHistory,snapshotFingerprint}=await import('../src/core/operation-history.js');
+ const {readConsistentHistory,snapshotFingerprint}=await import('../src/core/operation-history.ts');
  const d=state([task('a')]);let raw=JSON.stringify(d);let ready=true;
  const storage={flush:async()=>ready,getItem:()=>raw};
  const hash=await snapshotFingerprint(raw);

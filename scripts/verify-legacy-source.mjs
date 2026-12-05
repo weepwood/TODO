@@ -7,7 +7,7 @@ import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {migrateState,saveState,readState,STORAGE_KEY,BACKUP_KEY} from '../src/core/domain.js';
 import {startFocusTimer,settleFocus,startQueueRun} from '../src/core/focus-engine.js';
-import {makeQueueRun} from '../src/core/focus-queue.js';
+import {makeQueueRun} from '../src/core/focus-queue.ts';
 import {unsafeHistoryPull} from '../src/services/sync-merge.js';
 const git=(...args)=>execFileSync('git',args,{cwd:new URL('..',import.meta.url),encoding:'utf8'});
 const revision=git('rev-parse','6b78c9b^{commit}').trim();

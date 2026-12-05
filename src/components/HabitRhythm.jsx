@@ -1,7 +1,7 @@
 import {useDialogPresence} from '../design-system/useDialogPresence.js';
 import React,{useState} from 'react';
 import {Field,Modal,NumberField} from '../ui.jsx';
-import {changeHabitRhythm,habitRhythmStats,monday} from '../core/habit-rhythm.js';
+import {changeHabitRhythm,habitRhythmStats,monday} from '../core/habit-rhythm.ts';
 import {shiftDay} from '../core/domain.js';
 
 export function HabitRhythm({habit,today,update}){

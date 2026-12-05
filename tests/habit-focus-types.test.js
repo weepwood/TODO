@@ -1,0 +1,36 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {initialState,newTask,migrateState} from '../src/core/domain.js';
+import {validQueueRun,validQueueHistory,normalizeQueue,makeQueueRun,finishQueueRun} from '../src/core/focus-queue.ts';
+import {changeHabitRhythm,validRhythm} from '../src/core/habit-rhythm.ts';
+import {changeHabitStatus,validLifecycle} from '../src/core/habit-lifecycle.ts';
+import {changeHabitPlan,validHabitVersions} from '../src/core/habit-plan.ts';
+const today='2026-12-05',at='2026-12-05T10:00:00.000Z';
+test('focus queue receipts reject coercible timestamps without changing valid persisted data',()=>{
+ const d={...initialState(),tasks:[newTask('Synthetic','inbox',today,'t')]};
+ const run=makeQueueRun({items:[{id:'t'}]},d,60,'run');
+ assert(validQueueRun(run));
+ for(const startedAt of [0,1,null,[],[at],{}])assert.equal(validQueueRun({...run,startedAt}),false);
+ const started={...run,startedAt:at};
+ const timer={createdAt:at,queueRun:started};
+ const next=finishQueueRun(d,timer,Date.parse(at)+1000,'manual');
+ assert(validQueueHistory(next.queueHistory));
+ for(const endedAt of [0,null,[at],{}])assert(!validQueueHistory([{...next.queueHistory[0],endedAt}]));
+ assert.deepEqual(migrateState(next).queueHistory,next.queueHistory);
+ assert.equal(finishQueueRun(next,timer,Date.parse(at)+2000,'manual'),next);
+ assert.deepEqual(normalizeQueue({date:today,items:[null,{id:'t'},{id:'t',skipped:true},{id:'u',skipped:true}]},today),{date:today,items:[{id:'t',skipped:false},{id:'u',skipped:true}]});
+});
+test('typed habit history retains chronological rules and rejects stale edits',()=>{
+ const habit={id:'h',name:'Synthetic',days:[],weeklyGoal:3};
+ const d={...initialState(),habits:[habit]};
+ const rhythm=changeHabitRhythm(d,'h',{days:[1,3,5],goal:2,today,expected:null});
+ assert(validRhythm(rhythm.habits[0]));
+ assert.equal(changeHabitRhythm(rhythm,'h',{days:[1],goal:1,today,expected:null}),rhythm);
+ const paused=changeHabitStatus(rhythm,'h',{status:'paused',today,expected:null});
+ assert(validLifecycle(paused.habits[0]));
+ assert.equal(changeHabitStatus(paused,'h',{status:'archived',today,expected:null}),paused);
+ const planned=changeHabitPlan(paused.habits[0],{planWeekdays:[1,5],includeInPlan:true},today);
+ assert(validHabitVersions(planned.planVersions));
+ assert.throws(()=>migrateState({...paused,habits:[planned]}),/定量习惯实验/);
+ assert.deepEqual(migrateState({...paused,habits:[planned]},{allowQuantityHabits:true}).habits,[planned]);
+});

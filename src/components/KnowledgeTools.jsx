@@ -39,7 +39,7 @@ function OperationHistory({data,scope,storage,blocked,onRestore}){
   const j=await invoke('native_operation_history',{scope,detail:true,version}),e=j.entries.find(x=>x.version===version);
   if(!e?.body)throw Error('此版本详情已超出读取预算或保留期');setDetail(e);
  }catch(e){setError(String(e?.message||e))}finally{setBusy(false)}};
- const prepare=async r=>{setBusy(true);setDetail(null);setError('');setPreview(null);setRequest(r);try{const {buildHistoryPreview,readConsistentHistory}=await import('../core/operation-history.js');const j=await readConsistentHistory(storage,data,()=>invoke('native_operation_history',{scope,detail:true}));const p=await buildHistoryPreview(data,r,j);setPreview({...p,expected:data,generatedAt:Date.now()})}catch(e){setError(String(e?.message||e))}finally{setBusy(false)}};
+ const prepare=async r=>{setBusy(true);setDetail(null);setError('');setPreview(null);setRequest(r);try{const {buildHistoryPreview,readConsistentHistory}=await import('../core/operation-history.ts');const j=await readConsistentHistory(storage,data,()=>invoke('native_operation_history',{scope,detail:true}));const p=await buildHistoryPreview(data,r,j);setPreview({...p,expected:data,generatedAt:Date.now()})}catch(e){setError(String(e?.message||e))}finally{setBusy(false)}};
  const exclude=(id,field)=>{
   let selection=(request.selection||preview.rows.map(x=>({id:x.id}))).map(s=>({...s}));
   if(!field)selection=selection.filter(s=>s.id!==id);
@@ -55,7 +55,7 @@ function OperationHistory({data,scope,storage,blocked,onRestore}){
  const apply=async()=>{if(!preview?.rows.length||blocked||busy)return;
   if(data!==preview.expected||Date.now()-preview.generatedAt>15*60000){setError('任务已变化或预览已过期，请重新预览');return}
   setBusy(true);try{
-   const {buildHistoryPreview,readConsistentHistory}=await import('../core/operation-history.js'),{sameRecord}=await import('../core/record-equality.ts');
+   const {buildHistoryPreview,readConsistentHistory}=await import('../core/operation-history.ts'),{sameRecord}=await import('../core/record-equality.ts');
    const j=await readConsistentHistory(storage,data,()=>invoke('native_operation_history',{scope,detail:true}));
    const next=await buildHistoryPreview(data,request,j,new Date());
    // Trash timestamp is regenerated; compare the exact original proposal by reusing its timestamp.

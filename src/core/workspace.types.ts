@@ -1,3 +1,5 @@
+import type {PlanStrategy,QueueRun,QueueHistory} from './focus.types.ts';
+import type {HabitRecord} from './habit.types.ts';
 import type {WorkflowRun} from './workflow.types.ts';
 import type {TaskRecord} from './task-record.ts';
 import type {FieldDefinition,StatusConfig} from './task-extensions.types.ts';
@@ -50,8 +52,9 @@ export interface WorkspaceBase extends TemplateWorkspace {
  reminderFollowUps?:ReminderFollowup[];
  importRuns?:ImportReceipt[];
  workflowRuns?:WorkflowRun[];
+ queueHistory?:QueueHistory[];
 }
-export interface HabitBase extends NamedEntity {days:string[];weeklyGoal?:number}
+export type HabitBase=HabitRecord;
 export interface FocusSessionBase {
  id:string;
  taskId?:string|null;
@@ -67,12 +70,12 @@ export interface TimerBase {
  startedAt:number|null;
  createdAt:string;
  taskId?:string|null;
- queueRun?:{items:{id:string}[]};
+ queueRun?:QueueRun;
 }
 export interface NoticeBase {id:string;title:string;at?:string;taskId?:string;habitId?:string;reminderAt?:string}
 export interface CalendarEventBase {id:string;title:string;start:string;end?:string;allDay?:boolean}
 export interface FocusConfigBase {
  focus:number;break:number;longBreak:number;cycles:number;
  autoContinue:boolean;ignoreShortSessions:boolean;smartPlan:boolean;
- deductFocus:boolean;planStrategy:'merge'|'strict'|'balanced';planAutoContinue:boolean;
+ deductFocus:boolean;planStrategy:PlanStrategy;planAutoContinue:boolean;
 }

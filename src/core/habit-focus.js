@@ -1,7 +1,7 @@
 // Explicitly bind one timer to one minute-based quantitative habit. The
 // credit is a transaction with the saved session, not a background import.
 import {dayKey,validDate} from './domain.js';
-import {habitActive} from './habit-lifecycle.js';
+import {habitActive} from './habit-lifecycle.ts';
 import {MAX_HABIT_LOGS,MAX_HABIT_AMOUNT,completedHabitDays} from './habit-quantity.js';
 
 export const focusHabitEligible=(h,date)=>!!h?.quantity&&typeof h.id==='string'&&h.id.length>0&&h.id.length<=100&&h.quantity.unit==='分钟'&&validDate(date)&&date>=h.quantity.startedOn&&habitActive(h,date)&&h.quantity.records.length<MAX_HABIT_LOGS;

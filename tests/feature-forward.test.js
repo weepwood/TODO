@@ -4,7 +4,7 @@ import {initialState,newTask,migrateState,addOccurrence,duplicateTask,dayKey} fr
 import {deadlineStatus,validDeadline,repeatDeadline,deadlineInRange} from '../src/core/deadline.ts';
 import {unsafeHistoryPull} from '../src/services/sync-merge.js';
 import {executionPlan,calendarBusy} from '../src/core/productivity.js';
-import {normalizeQueue,queueItems,moveQueue} from '../src/core/focus-queue.js';
+import {normalizeQueue,queueItems,moveQueue} from '../src/core/focus-queue.ts';
 import {startFocusTimer,settleFocus} from '../src/core/focus-engine.js';
 import {savePeriodGoal,readPeriodGoals} from '../src/core/period-goals.js';
 import {reviewInsights,validInsights,insightsMarkdown} from '../src/core/review-insights.js';

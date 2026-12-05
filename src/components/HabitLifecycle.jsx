@@ -1,7 +1,7 @@
 import {useDialogPresence} from '../design-system/useDialogPresence.js';
 import React,{useState} from 'react';
 import {Modal,Field} from '../ui.jsx';
-import {habitStatusAt,changeHabitStatus,changeHabitReminder} from '../core/habit-lifecycle.js';
+import {habitStatusAt,changeHabitStatus,changeHabitReminder} from '../core/habit-lifecycle.ts';
 const labels={active:'进行中',paused:'已暂停',archived:'已归档'};
 export function HabitLifecycle({habit,today,update}){
  const [open,setOpen]=useState(false),[time,setTime]=useState(''),[expected,setExpected]=useState(null);

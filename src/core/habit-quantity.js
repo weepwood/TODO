@@ -1,5 +1,5 @@
 import {isolatedQaEnabled} from './isolated-qa.ts';
-import {habitActive} from './habit-lifecycle.js';
+import {habitActive} from './habit-lifecycle.ts';
 // Quantitative habits retain the legacy days projection for reports and planner.
 // New records are authoritative; never convert old boolean records to amounts.
 import {validDate,shiftDay} from './domain.js';

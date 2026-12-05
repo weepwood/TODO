@@ -1,11 +1,11 @@
 import {useDialogPresence} from '../design-system/useDialogPresence.js';
-import {habitActive} from '../core/habit-lifecycle.js';
+import {habitActive} from '../core/habit-lifecycle.ts';
 import React,{useState} from 'react';
 import {ChevronLeft,ChevronRight} from 'lucide-react';
 import {Modal} from '../ui.jsx';
 import {monthDays} from '../core/calendar-projection.js';
 import {setHabitChecked} from '../core/habit-quantity.js';
-import {isHabitRest} from '../core/habit-rhythm.js';
+import {isHabitRest} from '../core/habit-rhythm.ts';
 import './quantity-habit.css';
 
 export function CheckHabitMonth({habit,today,update}){

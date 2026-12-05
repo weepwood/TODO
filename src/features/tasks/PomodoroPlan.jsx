@@ -2,7 +2,7 @@ import React from 'react';
 import {Timer,Coffee} from 'lucide-react';
 import {PropertyPopover} from '../../components/EditableProperty.jsx';
 import {InfoTip} from '../../design-system/InfoTip.jsx';
-import {plannedBreakSeconds,plannedRestSeconds} from '../../core/pomodoro-planner.js';
+import {plannedBreakSeconds,plannedRestSeconds} from '../../core/pomodoro-planner.ts';
 export function durationText(seconds){
  const s=Math.max(0,Math.floor(seconds)),m=Math.floor(s/60),r=s%60;
  return (m?m+' 分钟':'')+(r?(m?' ':'')+r+' 秒':m?'':'0 分钟');

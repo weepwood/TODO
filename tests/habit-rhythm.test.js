@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {initialState,migrateState} from '../src/core/domain.js';
 import {appendHabit,changeHabitLog,changeHabitTarget,habitTargetAt,validQuantityHabit} from '../src/core/habit-quantity.js';
-import {changeHabitRhythm,habitRhythmStats,isHabitRest,rhythmAt,validRhythm} from '../src/core/habit-rhythm.js';
+import {changeHabitRhythm,habitRhythmStats,isHabitRest,rhythmAt,validRhythm} from '../src/core/habit-rhythm.ts';
 import {assertCloudCapacity} from '../src/services/sync-durability.js';
 const base=()=>({...initialState(),habits:[{id:'h',name:'阅读',weeklyGoal:5,days:['2027-01-04','2027-01-06','2027-01-08','2027-01-11','2027-01-13','2027-01-15','2027-01-16']}]});
 const change=(s,today,days=[1,3,5],goal=3)=>changeHabitRhythm(s,'h',{today,days,goal,expected:s.habits[0].rhythm??null});

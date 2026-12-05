@@ -1,7 +1,7 @@
 import {validInstant} from './wall-time.ts';
 import {creditHabitFocus,focusHabitEligible} from './habit-focus.js';
-import {validQueueRun,queueRunProgress,finishQueueRun,makeQueueRun} from './focus-queue.js';
-import {pomodoroPlan,planningConfig,taskFocusSeconds,plannedBreakSeconds,splitPomodoro} from './pomodoro-planner.js';
+import {validQueueRun,queueRunProgress,finishQueueRun,makeQueueRun} from './focus-queue.ts';
+import {pomodoroPlan,planningConfig,taskFocusSeconds,plannedBreakSeconds,splitPomodoro} from './pomodoro-planner.ts';
 import {dayKey,timerSeconds} from './domain.js';
 export function shouldSaveFocus(config,mode,seconds){return (mode==='focus'||mode==='stopwatch')&&Number.isFinite(seconds)&&seconds>0&&(config?.ignoreShortSessions===false||seconds>=60)}
 // The same logical timer must produce the same record on every device,

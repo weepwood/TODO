@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {initialState,migrateState} from '../src/core/domain.js';
 import {appendHabit,setHabitChecked,changeHabitLog,habitTotals,validQuantityHabit,MAX_HABIT_AMOUNT} from '../src/core/habit-quantity.js';
 import {assertCloudCapacity} from '../src/services/sync-durability.js';
-import {habitWeek} from '../src/core/habit-plan.js';
+import {habitWeek} from '../src/core/habit-plan.ts';
 const today='2027-01-16',start='2027-01-14';
 const fixture=()=>appendHabit(initialState(),{id:'h',name:'阅读',weeklyGoal:5,today:start,quantity:{target:30,step:10,unit:'分钟'}});
 const add=(d,id,amount,date=today)=>changeHabitLog(d,'h',{action:'add',id,amount,date,today});

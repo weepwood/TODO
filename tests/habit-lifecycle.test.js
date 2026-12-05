@@ -1,10 +1,10 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {initialState,migrateState} from '../src/core/domain.js';
-import {habitStatusAt,habitActive,changeHabitStatus,changeHabitReminder,sweepHabitReminders,lifecycleStreak} from '../src/core/habit-lifecycle.js';
+import {habitStatusAt,habitActive,changeHabitStatus,changeHabitReminder,sweepHabitReminders,lifecycleStreak} from '../src/core/habit-lifecycle.ts';
 import {appendHabit,changeHabitLog,setHabitChecked} from '../src/core/habit-quantity.js';
-import {habitRhythmStats} from '../src/core/habit-rhythm.js';
-import {habitPlanned} from '../src/core/habit-plan.js';
+import {habitRhythmStats} from '../src/core/habit-rhythm.ts';
+import {habitPlanned} from '../src/core/habit-plan.ts';
 import {assertCloudCapacity} from '../src/services/sync-durability.js';
 const fixture=()=>({...initialState(),habits:[{id:'h',name:'阅读',days:['2027-01-04','2027-01-05'],weeklyGoal:7,includeInPlan:true}]});
 const status=(s,value,today)=>changeHabitStatus(s,'h',{status:value,today,expected:s.habits[0].lifecycle??null});

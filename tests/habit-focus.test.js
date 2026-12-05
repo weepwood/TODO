@@ -4,7 +4,7 @@ import {initialState,migrateState} from '../src/core/domain.js';
 import {appendHabit,changeHabitLog} from '../src/core/habit-quantity.js';
 import {startFocusTimer,changeFocusTimer,settleFocus,focusTimerKey} from '../src/core/focus-engine.js';
 import {creditHabitFocus,deleteFocusSession,validFocusCredits,focusHabitEligible} from '../src/core/habit-focus.js';
-import {changeHabitStatus} from '../src/core/habit-lifecycle.js';
+import {changeHabitStatus} from '../src/core/habit-lifecycle.ts';
 import {assertCloudCapacity} from '../src/services/sync-durability.js';
 const date='2027-01-15',at=+new Date(date+'T23:59:00'),minute=60000;
 const fixture=()=>appendHabit(initialState(),{id:'h',name:'阅读',weeklyGoal:7,today:date,quantity:{target:3,step:1,unit:'分钟'}});

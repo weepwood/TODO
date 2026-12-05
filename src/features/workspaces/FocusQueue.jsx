@@ -5,7 +5,7 @@ import React,{useState,useEffect,useMemo} from 'react';
 import {SearchSelect} from '../../components/SearchSelect.jsx';
 import {SelectOption} from '../../components/SmartSelect.jsx';
 import {ArrowUp,ArrowDown,Trash2,Play} from 'lucide-react';
-import {FOCUS_QUEUE_KEY,readFocusQueue,queueItems,moveQueue,previousQueue,carryQueue,makeQueueRun,queueRunProgress} from '../../core/focus-queue.js';
+import {FOCUS_QUEUE_KEY,readFocusQueue,queueItems,moveQueue,previousQueue,carryQueue,makeQueueRun,queueRunProgress} from '../../core/focus-queue.ts';
 import {startFocusTimer,startQueueRun} from '../../core/focus-engine.js';
 import {durationText} from '../tasks/PomodoroPlan.jsx';
 export function FocusQueue({data,update,today,storage,onBind}){

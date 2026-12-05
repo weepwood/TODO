@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {initialState,newTask,migrateState,completeTask,markReminderEvents,dueReminderEvents} from '../src/core/domain.js';
 import {startQueueRun} from '../src/core/focus-engine.js';
-import {makeQueueRun} from '../src/core/focus-queue.js';
+import {makeQueueRun} from '../src/core/focus-queue.ts';
 const task=(date,fields={})=>({...newTask('边界任务','inbox',date,'a'),...fields});
 test('重复实例提醒偏移到支持范围之外时不得产生无法加载的快照',()=>{
  const t=task('9998-12-30',{repeat:'daily',reminderAt:'9998-12-31T09:00',extraReminders:[{id:'r',at:'9998-12-31T10:00',sentAt:null},{id:'valid',at:'9998-12-30T12:00',sentAt:null}]});
@@ -30,7 +30,7 @@ test('日历日期计算独立于本地时区历史跳日，墙钟仍拒绝不�
  import assert from 'node:assert/strict';
  import {shiftDay,validDate,nextDate,nextOccurrence,newTask,civilWeekday} from './src/core/domain.js';
  import {monthDays} from './src/core/calendar-projection.js';
- import {habitPlanned,habitWeek} from './src/core/habit-plan.js';
+ import {habitPlanned,habitWeek} from './src/core/habit-plan.ts';
  import {heatmapCells} from './src/core/workspace-visual.js';
  import {goalProgress} from './src/core/points-program.js';
  import {uniqueWallInstant} from './src/core/wall-time.ts';

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {initialState,newTask,migrateState} from '../src/core/domain.js';
-import {splitPomodoro,pomodoroPlan,plannedRestSeconds} from '../src/core/pomodoro-planner.js';
+import {splitPomodoro,pomodoroPlan,plannedRestSeconds} from '../src/core/pomodoro-planner.ts';
 import {startFocusTimer,settleFocus,changeFocusTimer,focusTimerKey} from '../src/core/focus-engine.js';
 const now=Date.UTC(2026,10,26,0,0),base=(duration=80)=>({...initialState(),tasks:[{...newTask('计划任务','inbox','','a'),duration}]});
 const mins=(n,s='merge')=>splitPomodoro(n*60,1500,s).map(x=>x/60);

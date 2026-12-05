@@ -2,7 +2,7 @@ import React from 'react';
 import {Switch} from '../design-system/Controls.jsx';
 import {InfoTip} from '../design-system/InfoTip.jsx';
 import {SmartSelect,SelectOption} from './SmartSelect.jsx';
-import {planningConfig} from '../core/pomodoro-planner.js';
+import {planningConfig} from '../core/pomodoro-planner.ts';
 export function PomodoroPreferences({config,update}){
  const p=planningConfig(config),set=(key,value)=>update(d=>({...d,focusConfig:{...d.focusConfig,[key]:value}}));
  const row=(key,label,help,disabled=false)=><div className="task-preference-row"><div><strong>{label}</strong> <InfoTip label={label+'说明'}>{help}</InfoTip></div><Switch aria-label={label} checked={p[key]} disabled={disabled} onCheckedChange={v=>set(key,v)}/></div>;

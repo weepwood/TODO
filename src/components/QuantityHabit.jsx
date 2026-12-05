@@ -1,11 +1,11 @@
 import {useDialogPresence} from '../design-system/useDialogPresence.js';
-import {habitActive} from '../core/habit-lifecycle.js';
+import {habitActive} from '../core/habit-lifecycle.ts';
 import React,{useState,useMemo} from 'react';
 import {Plus,ChevronLeft,ChevronRight} from 'lucide-react';
 import {Field,Modal,NumberField} from '../ui.jsx';
 import {id,shiftDay} from '../core/domain.js';
 import {changeHabitLog,habitTotals,habitTargetAt,changeHabitTarget,MAX_HABIT_LOGS,MAX_HABIT_AMOUNT} from '../core/habit-quantity.js';
-import {isHabitRest} from '../core/habit-rhythm.js';
+import {isHabitRest} from '../core/habit-rhythm.ts';
 import {monthDays} from '../core/calendar-projection.js';
 import './quantity-habit.css';
 

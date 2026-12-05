@@ -17,8 +17,8 @@ import {startFocusTimer,changeFocusTimer,focusTimerKey} from './focus-engine.js'
 import {digest} from '../services/cloud-core.js';
 import {sameRecord} from './record-equality.ts';
 import {saveOrganizationEntity} from './organization.ts';
-import {appendHabit,setHabitChecked} from './habit-plan.js';
-import {HISTORY_OPS,prepareHistory} from './operation-history.js';
+import {appendHabit,setHabitChecked} from './habit-plan.ts';
+import {HISTORY_OPS,prepareHistory} from './operation-history.ts';
 import {MANAGEMENT_OPS,prepareManagement} from './cli-management.js';
 
 const fail=m=>{throw Error(m)};

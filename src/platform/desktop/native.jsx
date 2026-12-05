@@ -82,7 +82,7 @@ export function useCliOperations({uid,storage,data,blocked,apply,editor,onSaved,
      const {applyWorkspaceEdit}=await import('../../components/useWorkspaceMutations.ts');
      const {operationGroup,...request}=JSON.parse(req.text);
      if(request.op.startsWith('focus-')&&now.getTime()-req.created_at*1000>30000)throw Error('专注指令已过期，请打开应用后重新提交');
-     const {HISTORY_OPS,readConsistentHistory}=await import('../../core/operation-history.js');
+     const {HISTORY_OPS,readConsistentHistory}=await import('../../core/operation-history.ts');
      const readJournal=()=>readConsistentHistory(storage,expected,()=>invoke('native_operation_history',{scope,detail:request.op!=='history-list',...(request.op==='history-show'?{version:request.version}:{})}));
      const journal=HISTORY_OPS.includes(request.op)?await readJournal():undefined;
      const prepared=await prepareCliOperation(expected,request,req.id,now,{reference:req.reference,journal,preferencesStorage:latest.current.preferencesStorage});
@@ -98,7 +98,7 @@ export function useCliOperations({uid,storage,data,blocked,apply,editor,onSaved,
      const existing=new Map(expected.tasks.map(t=>[t.id,t]));
      const createSideEffects=request.op==='create'&&(Object.keys(next).some(k=>k!=='tasks'&&!sameRecord(expected[k],next[k]))||next.tasks.some(t=>existing.has(t.id)&&!sameRecord(existing.get(t.id),t)));
      if(prepared.next!==expected&&(!request.op.startsWith('focus-')&&(request.op!=='create'||request.allowConflict===true||createSideEffects))){
-      const {confirmationText}=await import('../../core/operation-history.js');
+      const {confirmationText}=await import('../../core/operation-history.ts');
       if(prepared.historyRecovery&&!sameRecord({...prepared.next,tasks:prepared.next.tasks.map(({activity,...t})=>t)},{...next,tasks:next.tasks.map(({activity,...t})=>t)}))throw Object.assign(Error('恢复产生额外自动化变更'),{code:'UNPREVIEWED_EFFECT'});
       const message=confirmationText(request.op,expected,next)+(prepared.result.pointsImpact?'\n\n积分余额：'+prepared.result.pointsImpact.before+' → '+prepared.result.pointsImpact.after:'')+(prepared.result.conflicts?.length?'\n\n未恢复的变化：'+prepared.result.conflicts.map(c=>c.reason+' '+(c.fields||[]).join('、')).join('\n'):'');
       if(message.length>16000)throw Object.assign(Error('确认内容过长，请缩小范围'),{code:'CONFIRM_TOO_LARGE'});

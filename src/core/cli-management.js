@@ -9,7 +9,7 @@ import {deadlineEnd} from './deadline.ts';
 import {blockMinutes,expandPlanBlocks} from './plan-block.ts';
 import {blockInterval} from './time-intervals.ts';
 import {planningEvidence,durationDiagnostics} from './duration-forecast.js';
-import {focusSecondsByTask} from './pomodoro-planner.js';
+import {focusSecondsByTask} from './pomodoro-planner.ts';
 import {buildReview,reviewPeriod} from './task-review.js';
 import {digest} from '../services/cloud-core.js';
 import {sameRecord} from './record-equality.ts';

@@ -5,9 +5,9 @@ import {executionPlan,daySegments,workBudget} from '../src/core/productivity.js'
 import {taskConflicts,nextSlot} from '../src/core/advanced.ts';
 import {protectLockedTasks,blockPatch} from '../src/core/plan-block.ts';
 import {backlogPreview,postponeBacklog} from '../src/core/today-execution.js';
-import {makeQueueRun,queueRunProgress} from '../src/core/focus-queue.js';
+import {makeQueueRun,queueRunProgress} from '../src/core/focus-queue.ts';
 import {startQueueRun,settleFocus,changeFocusTimer,focusTimerKey} from '../src/core/focus-engine.js';
-import {habitPlanAt,changeHabitPlan,habitPlanned} from '../src/core/habit-plan.js';
+import {habitPlanAt,changeHabitPlan,habitPlanned} from '../src/core/habit-plan.ts';
 import {savePeriodGoal,freezePeriodSnapshot,readPeriodSnapshots} from '../src/core/period-goals.js';
 import {prepareImportReceipt,appendImportedTasks,verifyImportUndo,canUndoImport,undoImport,compactImportReceipts} from '../src/core/task-exchange.js';
 import {unsafeHistoryPull} from '../src/services/sync-merge.js';

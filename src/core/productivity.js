@@ -3,7 +3,7 @@ import {shiftDay,validDate,civilWeekday} from './domain.js';
 import {blockMinutes,expandPlanBlocks} from './plan-block.ts';
 import {seriesSafetyKeys} from './series-control.ts';
 import {deadlineEnd} from './deadline.ts';
-import {focusSecondsByTask} from './pomodoro-planner.js';
+import {focusSecondsByTask} from './pomodoro-planner.ts';
 import {blockers} from './advanced.ts';
 // Same candidate scope for the list, preview and commit.
 export const planningCandidate=(t,date,includeBacklog=false)=>!t.external&&t.status==='pending'&&!t.deletedAt&&(!t.date||t.date===date||includeBacklog&&t.date<date)&&!t.time&&!t.planSegments?.length;

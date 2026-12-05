@@ -1,7 +1,7 @@
 import {closeoutPreview,applyCloseout} from './task-lifecycle.ts';
 import {deadlineEnd,deadlineStatus} from './deadline.ts';
 import {seriesSafetyKeys} from './series-control.ts';
-import {focusSecondsByTask} from './pomodoro-planner.js';
+import {focusSecondsByTask} from './pomodoro-planner.ts';
 export function todayExecution(data,today,now=new Date()){
  const held=seriesSafetyKeys(data.tasks),focus=focusSecondsByTask(data.sessions),byId=new Map(data.tasks.map(t=>[t.id,t]));
  const items=data.tasks.filter(t=>t.status==='pending'&&!t.deletedAt&&(t.date&&t.date<=today||t.planSegments?.some(s=>s.date===today)||t.deadline&&t.deadline.slice(0,10)<=today)).map(task=>({
