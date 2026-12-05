@@ -2,7 +2,7 @@ import React from 'react';
 import {MoreHorizontal} from 'lucide-react';
 import {Menu} from '../ui.jsx';
 import {ListIcon} from './ListIcon.jsx';
-import {listColor} from '../core/list-appearance.js';
+import {listColor} from '../core/list-appearance.ts';
 
 // Count and menu share one stable trailing slot on pointer-driven layouts.
 // Keep separate buttons for navigation and the menu (no nested buttons).

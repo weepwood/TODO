@@ -1,5 +1,5 @@
 // Local presentation only; no change to task or sync schema.
-import {fieldValueLabel} from './task-custom-fields.js';
+import {fieldValueLabel} from './task-custom-fields.ts';
 import {customValueFor} from './advanced-task-view.js';
 export const BOARD_PREFS_KEY='todo-board-preferences-v1';
 export const BOARD_GROUPS=[['status','任务状态'],['priority','优先级'],['list','所属清单'],['tag','标签'],['field','自定义属性']];

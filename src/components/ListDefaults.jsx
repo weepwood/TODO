@@ -3,7 +3,7 @@ import {MAX_POINTS} from '../core/points.ts';
 import React,{useState} from 'react';
 import {Field,NumberField} from '../ui.jsx';
 import {SmartSelect,SelectOption} from './SmartSelect.jsx';
-import {normalizeTaskDefaults} from '../core/task-defaults.js';
+import {normalizeTaskDefaults} from '../core/task-defaults.ts';
 export function ListDefaults({lists,viewPrefs}){
  const [listId,setListId]=useState('inbox'),list=lists.find(l=>l.id===listId)||lists[0];
  if(!list)return null;

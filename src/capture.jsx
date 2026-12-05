@@ -3,7 +3,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {invoke,isTauri} from '@tauri-apps/api/core';
 import {listen} from '@tauri-apps/api/event';
-import {quickParse} from './core/advanced.js';
+import {quickParse} from './core/advanced.ts';
 import {dayKey} from './core/domain.js';
 import './capture.css';
 function Capture(){

@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {initialState,newTask,migrateState,completeTask} from '../src/core/domain.js';
-import {scheduleFollowup,cancelFollowup,sweepFollowups,pruneFollowups,validFollowups,MAX_DELIVERIES,MAX_FOLLOWUPS} from '../src/core/reminder-followups.js';
+import {scheduleFollowup,cancelFollowup,sweepFollowups,pruneFollowups,validFollowups,MAX_DELIVERIES,MAX_FOLLOWUPS} from '../src/core/reminder-followups.ts';
 import {assertCloudCapacity} from '../src/services/sync-durability.js';
 import {canRetryTaskNotice,recentRetryNotices} from '../src/core/reminder-delivery.ts';
 const now=Date.parse('2027-01-15T10:00:00Z'),minute=60000;

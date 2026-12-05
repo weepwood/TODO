@@ -1,4 +1,4 @@
-import {nextSlot} from './advanced.js';
+import {nextSlot} from './advanced.ts';
 import {calendarBusy} from './productivity.js';
 import {blockMinutes} from './plan-block.ts';
 import {deadlineInRange} from './deadline.ts';

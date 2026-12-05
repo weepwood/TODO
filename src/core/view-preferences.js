@@ -1,6 +1,6 @@
 import {normalizeSidebarOrder} from './sidebar-order.ts';
 import {normalizeAdvancedView} from './advanced-task-view.js';
-import {normalizeTaskDefaults} from './task-defaults.js';
+import {normalizeTaskDefaults} from './task-defaults.ts';
 import {SORTS,GROUPS,ORDERS,defaultOrder} from './task-list-interaction.js';
 const DETAIL_MODULES=['tasks','calendar','board','matrix','timeline','planner','focus','habits','stats','workflow','goals','report','activity'];
 export function normalizeDetailPreferences(value){return Object.fromEntries(DETAIL_MODULES.filter(k=>Object.hasOwn(value||{},k)&&typeof value[k]==='boolean').map(k=>[k,value[k]]))}

@@ -1,8 +1,8 @@
 import {performance} from 'node:perf_hooks';
 import {initialState,newTask,shiftDay} from '../src/core/domain.js';
 import {defaultWeek,previewWeekReflow,elapsedBudget} from '../src/core/weekly-planner.js';
-import {taskConflicts} from '../src/core/advanced.js';
-import {backupTaskChanges} from '../src/core/backup-selection.js';
+import {taskConflicts} from '../src/core/advanced.ts';
+import {backupTaskChanges} from '../src/core/backup-selection.ts';
 const date='2026-11-27',week=defaultWeek();
 const measure=fn=>{fn();fn();const values=Array.from({length:7},()=>{const start=performance.now();fn();return performance.now()-start}).sort((a,b)=>a-b);return {medianMs:+values[3].toFixed(2),maxMs:+values.at(-1).toFixed(2),samples:values.length}};
 const cases=[];

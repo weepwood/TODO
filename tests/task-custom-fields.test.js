@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {initialState,newTask,migrateState,completeTask,duplicateTask,moveTaskToList} from '../src/core/domain.js';
-import {validFieldDefinition,validFieldDefinitions,validFieldValue,saveFieldDefinition,changeCustomValue,valueSnapshot,taskFieldRows} from '../src/core/task-custom-fields.js';
+import {validFieldDefinition,validFieldDefinitions,validFieldValue,saveFieldDefinition,changeCustomValue,valueSnapshot,taskFieldRows} from '../src/core/task-custom-fields.ts';
 import {assertCloudCapacity} from '../src/services/sync-durability.js';
 const field={id:'field:kind',name:'开发类型',type:'select',options:['功能','修复'],archived:false};
 const base=()=>({...initialState(),tasks:[newTask('测试','work','2027-01-01','t')]});

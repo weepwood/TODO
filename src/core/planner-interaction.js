@@ -1,6 +1,6 @@
 import {blockInterval,uniqueWallInstant,busyRanges,elapsedWindow,nearestFreeStart} from './time-intervals.ts';
 import {expandPlanBlocks,blockMinutes} from './plan-block.ts';
-import {taskConflicts} from './advanced.js';
+import {taskConflicts} from './advanced.ts';
 import {deadlineEnd} from './deadline.ts';
 import {validDate,validTime,shiftDay} from './domain.js';
 import {validWorkHours,calendarBusy,planningWindows} from './productivity.js';

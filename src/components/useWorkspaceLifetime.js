@@ -3,7 +3,7 @@ import {sweepHabitReminders} from '../core/habit-lifecycle.js';
 import {requireMobileNotificationPermission} from '../platform/android/notifications.js';
 import {invoke} from '@tauri-apps/api/core';
 import {canRetryTaskNotice,recentRetryNotices} from '../core/reminder-delivery.ts';
-import {sweepFollowups} from '../core/reminder-followups.js';
+import {sweepFollowups} from '../core/reminder-followups.ts';
 import {useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {dayKey,reconcile,dueReminderEvents,markReminderEvents} from '../core/domain.js';
 import {protectLockedTasks} from '../core/plan-block.ts';

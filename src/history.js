@@ -1,6 +1,6 @@
-import {reconcileTaskLinks} from './core/advanced.js';
+import {reconcileTaskLinks} from './core/advanced.ts';
 import {nativeTransitionActive,registerNativeTransitionGuard} from './services/native-transition.js';
-import {reconcileCustomStatuses} from './core/task-status.js';
+import {reconcileCustomStatuses} from './core/task-status.ts';
 import {useReducer,useCallback,useRef,useLayoutEffect} from 'react';
 import {recordTaskChanges} from './core/task-activity.js';
 export function historyReducer(state,action){

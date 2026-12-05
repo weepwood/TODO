@@ -1,18 +1,18 @@
-import {saveOrganizationEntity} from './core/organization.js';
+import {saveOrganizationEntity} from './core/organization.ts';
 import {nativeTransitionActive,subscribeNativeTransition} from './services/native-transition.js';
 import {useDialogPresence} from './design-system/useDialogPresence.js';
 import {LIST_VIEW_MODE_KEY,LIST_VIEW_MODES,readListModes,setListMode,effectiveListMode,listViewStorage,scopedViewRows} from './core/list-view-mode.js';
 import {applyTimelinePeriod} from './core/timeline-edit.js';
 import {TaskMergeDialog} from './components/TaskMergeDialog.jsx';
-import {taskMergeQA,applyTaskMerge,MERGE_LIMIT} from './core/task-merge.js';
+import {taskMergeQA,applyTaskMerge,MERGE_LIMIT} from './core/task-merge.ts';
 import {AdvancedTaskView} from './components/AdvancedTaskView.jsx';
 import {effectiveAdvancedView,filterAdvancedTasks,sortAdvancedTasks,advancedColumnValues} from './core/advanced-task-view.js';
-import {taskFieldsQA,changeCustomValue} from './core/task-custom-fields.js';
+import {taskFieldsQA,changeCustomValue} from './core/task-custom-fields.ts';
 import {taskPeriodQA,changeTaskPeriod} from './core/task-period.ts';
-import {taskStatusQA,changeTaskStatus} from './core/task-status.js';
+import {taskStatusQA,changeTaskStatus} from './core/task-status.ts';
 import {taskProgressQA,changeTaskProgress,resetProgress} from './core/task-progress.ts';
 import {MODULE_PREFS_KEY,readModulePreferences,normalizeModulePreferences,moduleVisible,pinnedModules} from './core/module-preferences.js';
-import {followupQA,scheduleFollowup,cancelFollowup,pruneFollowups} from './core/reminder-followups.js';
+import {followupQA,scheduleFollowup,cancelFollowup,pruneFollowups} from './core/reminder-followups.ts';
 import {readModes} from './core/workspace-modes.js';
 import {blockPatch,editPlanSegments,changePlanBlock} from './core/plan-block.ts';
 import {recordTaskChanges,recordAttachment} from './core/task-activity.js';
@@ -22,9 +22,9 @@ import {seriesControl,protectHeldRules,recoverSeries,seriesSafetyKeys} from './c
 import {readRules,writeRules,previewRules,recordRun,undoRun,dueScheduledRules} from './core/workflow-rules.js';
 import {automaticSnapshot,isSnapshotDay} from './core/review-schedule.js';
 import {filterHistory} from './core/archive-review.js';
-import {favoriteLists,focusSetup} from './core/task-workflow.js';
+import {favoriteLists,focusSetup} from './core/task-workflow.ts';
 import {applyCloseout} from './core/task-lifecycle.ts';
-import {taskFromCapture,applyPostpone,prepareTaskCapture,appendCapturedTask} from './core/task-defaults.js';
+import {taskFromCapture,applyPostpone,prepareTaskCapture,appendCapturedTask} from './core/task-defaults.ts';
 import {EmptyTaskDetail} from './features/tasks/EmptyTaskDetail.jsx';
 import {useWideDetail} from './components/useWideDetail.js';
 import {pinFirst,undoOrdinaryCompletion} from './core/task-review.js';
@@ -35,7 +35,7 @@ import {WorkspaceSidebar} from "./layouts/WorkspaceSidebar.jsx";
 
 import {useViewPreferences} from './components/useViewPreferences.js';
 import {SidebarRow} from './components/SidebarRow.jsx';
-import {validListIcon} from './core/list-appearance.js';
+import {validListIcon} from './core/list-appearance.ts';
 import {TaskRow} from "./features/tasks/TaskRow.jsx";
 
 import {DraftNumberField,priorityNames,PriorityValue,Segmented} from "./design-system/Controls.jsx";
@@ -75,7 +75,7 @@ import {useAccount,useAccountLock,useWorkspaceSync,cloud} from "./cloud.jsx";
 import {scopedStorage} from './services/cloud-core.js';
 import {DatePicker} from './components/DatePicker.jsx';
 
-import {quickParse,blockers,taskConflicts,validRelationPatch} from "./core/advanced.js";
+import {quickParse,blockers,taskConflicts,validRelationPatch} from "./core/advanced.ts";
 import {SectionGroup,VirtualTaskList} from './task-list.jsx';
 import {useHistory} from './history.js';
 import {useWorkspaceEdit,useWorkspacePersistence} from './components/useWorkspaceMutations.js';

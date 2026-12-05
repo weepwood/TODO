@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {initialState,newTask,migrateState} from '../src/core/domain.js';
-import {canLink,acyclicTaskLinks} from '../src/core/advanced.js';
+import {canLink,acyclicTaskLinks} from '../src/core/advanced.ts';
 import {settleFocus,startFocusTimer,changeFocusTimer,focusTimerKey} from '../src/core/focus-engine.js';
 const now=Date.parse('2026-12-04T00:00:00Z');
 const timer={mode:'focus',elapsed:0,target:60,startedAt:now,createdAt:new Date(now).toISOString(),taskId:null};

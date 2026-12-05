@@ -4,7 +4,7 @@ import {dayKey,shiftDay,validDate,migrateState} from './domain.js';
 import {executionPlan,planningWindows,calendarBusy,validPlanningWeek,validWorkHours,readPlannerPreferences} from './productivity.js';
 import {readWeek,previewWeekReflow,applyWeekReflow} from './weekly-planner.js';
 import {previewReflow,applyReflow} from './planner-interaction.js';
-import {taskConflicts,blockers} from './advanced.js';
+import {taskConflicts,blockers} from './advanced.ts';
 import {deadlineEnd} from './deadline.ts';
 import {blockMinutes,expandPlanBlocks} from './plan-block.ts';
 import {blockInterval} from './time-intervals.ts';

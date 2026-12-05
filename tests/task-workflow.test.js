@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {initialState,newTask} from '../src/core/domain.js';
-import {templateTask,focusSetup,favoriteLists} from '../src/core/task-workflow.js';
+import {templateTask,focusSetup,favoriteLists} from '../src/core/task-workflow.ts';
 test('模板创建保留内容和时长，重置历史、提醒、重复和依赖',()=>{
  const d=initialState(),old={...newTask('原任务','work','2026-11-25'),duration:90,time:'09:00',notes:'记录',priority:2,points:5,repeat:'daily',status:'completed',completedAt:'2026-11-25T10:00:00Z',reminderAt:'2026-11-25T08:00',dependsOn:['other'],checklist:[{id:'old',text:'步骤',done:true}]};
  const t=templateTask({task:old},d,{listId:'personal',title:'新任务',date:'2026-11-27'});

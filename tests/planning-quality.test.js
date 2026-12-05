@@ -4,7 +4,7 @@ import {newTask,initialState} from '../src/core/domain.js';
 import {executionPlan,planningCandidate,calendarBusy} from '../src/core/productivity.js';
 import {defaultWeek,previewWeekReflow} from '../src/core/weekly-planner.js';
 import {previewReflow,applyReflow} from '../src/core/planner-interaction.js';
-import {taskConflicts} from '../src/core/advanced.js';
+import {taskConflicts} from '../src/core/advanced.ts';
 import {blockMinutes,expandPlanBlocks} from '../src/core/plan-block.ts';
 import {durationSamples,planningEvidence} from '../src/core/duration-forecast.js';
 const date='2026-11-27',at=t=>Date.parse(date+'T'+t),mk=(id,fields={})=>({...newTask(id,'inbox','',id),createdAt:'2026-11-26T00:00:00Z',...fields});

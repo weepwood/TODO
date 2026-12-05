@@ -1,5 +1,5 @@
-import {validImportRuns} from './import-receipt-validation.js';
-export {validImportRuns} from './import-receipt-validation.js';
+import {validImportRuns} from './import-receipt-validation.ts';
+export {validImportRuns} from './import-receipt-validation.ts';
 import {validPoints} from './points.ts';
 import {canonical,digest} from '../services/cloud-core.js';
 import {validDate,validTime,newTask,migrateState} from './domain.js';

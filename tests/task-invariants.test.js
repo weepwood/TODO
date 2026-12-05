@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {initialState,newTask,migrateState,completeTask,reopenTask,reconcile} from '../src/core/domain.js';
 import {historyReducer} from '../src/history.js';
 import {recordTaskChanges,validActivity} from '../src/core/task-activity.js';
-import {acyclicTaskLinks} from '../src/core/advanced.js';
+import {acyclicTaskLinks} from '../src/core/advanced.ts';
 const today='2026-12-04',at=today+'T12:00:00Z';
 const task=(id,fields={})=>({...newTask(id,'inbox',today,id),...fields});
 const fixture=tasks=>({...initialState(),tasks});
@@ -78,7 +78,7 @@ test('固定种子状态机：随机任务操作始终保持关系、导入、�
 });
 
 test('关系选择器拒绝陈旧依赖数组与已删除或完成的新增目标',async()=>{
- const {validRelationPatch}=await import('../src/core/advanced.js');
+ const {validRelationPatch}=await import('../src/core/advanced.ts');
  const a=task('a'),b=task('b'),c=task('c'),current={...a,dependsOn:['b']};
  assert.equal(validRelationPatch([current,b,c],current,a,{dependsOn:['c']}),false);
  assert.equal(validRelationPatch([current,b,c],current,current,{dependsOn:['b','c']}),true);

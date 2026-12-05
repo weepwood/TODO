@@ -4,7 +4,7 @@ import {Field,Modal} from '../../ui.jsx';
 import {SmartSelect,SelectOption} from '../../components/SmartSelect.jsx';
 import {DateControl} from '../../components/DatePicker.jsx';
 import {CheckInput} from '../../design-system/Controls.jsx';
-import {taskFieldRows,valueSnapshot,validFieldValue,fieldValueLabel,fieldKey} from '../../core/task-custom-fields.js';
+import {taskFieldRows,valueSnapshot,validFieldValue,fieldValueLabel,fieldKey} from '../../core/task-custom-fields.ts';
 export function TaskCustomFields({task,lists,locked,compact,onChange}){
  const {rows,historical}=taskFieldRows(task,lists),[edit,setEdit]=useState(null),[shown,setShown]=useState(false),[session,setSession]=useState(0),trigger=useRef(null),list=lists.find(l=>l.id===task.listId);
  const close=()=>setShown(false);

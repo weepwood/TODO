@@ -3,7 +3,7 @@ import React,{useState} from 'react';
 import {SettingsGroup} from './SettingsLayout.jsx';
 import {SmartSelect,SelectOption} from './SmartSelect.jsx';
 import {id} from '../core/domain.js';
-import {STATUS_COLORS,validStatusConfig,saveStatusConfig} from '../core/task-status.js';
+import {STATUS_COLORS,validStatusConfig,saveStatusConfig} from '../core/task-status.ts';
 import {Modal,Field} from '../ui.jsx';
 export function TaskStatusSettings({data,update}){
  const [listId,setListId]=useState('inbox'),[draft,setDraft]=useState(null),[expected,setExpected]=useState(null),[error,setError]=useState(''),[editListId,setEditListId]=useState(null),[shown,setShown]=useState(false);const presence=useDialogPresence(shown);const close=()=>setShown(false);

@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {initialState,newTask,migrateState,completeTask,reopenTask,moveTaskToList} from '../src/core/domain.js';
-import {validStatusConfig,effectiveStatus,statusOptions,statusSnapshot,changeTaskStatus,saveStatusConfig,reconcileCustomStatuses} from '../src/core/task-status.js';
+import {validStatusConfig,effectiveStatus,statusOptions,statusSnapshot,changeTaskStatus,saveStatusConfig,reconcileCustomStatuses} from '../src/core/task-status.ts';
 import {assertCloudCapacity} from '../src/services/sync-durability.js';
 import {previewRules} from '../src/core/workflow-rules.js';
 const config={rows:[{id:'custom:analysis',name:'需求分析',stage:'todo',color:'#778396'},{id:'custom:review',name:'待审查',stage:'doing',color:'#6784da'}],defaultId:'custom:analysis'};

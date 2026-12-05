@@ -12,7 +12,7 @@ import React,{useState} from 'react';
 import {Plus,X} from 'lucide-react';
 import {yearlyRepeat} from './core/task-schedule.ts';
 import {dayKey,id,civilWeekday} from './core/domain.js';
-import {blockers,canLink,descendants} from './core/advanced.js';
+import {blockers,canLink,descendants} from './core/advanced.ts';
 import {Field,NumberField} from './ui.jsx';
 export function RecurrenceFields({task,patch,seriesEdit}){
  const rules=['daily','weekly','monthly','weekdays','workdays','completion'];

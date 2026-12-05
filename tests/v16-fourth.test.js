@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {initialState,newTask} from '../src/core/domain.js';
 import {sameRecord} from '../src/core/record-equality.ts';
-import {backupTaskChanges,previewContentRestore,applyContentRestore} from '../src/core/backup-selection.js';
+import {backupTaskChanges,previewContentRestore,applyContentRestore} from '../src/core/backup-selection.ts';
 import {previewBulkProperties,applyBulkProperties,appendCapture,workspaceDiff,noteDraftKey} from '../src/core/professional-workflow.js';
-import {appendTemplateInstance,changeTemplate,templateTask} from '../src/core/task-workflow.js';
+import {appendTemplateInstance,changeTemplate,templateTask} from '../src/core/task-workflow.ts';
 import {listDrafts} from '../src/core/draft-directory.js';
 import {resizeContinuation} from '../src/core/timeline-layout.js';
 import {isReminderNavigation,reminderActionTypes} from '../src/platform/notification-action.js';
@@ -51,7 +51,7 @@ test('系统通知动作仅导航，不接受其他动作或隐式点击',()=>{
  assert(isReminderNavigation({actionId:'todo-open-reminders'}));assert(!isReminderNavigation({actionId:'tap'}));assert(!isReminderNavigation({actionId:'complete'}));assert(!isReminderNavigation(null));assert.deepEqual(Object.keys(reminderActionTypes()[0]).sort(),['actions','id']);
 });
 import {taskBuckets} from '../src/core/task-list-interaction.js';
-import {taskConflicts} from '../src/core/advanced.js';
+import {taskConflicts} from '../src/core/advanced.ts';
 test('分组保持原顺序与空分组，日期分组线性聚合，冲突按当日实际区间裁剪',()=>{
  const a=task('a',{time:'23:00',duration:120,sectionId:'s'}),b=task('b',{time:'23:30',duration:15}),list={id:'inbox',name:'收集箱',sections:[{id:'s',name:'一'},{id:'empty',name:'二'}]};
  assert.deepEqual(taskBuckets([a,b],'section',list,'',[list]).map(r=>r.items.map(t=>t.id)),[['a'],[],['b']]);

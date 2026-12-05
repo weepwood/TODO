@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {newTask} from '../src/core/domain.js';
-import {blockers,canLink} from '../src/core/advanced.js';
+import {blockers,canLink} from '../src/core/advanced.ts';
 import {timelineWindow,timelineProjection} from '../src/core/project-timeline.js';
 import {dependencyTiming,timelineDependencies,timelineEdgeSelection,dependencyPath,MAX_TIMELINE_EDGES} from '../src/core/timeline-dependencies.js';
 const t=(id,date,patch={})=>({...newTask(id,'work',date,id),...patch});

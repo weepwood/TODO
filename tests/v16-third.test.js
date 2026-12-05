@@ -8,13 +8,13 @@ import {saveMode,exportModes,previewModeImport,applyModeImport,readModes} from '
 import {saveNoteDraft,noteDraftKey} from '../src/core/professional-workflow.js';
 import {listDrafts,removeDraft} from '../src/core/draft-directory.js';
 import {scopedStorage} from '../src/services/cloud-core.js';
-import {backupTaskChanges} from '../src/core/backup-selection.js';
+import {backupTaskChanges} from '../src/core/backup-selection.ts';
 import {parseMarkdownTasks,previewExchange,inferMapping,makeImportTasks,exportTasks} from '../src/core/task-exchange.js';
 import {visualSourceAllowed} from '../src/core/markdown-compat.js';
 import {resizeTimelineDuration} from '../src/core/timeline-layout.js';
 import {attachNativeLifecycle} from '../src/services/native-store.js';
 import {calendarBusy} from '../src/core/productivity.js';
-import {nextSlot} from '../src/core/advanced.js';
+import {nextSlot} from '../src/core/advanced.ts';
 const date='2026-11-27',monday='2026-11-30',task=(id,fields={})=>({...newTask(id,'inbox',date,id),...fields}),base=tasks=>({...initialState(),tasks});
 const storage=()=>{const m=new Map();return {get length(){return m.size},key:i=>[...m.keys()][i]??null,getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v),removeItem:k=>m.delete(k)}};
 test('工作周跨休息日重排，固定/截止/过期预览保护',()=>{
@@ -31,7 +31,7 @@ test('夏令时真实时区子进程：缺失/重复时刻，经过分钟，外�
  const code=`import assert from 'node:assert/strict';
  import {uniqueWallInstant,elapsedWindow,busyRanges} from './src/core/time-intervals.ts';
  import {calendarBusy,executionPlan} from './src/core/productivity.js';
- import {nextSlot,taskConflicts} from './src/core/advanced.js';
+ import {nextSlot,taskConflicts} from './src/core/advanced.ts';
  import {newTask} from './src/core/domain.js';
  assert.equal(uniqueWallInstant('2026-03-08','02:30'),null);
  assert.equal(uniqueWallInstant('2026-11-01','01:30'),null);

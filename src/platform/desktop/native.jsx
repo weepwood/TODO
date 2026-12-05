@@ -49,7 +49,7 @@ export function useDirectCapture({uid,storage,data,blocked,edit,onSaved}){
    attempt=req;latest.current.edit(d=>{try{return make(d)}catch{return d}},'device');return;
   }
   if(!latest.current.data.tasks.some(t=>t.id===req.id)){
-   const {quickParse}=await import('../../core/advanced.js');const {newTask,dayKey}=await import('../../core/domain.js');
+   const {quickParse}=await import('../../core/advanced.ts');const {newTask,dayKey}=await import('../../core/domain.js');
    if(disposed||latest.current.blocked||nativeTransitionActive())return;const parsed=quickParse(req.text,dayKey(new Date(req.created_at?req.created_at*1000:Date.now())));if(!parsed.title){await invoke('native_direct_cancel_pending',{scope,id:req.id});return}
    const task={...newTask(parsed.title,'inbox',parsed.date,req.id),time:parsed.time,priority:parsed.priority,...(parsed.points===undefined?{}:{points:parsed.points})};
    attempt=req;latest.current.edit(d=>d.tasks.some(t=>t.id===req.id)?d:{...d,tasks:[...d.tasks,task]});return;
@@ -88,7 +88,7 @@ export function useCliOperations({uid,storage,data,blocked,apply,editor,onSaved,
      const prepared=await prepareCliOperation(expected,request,req.id,now,{reference:req.reference,journal,preferencesStorage:latest.current.preferencesStorage});
      if(prepared.next!==expected){
       next=applyWorkspaceEdit(expected,()=>prepared.next,{id:req.id,at:now.toISOString(),source:'device',session:context.session,trigger:'event'},context);
-      const {reconcileTaskLinks}=await import('../../core/advanced.js');
+      const {reconcileTaskLinks}=await import('../../core/advanced.ts');
       next=reconcileTaskLinks(expected,next);
       if(next===expected)throw Object.assign(Error('操作违反当前工作空间关系约束'),{code:'DOMAIN_REJECTED'});
       // An automation may change other fields; actual saved result is the

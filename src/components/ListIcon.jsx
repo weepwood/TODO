@@ -1,6 +1,6 @@
 import React from 'react';
 import {Inbox,Layers,Briefcase,House,BookOpen,Gamepad2,Star,Heart,CalendarDays,Code,Coffee,ShoppingCart,Music,Plane,Dumbbell,Leaf,Target,Folder} from 'lucide-react';
-import {listIcon,listColor} from '../core/list-appearance.js';
+import {listIcon,listColor} from '../core/list-appearance.ts';
 const symbols={inbox:Inbox,layers:Layers,briefcase:Briefcase,home:House,book:BookOpen,game:Gamepad2,star:Star,heart:Heart,calendar:CalendarDays,code:Code,coffee:Coffee,shopping:ShoppingCart,music:Music,travel:Plane,fitness:Dumbbell,leaf:Leaf,target:Target,folder:Folder};
 export function ListIcon({list,size=16,neutral=false}){
  const value=listIcon(list),color=listColor(list);

@@ -1,6 +1,6 @@
 import {RISK_SORTS,riskSortKey,sortRiskTasks} from './task-risk.js';
 // Local, list-scoped presentation state. Never part of a cloud preference profile.
-import {validFieldValue,fieldValueLabel} from './task-custom-fields.js';
+import {validFieldValue,fieldValueLabel} from './task-custom-fields.ts';
 export const MAX_VIEW_FILTERS=6,MAX_VIEW_COLUMNS=3;
 const id=v=>typeof v==='string'&&v.length>0&&v.length<=200;
 const fieldId=v=>id(v)&&v.startsWith('field:');

@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {initialState,newTask,migrateState} from '../src/core/domain.js';
-import {defaultMergeFields,mergePreview,applyTaskMerge} from '../src/core/task-merge.js';
+import {defaultMergeFields,mergePreview,applyTaskMerge} from '../src/core/task-merge.ts';
 import {historyReducer} from '../src/history.js';
 const at='2026-12-02T12:00:00.000Z';
 const fixture=()=>{const s=initialState();s.tags=[{id:'tag',name:'测试',color:'#6784da'}];s.tasks=[{...newTask('主任务','work','2026-12-02','a'),notes:'主备注',checklist:[{id:'c',text:'主项',done:false}]},{...newTask('来源','work','2026-12-03','b'),notes:'来源备注',tags:['tag'],checklist:[{id:'c',text:'已完成项',done:true}],links:[{name:'参考',url:'https://example.org'}]}];return s};

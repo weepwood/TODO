@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {initialState,newTask,migrateState,completeTask,reopenTask,duplicateTask} from '../src/core/domain.js';
 import {taskProgress,changeTaskProgress} from '../src/core/task-progress.ts';
 import {sortTasks} from '../src/core/task-list-interaction.js';
-import {templateTask} from '../src/core/task-workflow.js';
+import {templateTask} from '../src/core/task-workflow.ts';
 import {assertCloudCapacity} from '../src/services/sync-durability.js';
 const date='2027-01-15';
 const fixture=()=>{const s=initialState();s.tasks=[{...newTask('阅读','inbox',date,'t'),checklist:[{id:'1',text:'一',done:true},{id:'2',text:'二',done:false},{id:'3',text:'三',done:false}]}];return s};

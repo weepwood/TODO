@@ -1,6 +1,6 @@
 import {dayKey,shiftDay,validDate,civilWeekday} from './domain.js';
 import {summarizePoints,signedPoints} from './points.ts';
-import {taskConflicts} from './advanced.js';
+import {taskConflicts} from './advanced.ts';
 import {calendarBusy} from './productivity.js';
 
 export function reviewPeriod(anchor,today,weekly=false){

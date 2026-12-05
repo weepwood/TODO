@@ -1,7 +1,7 @@
 import {seriesSafetyKeys} from './series-control.ts';
 import {validDate} from './domain.js';
 import {pomodoroPlan,taskFocusSeconds,focusSecondsByTask} from './pomodoro-planner.js';
-import {blockers} from './advanced.js';
+import {blockers} from './advanced.ts';
 export const FOCUS_QUEUE_KEY='todo-focus-queue-v1';
 export function normalizeQueue(value,date){
  if(!validDate(date)||value?.date!==date||!Array.isArray(value.items))return {date,items:[]};

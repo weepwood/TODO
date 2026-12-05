@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {initialState,newTask} from '../src/core/domain.js';
 import {archivePreference,filterHistory,readSnapshots,saveSnapshot,deleteSnapshot,SNAPSHOT_KEY,SNAPSHOT_LIMIT} from '../src/core/archive-review.js';
 import {buildReview} from '../src/core/task-review.js';
-import {taskFromCapture} from '../src/core/task-defaults.js';
+import {taskFromCapture} from '../src/core/task-defaults.ts';
 test('本机归档可恢复并保护收集箱，不更改清单或收藏',()=>{
  const state={archivedLists:[],favoriteLists:['work']};assert.equal(archivePreference(state,'inbox',true),state);
  const next=archivePreference(state,'work',true);assert.deepEqual(next.archivedLists,['work']);assert.deepEqual(next.favoriteLists,['work']);assert.deepEqual(archivePreference(next,'work',false),state);

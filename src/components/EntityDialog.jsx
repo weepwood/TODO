@@ -1,6 +1,6 @@
 import React from 'react';
 import {ListIconPicker} from './ListIconPicker.jsx';
-import {validListIcon} from '../core/list-appearance.js';
+import {validListIcon} from '../core/list-appearance.ts';
 import {ColorControl} from "../components/ColorControl.jsx";
 import {SmartSelect,SelectOption} from "../components/SmartSelect.jsx";
 import {useState} from "react";

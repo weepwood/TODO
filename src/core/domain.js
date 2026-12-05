@@ -1,16 +1,16 @@
 import {validInstant} from './wall-time.ts';
-import {taskFieldsQA,hasCustomFields,validFieldDefinitions,validCustomValues} from './task-custom-fields.js';
+import {taskFieldsQA,hasCustomFields,validFieldDefinitions,validCustomValues} from './task-custom-fields.ts';
 import {taskPeriodQA,hasTaskPeriods,validTaskPeriod,repeatTaskPeriod} from './task-period.ts';
-import {taskStatusQA,hasCustomStatuses,validStatusConfig,validCustomStage} from './task-status.js';
+import {taskStatusQA,hasCustomStatuses,validStatusConfig,validCustomStage} from './task-status.ts';
 import {taskProgressQA,hasManualProgress,validManualProgress,resetProgress} from './task-progress.ts';
 import {validHabitBinding,hasHabitFocus,validFocusCredits} from './habit-focus.js';
 import {validLifecycle,validHabitReminder,hasHabitLifecycle} from './habit-lifecycle.js';
 import {validRhythm,hasHabitRhythm} from './habit-rhythm.js';
 import {habitQuantityQA,hasQuantityHabits,validQuantityHabit} from './habit-quantity.js';
-import {followupQA,validFollowups} from './reminder-followups.js';
+import {followupQA,validFollowups} from './reminder-followups.ts';
 import {relativeRemindersQA,validRelativeReminders,hasRelativeReminders,relativeReminderEvents,markRelativeReminders} from './relative-reminders.ts';
 import {COMPLEX_MONTHLY,complexRecurrenceQA,validMonthlyRule,nextComplexMonth,hasComplexRecurrence} from './monthly-recurrence.ts';
-import {validImportRuns} from './import-receipt-validation.js';
+import {validImportRuns} from './import-receipt-validation.ts';
 import {validHabitSchedule,validHabitVersions} from './habit-plan.js';
 import {validQueueRun,validQueueHistory} from './focus-queue.js';
 import {validBlock} from './plan-block.ts';
@@ -23,14 +23,15 @@ import {validHold,seriesSafetyKeys} from './series-control.ts';
 import {validPoints} from './points.ts';
 import {validPointsProgram} from './points-program.js';
 import {validSmartLists} from './smart-lists.js';
-import {nextWeekday,offsetDate,blockers,acyclicTaskLinks} from './advanced.js';
+import {nextWeekday,offsetDate,blockers,acyclicTaskLinks} from './advanced.ts';
 export const STORAGE_KEY='todo-workbench-v1';
 export const BACKUP_KEY='todo-workbench-backup';
 import {id,newTask} from './task-record.ts';
 export {id,newTask} from './task-record.ts';
 import {dayKey,civilWeekday,shiftDay,validDate,validTime,intervalOf,effectiveDay,nextDate} from './civil-date.ts';
 export {dayKey,civilWeekday,shiftDay,validDate,validTime,intervalOf,effectiveDay,nextDate} from './civil-date.ts';
-export function initialState(){return {version:2,theme:'system',folders:[],lists:[{id:'inbox',name:'收集箱',color:'#778396',folderId:null,sections:[]},{id:'work',name:'工作',color:'#6784da',folderId:null,sections:[]},{id:'personal',name:'个人',color:'#47a58d',folderId:null,sections:[]}],tags:[],tasks:[],templates:[],habits:[],sessions:[],timer:null,notifications:[],calendarEvents:[],focusConfig:{focus:25,break:5,longBreak:15,cycles:4,autoContinue:false,ignoreShortSessions:true,smartPlan:true,deductFocus:true,planStrategy:"merge",planAutoContinue:false}}}
+import {initialState} from './workspace-record.ts';
+export {initialState} from './workspace-record.ts';
 const series=t=>t.seriesId||t.id;
 export function nextOccurrence(task,key){
  if(task.repeat===COMPLEX_MONTHLY)return nextComplexMonth(key,task.monthlyRule,task.interval);

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {newTask} from '../src/core/domain.js';
-import {normalizeTaskDefaults,taskFromCapture,previewPostpone,applyPostpone,taskFocusSummary} from '../src/core/task-defaults.js';
+import {normalizeTaskDefaults,taskFromCapture,previewPostpone,applyPostpone,taskFocusSummary} from '../src/core/task-defaults.ts';
 test('清单默认值合法化，明确录入覆盖且无效分组不继承',()=>{
  const list={id:'work',sections:[{id:'s'}]},today='2026-11-25',defaults={priority:2,duration:60,points:5,date:'tomorrow',sectionId:'s'};
  const a=taskFromCapture({parsed:{title:'任务',priority:0},list,today,defaults});

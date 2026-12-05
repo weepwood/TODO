@@ -3,7 +3,7 @@ import {Modal,Field,NumberField} from '../ui.jsx';
 import {TimeControl} from './TimeControl.jsx';
 import {DatePicker} from './DatePicker.jsx';
 import {SmartSelect,SelectOption} from './SmartSelect.jsx';
-import {templateTask,appendTemplateInstance} from '../core/task-workflow.js';
+import {templateTask,appendTemplateInstance} from '../core/task-workflow.ts';
 export function TemplateCreate({template,data,today,defaultDate,onClose,onCreate,blocked}){
  const [title,setTitle]=useState(template.task.title),[listId,setListId]=useState(data.lists.some(l=>l.id===template.task.listId)?template.task.listId:'inbox'),[date,setDate]=useState(defaultDate);
  const old=template.task;const [duration,setDuration]=useState(old.duration||30),[priority,setPriority]=useState(old.priority||0),[time,setTime]=useState(old.time||''),[project,setProject]=useState(''),[error,setError]=useState('');

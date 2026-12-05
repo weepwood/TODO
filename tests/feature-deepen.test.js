@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {initialState,newTask,migrateState} from '../src/core/domain.js';
 import {blockMinutes,blockPatch} from '../src/core/plan-block.ts';
 import {executionPlan,daySegments,workBudget} from '../src/core/productivity.js';
-import {previewPostpone} from '../src/core/task-defaults.js';
+import {previewPostpone} from '../src/core/task-defaults.ts';
 import {todayExecution} from '../src/core/today-execution.js';
 import {makeQueueRun,carryQueue,queueRunProgress} from '../src/core/focus-queue.js';
 import {startQueueRun,settleFocus,changeFocusTimer,focusTimerKey} from '../src/core/focus-engine.js';

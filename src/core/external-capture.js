@@ -1,6 +1,6 @@
 import {validDate,validTime,dayKey,migrateState} from './domain.js';
 import {validDeadline} from './deadline.ts';
-import {taskFromCapture} from './task-defaults.js';
+import {taskFromCapture} from './task-defaults.ts';
 import {appendCapture} from './professional-workflow.js';
 import {recordTaskChanges} from './task-activity.js';
 import {assertCloudCapacity} from '../services/sync-durability.js';

@@ -1,2 +1,2 @@
 // Compatibility entrypoint. Implementation lives in core/.
-export * from './core/advanced.js';
+export * from './core/advanced.ts';

@@ -4,7 +4,7 @@ import {SettingsGroup} from './SettingsLayout.jsx';
 import {SmartSelect,SelectOption} from './SmartSelect.jsx';
 import {Modal,Field} from '../ui.jsx';
 import {id} from '../core/domain.js';
-import {FIELD_TYPES,MAX_FIELDS,validFieldDefinition,validFieldDefinitions,saveFieldDefinition} from '../core/task-custom-fields.js';
+import {FIELD_TYPES,MAX_FIELDS,validFieldDefinition,validFieldDefinitions,saveFieldDefinition} from '../core/task-custom-fields.ts';
 export function TaskFieldSettings({data,update}){
  const [listId,setListId]=useState('inbox'),[edit,setEdit]=useState(null),[shown,setShown]=useState(false),[session,setSession]=useState(0),trigger=useRef(null);const close=()=>setShown(false);
  const list=data.lists.find(l=>l.id===listId)||data.lists[0],rows=list.customFields||[];

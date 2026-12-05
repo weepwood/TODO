@@ -3,7 +3,7 @@ import {blockMinutes} from './plan-block.ts';
 import {busyRanges,elapsedWindow,uniqueWallInstant,nearestFreeStart} from './time-intervals.ts';
 export {wallInstant,uniqueWallInstant} from './time-intervals.ts';
 import {calendarBusy,validPlanningWeek} from './productivity.js';
-import {taskConflicts} from './advanced.js';
+import {taskConflicts} from './advanced.ts';
 import {deadlineEnd} from './deadline.ts';
 export const WEEK_KEY='todo-weekly-hours-v1';
 export const defaultWeek=()=>Array.from({length:7},(_,day)=>({day,enabled:day>0&&day<6,start:'09:00',end:'18:00'}));

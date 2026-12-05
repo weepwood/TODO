@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {initialState,newTask,migrateState} from '../src/core/domain.js';
 import {executionPlan,daySegments,workBudget} from '../src/core/productivity.js';
-import {taskConflicts,nextSlot} from '../src/core/advanced.js';
+import {taskConflicts,nextSlot} from '../src/core/advanced.ts';
 import {protectLockedTasks,blockPatch} from '../src/core/plan-block.ts';
 import {backlogPreview,postponeBacklog} from '../src/core/today-execution.js';
 import {makeQueueRun,queueRunProgress} from '../src/core/focus-queue.js';

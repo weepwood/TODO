@@ -8,7 +8,7 @@ import {RISK_SORTS,sortRiskTasks} from './core/task-risk.js';
 import {BoardPresetControls,BoardCustomColumns} from './components/BoardPresetControls.jsx';
 import {BOARD_GROUPS,BOARD_FIELDS,normalizeBoardPreferences,readBoardState,writeBoardState,boardColumnValues,boardGroups,boardGroupPatch,groupableFields,fieldGroupContext,readOnlyBoardGroups,boardWip} from './core/board-preferences.js';
 import {periodLabel} from './core/task-period.ts';
-import {effectiveStatus,statusOptions,statusSnapshot} from './core/task-status.js';
+import {effectiveStatus,statusOptions,statusSnapshot} from './core/task-status.ts';
 import {CustomStatus} from './features/tasks/CustomStatus.jsx';
 import {ProgressValue} from './features/tasks/TaskProgress.jsx';
 import {tracksProgress,taskProgress} from './core/task-progress.ts';
@@ -61,7 +61,7 @@ import {CalendarDays,Clock,Plus,Play,Pause,Square,RotateCcw,Check,Flame,Circle,C
 import {Empty,Field,Modal,NumberField,Menu} from './ui.jsx';
 import TimeBlocks from './time-blocks.jsx';
 import {planDay,calendarBusy,daySegments,validWorkHours,workBudget,readPlannerPreferences,PLANNER_PREFS_KEY} from './core/productivity.js';
-import {habitStreak,taskConflicts} from './core/advanced.js';
+import {habitStreak,taskConflicts} from './core/advanced.ts';
 export const pending=d=>d.tasks.filter(t=>!t.deletedAt&&t.status==='pending');
 const timeText=s=>[Math.floor(s/3600),Math.floor(s/60)%60,s%60].map(v=>String(v).padStart(2,'0')).join(':');
 function card(t,select,list,fields){if(list)return <button className="view-task board-card-content" key={t.id} onClick={()=>select(t.id)}><span className={'priority-dot p'+t.priority}/><span><strong>{t.title}</strong><small className="board-card-meta">{(!fields||fields.includes('date'))&&<span><CalendarDays size={12}/>{t.date||'未安排'}{t.time?' '+t.time:''}</span>}{(!fields||fields.includes('list'))&&<span><Layers size={12}/>{list.name}</span>}{(!fields||fields.includes('points'))&&taskPoints(t)!==0&&<span>{signedPoints(taskPoints(t))} 分</span>}{fields?.includes('deadline')&&t.deadline&&<span>截止 {t.deadline.replace('T',' ')}</span>}{fields?.includes('duration')&&<span>预计 {t.duration} 分钟</span>}{fields?.includes('period')&&t.taskPeriod&&<span>{periodLabel(t.taskPeriod)}</span>}</small></span></button>;return <button className="view-task" key={t.id} onClick={()=>select(t.id)}><span className={'priority-dot p'+t.priority}/><span>{t.title}<small>{t.date||'未安排'} {t.time}{taskPoints(t)!==0?' · '+signedPoints(taskPoints(t))+' 分':''}</small></span></button>}

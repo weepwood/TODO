@@ -1,7 +1,7 @@
 import React,{useEffect,useState} from 'react';
 import {Modal} from '../ui.jsx';
 import {Segmented} from '../design-system/Controls.jsx';
-import {previewPostpone} from '../core/task-defaults.js';
+import {previewPostpone} from '../core/task-defaults.ts';
 
 export function BulkPostpone({open=true,onExited,onPresented,tasks,ids,blocked,onClose,onApply,onApplied}){
  const [days,setDays]=useState(1),[receipt,setReceipt]=useState(null),[error,setError]=useState('');

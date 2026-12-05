@@ -1,7 +1,7 @@
 import React,{useState} from 'react';
 import {Bell} from 'lucide-react';
 import {Modal,NumberField,Field} from '../ui.jsx';
-import {MAX_DELIVERIES} from '../core/reminder-followups.js';
+import {MAX_DELIVERIES} from '../core/reminder-followups.ts';
 import './reminder-history.css';
 
 function FollowupActions({notice,task,followup,onFollowup,onCancelFollowup,onComplete,blocked}){

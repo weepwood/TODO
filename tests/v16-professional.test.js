@@ -4,7 +4,7 @@ import {initialState,newTask,migrateState} from '../src/core/domain.js';
 import {planBlockSnapshot,changePlanBlock,expandPlanBlocks} from '../src/core/plan-block.ts';
 import {previewCapture,captureBatch,previewBulkProperties,applyBulkProperties,reorderChecklist,workspaceDiff,readNoteDraft,saveNoteDraft} from '../src/core/professional-workflow.js';
 import {parseMarkdownTasks,previewExchange,inferMapping,exportTasks} from '../src/core/task-exchange.js';
-import {templateTask} from '../src/core/task-workflow.js';
+import {templateTask} from '../src/core/task-workflow.ts';
 import {attachNativeLifecycle} from '../src/services/native-store.js';
 const date='2026-11-26',tomorrow='2026-11-27',base=tasks=>({...initialState(),tasks}),task=(id,fields={})=>({...newTask(id,'inbox',date,id),...fields});
 const storage=()=>{const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v)}};

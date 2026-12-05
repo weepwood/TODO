@@ -1,4 +1,4 @@
-import {changeTemplate} from '../core/task-workflow.js';
+import {changeTemplate} from '../core/task-workflow.ts';
 import React,{useState} from 'react';
 import {Modal,Field,ActionButton} from '../ui.jsx';
 import {SearchField} from '../design-system/Controls.jsx';

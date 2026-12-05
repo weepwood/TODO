@@ -3,7 +3,7 @@ import {Modal,Field} from '../ui.jsx';
 import {SmartSelect,SelectOption} from './SmartSelect.jsx';
 import {CheckInput} from '../design-system/Controls.jsx';
 import {listAttachments} from '../attachments.js';
-import {MERGE_FIELDS,defaultMergeFields,mergePreview} from '../core/task-merge.js';
+import {MERGE_FIELDS,defaultMergeFields,mergePreview} from '../core/task-merge.ts';
 export function TaskMergeDialog({data,ids,scope,compact,blocked,showCustomFields,onClose,onApply}){
  const [primaryId,setPrimaryId]=useState(ids[0]),[fields,setFields]=useState(()=>defaultMergeFields().filter(k=>showCustomFields||k!=='customValues'));
  const [attachment,setAttachment]=useState({pending:true,issues:[]}),[submitted,setSubmitted]=useState(null),[error,setError]=useState(''),[checking,setChecking]=useState(false);

@@ -1,5 +1,5 @@
 import React,{useMemo,useState,useEffect} from 'react';
-import {backupTaskChanges,previewContentRestore,applyContentRestore} from '../core/backup-selection.js';
+import {backupTaskChanges,previewContentRestore,applyContentRestore} from '../core/backup-selection.ts';
 import {CheckInput,SearchField} from '../design-system/Controls.jsx';
 import {SmartSelect,SelectOption} from './SmartSelect.jsx';
 const kinds={added:'归档新增',changed:'内容变化',removed:'归档缺失'};

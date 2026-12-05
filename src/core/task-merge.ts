@@ -1,13 +1,17 @@
+import type {TaskRecord} from './task-record.ts';
+import type {TaskCollection,TaskList,ReminderFollowup,FocusSessionBase,TimerBase} from './workspace.types.ts';
 import {isolatedQaEnabled} from './isolated-qa.ts';
 // A conservative content merge. Source records remain in trash, with their IDs
 // and history intact. No schedule, lifecycle or relationship is transferred.
 import {sameRecord} from './record-equality.ts';
-import {validCustomValues,fieldKey} from './task-custom-fields.js';
+import {validCustomValues,fieldKey} from './task-custom-fields.ts';
 export const taskMergeQA=isolatedQaEnabled(import.meta.env?.VITE_TODO_TASK_MERGE_QA,['4178','4344']);
 export const MERGE_LIMIT=20;
-export const MERGE_FIELDS=[['checklist','检查清单'],['notes','备注'],['tags','标签'],['links','关联链接'],['customValues','自定义属性']];
+export type MergeField='checklist'|'notes'|'tags'|'links'|'customValues';
+export const MERGE_FIELDS:[MergeField,string][]=[['checklist','检查清单'],['notes','备注'],['tags','标签'],['links','关联链接'],['customValues','自定义属性']];
 export const defaultMergeFields=()=>MERGE_FIELDS.map(([key])=>key);
-function reasons(s,t,primary,related,focus,followups){
+type MergeWorkspace=TaskCollection&{lists:TaskList[];timer?:TimerBase|null;sessions?:FocusSessionBase[];reminderFollowUps?:ReminderFollowup[]};
+function reasons(t:TaskRecord,primary:TaskRecord,related:{series:Set<string>;edges:Set<string>},focus:Set<string|null|undefined>,followups:Set<string>):string[]{
  const out=[];
  if(t.status!=='pending'||t.deletedAt)out.push('不是有效待办');
  if(t.listId!==primary.listId)out.push('不在同一清单');
@@ -20,17 +24,19 @@ function reasons(s,t,primary,related,focus,followups){
  if(t.id!==primary.id&&t.points)out.push('有独立积分');
  return out;
 }
-export function mergePreview(s,ids,primaryId,fields){
+export interface MergePreview {issues:string[];primaryId:string;ids:string[];fields:MergeField[];expected:TaskRecord[];definition:TaskList|undefined;next:TaskRecord;counts:Partial<Record<MergeField,number>>;conflicts:string[]}
+export type MergeResult=MergePreview|{issues:string[];next?:never};
+export function mergePreview(s:MergeWorkspace,ids:readonly string[],primaryId:string,fields:MergeField[]):MergeResult{
  const issues=[],unique=[...new Set(ids||[])];
  if(unique.length<2||unique.length>MERGE_LIMIT||!unique.includes(primaryId)||!Array.isArray(fields)||!fields.length||new Set(fields).size!==fields.length||fields.some(k=>!defaultMergeFields().includes(k)))return {issues:['请选择2–20个任务、主任务和合并内容']};
- const selected=unique.map(id=>s.tasks.find(t=>t.id===id)),primary=selected.find(t=>t?.id===primaryId);
- if(!primary||selected.some(t=>!t))return {issues:['所选任务已变化']};
- const sources=selected.filter(t=>t!==primary),related={series:new Set(),edges:new Set()};
+ const selected=unique.map(id=>s.tasks.find(t=>t.id===id)).filter((t):t is TaskRecord=>t!==undefined),primary=selected.find(t=>t.id===primaryId);
+ if(!primary||selected.length!==unique.length)return {issues:['所选任务已变化']};
+ const sources=selected.filter(t=>t!==primary),related={series:new Set<string>(),edges:new Set<string>()};
  for(const t of s.tasks){if(t.seriesId)related.series.add(t.seriesId);if(t.previousId)related.series.add(t.previousId);if(t.parentId)related.edges.add(t.parentId);for(const id of t.dependsOn||[])related.edges.add(id)}
  const focus=new Set([s.timer?.taskId,...(s.timer?.queueRun?.items||[]).map(x=>x.id),...(s.sessions||[]).map(x=>x.taskId)]);
  const followups=new Set((s.reminderFollowUps||[]).map(x=>x.taskId));
- for(const t of selected)for(const reason of reasons(s,t,primary,related,focus,followups))issues.push(t.title+'：'+reason);
- const next={...primary},counts={},conflicts=[];
+ for(const t of selected)for(const reason of reasons(t,primary,related,focus,followups))issues.push(t.title+'：'+reason);
+ const next:TaskRecord={...primary},counts:Partial<Record<MergeField,number>>={},conflicts:string[]=[];
  if(fields.includes('checklist')){
   const rows=[...primary.checklist],used=new Set(rows.map(c=>c.id));
   for(const source of sources)for(const c of source.checklist){
@@ -74,10 +80,10 @@ export function mergePreview(s,ids,primaryId,fields){
  }
  return {issues,primaryId,ids:unique,fields:[...fields],expected:selected,definition:s.lists.find(l=>l.id===primary.listId),next,counts,conflicts};
 }
-export function applyTaskMerge(s,preview,at){
- if(!preview||preview.issues?.length||!Number.isFinite(Date.parse(at)))return s;
+export function applyTaskMerge<W extends MergeWorkspace>(s:W,preview:MergeResult|null|undefined,at:string):W{
+ if(!preview||!preview.next||preview.issues?.length||!Number.isFinite(Date.parse(at)))return s;
  const fresh=mergePreview(s,preview.ids,preview.primaryId,preview.fields);
- if(fresh.issues.length||!sameRecord(fresh.expected,preview.expected)||!sameRecord(fresh.definition,preview.definition)||!sameRecord(fresh.next,preview.next))return s;
- const ids=new Set(fresh.ids);
- return {...s,tasks:s.tasks.map(t=>t.id===fresh.primaryId?fresh.next:ids.has(t.id)?{...t,deletedAt:at}:t)};
+ if(!fresh.next||fresh.issues.length||!sameRecord(fresh.expected,preview.expected)||!sameRecord(fresh.definition,preview.definition)||!sameRecord(fresh.next,preview.next))return s;
+ const ids=new Set(fresh.ids),merged=fresh.next;
+ return {...s,tasks:s.tasks.map(t=>t.id===fresh.primaryId?merged:ids.has(t.id)?{...t,deletedAt:at}:t)};
 }

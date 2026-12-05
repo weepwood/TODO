@@ -1,8 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {initialState} from '../src/core/domain.js';
-import {prepareTaskCapture,appendCapturedTask,captureProperties} from '../src/core/task-defaults.js';
-import {quickParse} from '../src/core/advanced.js';
+import {prepareTaskCapture,appendCapturedTask,captureProperties} from '../src/core/task-defaults.ts';
+import {quickParse} from '../src/core/advanced.ts';
 const today='2028-02-29',now=new Date(today+'T08:00:00');
 test('统一录入拒绝纯元数据，日期、清单默认值与预览一致',()=>{
  const data=initialState(),list=data.lists.find(l=>l.id==='work'),defaults={duration:45,priority:2,reminderTime:'10:00',date:'tomorrow'};
