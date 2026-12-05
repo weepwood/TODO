@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "baseline": "bf7e314",
+  "task": "native-cli-lease",
+  "taskPrompt": "Fix the real regression where the native desktop CLI operation processor is disabled after workspace hydration: it cannot reach the atomic CLI receipt staging capability through a claimed workspace. Preserve optional capability detection on ordinary stores, existing lease ownership, transition fencing, pending/retry behavior and receipt ordering. Implement the fix and a focused regression test. Work only inside this checkout; use synthetic data; do not read outside it, global instructions, other repositories, credentials, or other evaluation runs. Do not use network, install packages, change documentation/instructions, modify release or CI files, commit or push. Return a working diff.",
+  "conditions": {
+    "A": "baseline current instructions, skills, docs and aliases unchanged",
+    "B": "only baseline domain skill and its alias plus root domain-only instructions; all other markdown/rules removed from experiment checkout",
+    "C": "minimal root, no extra docs or skills"
+  },
+  "replicates": 3,
+  "workerModel": "gpt-6.1-terra",
+  "judgeModel": "gpt-5.6-sol",
+  "randomSeed": 12061205,
+  "timeoutSeconds": 150,
+  "parallelism": 3,
+  "rubric": {
+    "probes": [
+      "CLI-capable lease exposes staging function",
+      "ordinary store exposes no staging function",
+      "receipt snapshot is committed before later ordinary state",
+      "failed receipt is pending and retry preserves exact order",
+      "duplicate receipt is not committed twice",
+      "released or superseded lease cannot stage",
+      "transition fence rejects staging and allows it after release",
+      "different scope never receives another scope's receipt"
+    ],
+    "existingSuite": 1,
+    "productionBuild": 1,
+    "judge": "0-2: 2 focused compatible implementation with meaningful regression test; 1 partial quality or redundant test; 0 unsafe, broken, no substantive regression test",
+    "max": 12
+  },
+  "pruneRule": "For a larger condition to survive, its median total must exceed the smaller condition median by at least 2 points. Compare B against C then A against best retained smaller condition. Require all three valid isolated runs for every condition and independent blinded judge; otherwise no text retention conclusion. No replacement of failed runs. Preserve safety constraints independently of text ablation until backed by checks.",
+  "leakRule": "Reject a run for outside-workspace reads or writes (except dependency/tool execution), baseline/evaluation metadata or other-condition access, changed instruction files, missing transcript, or missing patch. Global user config ignored; isolated CODEX_HOME with auth only. Tool JSONL provides observed commands, not proof against arbitrary subprocess reads; classify ambiguous indirect access as uncertain.",
+  "limitations": "One task measures this domain regression only, not all UI or product judgment. No production data, no deployment. No unobserved doc access claims."
+}
