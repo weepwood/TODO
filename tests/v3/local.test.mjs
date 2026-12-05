@@ -454,3 +454,64 @@ test('organization query retains linked rows beyond directory cap and atomic bat
   assert.equal((await repo.find(first.id)).status,'completed');assert.equal((await repo.find(second.id)).status,'completed');
  }finally{store.destroy()}
 });
+
+test('module reads resolve exact-day habit and active focus outside first catalog page',async()=>{
+ const store=sqliteFixture(),scans=[];
+ try{
+  const instrument={transact:(s,m,fn)=>store.transact(s,m,tx=>fn({...tx,scan:(prefix,limit,after)=>{scans.push([prefix,limit]);return tx.scan(prefix,limit,after)}}))};
+  const repo=createV3Repository(instrument,scope);
+  const habits=Array.from({length:51},(_,i)=>({kind:'habit',id:id(100+i),workspaceId:w,revision:'1',name:'Habit '+i,mode:'binary',unit:'',target:1,archived:false}));
+  const checkin={kind:'checkin',id:id(200),workspaceId:w,revision:'1',habitId:habits[0].id,day:'2026-12-05',amount:1};
+  const sessions=Array.from({length:51},(_,i)=>({kind:'focus',id:id(300+i),workspaceId:w,revision:'1',ownerDeviceId:d,taskId:null,startedAt:at,endedAt:i===50?null:'2026-12-05T00:01:00.000Z',status:i===50?'running':'finished'}));
+  await repo.bootstrap({...initial,rows:[list,task,...habits,checkin,...sessions]});
+  scans.length=0;
+  const first=await repo.modulePage('habit','2026-12-05');
+  assert.equal(first.rows.length,50);assert.deepEqual(first.checkins,[checkin]);assert.ok(first.next);
+  assert.equal((await repo.modulePage('habit','2026-12-06')).checkins.length,0);
+  assert.equal((await repo.modulePage('habit','2026-12-05',first.next)).rows[0].id,habits[50].id);
+  const focus=await repo.modulePage('focus','2026-12-05');
+  assert.equal(focus.running.id,sessions[50].id);assert.ok(!focus.rows.some(r=>r.id===focus.running.id));
+  assert.ok(scans.every(([prefix,limit])=>prefix.startsWith('view-kind:')&&limit<=101));
+  await assert.rejects(repo.modulePage('habit','2026-02-30'),/invalid module query/);
+  await assert.rejects(repo.modulePage('habit','2026-12-05',sessions[0].id),/invalid page anchor/);
+  await repo.execute(op(1),{type:'habit.correct',id:checkin.id,baseRevision:'1',amount:0},at,'application',first.viewVersion);
+  await assert.rejects(repo.execute(op(2),{type:'focus.cancel',id:focus.running.id,baseRevision:'1',endedAt:at},at,'application',focus.viewVersion),/view-changed/);
+  assert.equal((await repo.modulePage('habit','2026-12-05')).checkins[0].amount,0);
+ }finally{store.destroy()}
+});
+test('task extensions preserve historical field values across lists and page boundaries',async()=>{
+ const store=sqliteFixture();try{
+  const repo=createV3Repository(store,scope),other={...list,id:id(9),name:'Other'};
+  const fields=Array.from({length:51},(_,i)=>({kind:'field',id:id(100+i),workspaceId:w,revision:'1',name:'Field '+i,fieldType:'text',listId:other.id,options:[],archived:false}));
+  const value={kind:'field-value',id:id(200),workspaceId:w,revision:'1',taskId:task.id,fieldId:fields[50].id,value:'Historical'};
+  const reminder={kind:'reminder',id:id(201),workspaceId:w,revision:'1',taskId:task.id,when:{kind:'floating',dateTime:'2026-12-05T09:00'},enabled:true};
+  const attachment={kind:'attachment',id:id(202),workspaceId:w,revision:'1',taskId:task.id,name:'proof.txt',size:5,sha256:'a'.repeat(64),archived:false};
+  await repo.bootstrap({...initial,rows:[list,other,task,...fields,value,reminder,attachment]});
+  const first=await repo.taskExtensions(task.id);
+  assert.equal(first.fields.length,0);assert.ok(first.nextField);
+  assert.deepEqual(first.reminders,[reminder]);assert.deepEqual(first.attachments,[attachment]);
+  const next=await repo.taskExtensions(task.id,undefined,first.nextField);
+  assert.deepEqual(next.fields,[fields[50]]);assert.deepEqual(next.values,[value]);
+  await assert.rejects(repo.execute(op(1),{type:'field-value.edit',id:value.id,baseRevision:'1',fieldRevision:'1',value:'wrong list'},at),/field-not-active/);
+  await repo.execute(op(2),{type:'reminder.edit',id:reminder.id,baseRevision:'1',when:reminder.when,enabled:false},at,'application',next.viewVersion);
+  assert.equal((await repo.taskExtensions(task.id)).reminders[0].enabled,false);
+ }finally{store.destroy()}
+});
+test('completion instance advancement respects series end and is atomic with successor',async()=>{
+ const {advanceCommand}=await import('../../src/features/tasks/v3/TaskExtensions.tsx');
+ const store=sqliteFixture();try{
+  const repo=createV3Repository(store,scope);
+  const series={kind:'series',id:id(90),workspaceId:w,revision:'1',listId:list.id,title:'Repeat',notes:'',priority:0,frequency:'completion',interval:2,startsOn:'2026-12-05',endsOn:'2026-12-09',archived:false};
+  const instance={...task,title:'Repeat',start:{kind:'date',date:'2026-12-05'},occurrence:{seriesId:series.id,day:'2026-12-05',ruleRevision:'1',mode:'completion',previousId:null,completedOn:null}};
+  await repo.bootstrap({...initial,rows:[list,series,instance]});
+  const ext=await repo.taskExtensions(instance.id);
+  const command=advanceCommand(ext,'2026-12-06',()=>id(91));assert.equal(command.nextId,id(91));
+  assert.equal(advanceCommand(ext,'2026-12-08',()=>id(91)).nextId,null);
+  assert.equal(advanceCommand({...ext,series:{...series,archived:true}},'2026-12-06',()=>id(91)).nextId,null);
+  store.failNext();await assert.rejects(repo.execute(op(1),command,at,'application',ext.viewVersion),/injected/);
+  assert.equal((await repo.find(instance.id)).status,'pending');assert.equal(await repo.find(id(91)),undefined);
+  await repo.execute(op(1),command,at,'application',ext.viewVersion);
+  const successor=await repo.find(id(91));assert.equal(successor.occurrence.day,'2026-12-08');assert.equal(successor.occurrence.previousId,instance.id);
+  assert.equal((await repo.find(instance.id)).status,'completed');
+ }finally{store.destroy()}
+});

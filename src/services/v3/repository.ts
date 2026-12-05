@@ -1,8 +1,9 @@
+import {civilDay} from '../../core/v3/recurrence.ts';
 import {validateTaskQuery,browseMatcher,BROWSE_BUDGET} from '../../core/v3/task-query.ts';
 import type {TaskPageQuery} from '../../core/v3/task-query.ts';
 export type {TaskPageQuery} from '../../core/v3/task-query.ts';
 import {canonical,counter,exact,nextCounter,uuid,validateCommand,validateCommit,validateOperation,validateRow,instant} from '../../core/v3/contracts.ts';
-import type {Bootstrap,Command,Commit,Cursor,DeviceId,EntityId,EntityRow,Operation,OperationId,Receipt,WorkspaceId,TaskFields,TaskRow,ListRow,ChecklistRow} from '../../core/v3/contracts.ts';
+import type {Bootstrap,Command,Commit,Cursor,DeviceId,EntityId,EntityRow,Operation,OperationId,Receipt,WorkspaceId,TaskFields,TaskRow,ListRow,ChecklistRow,SeriesRow,ReminderRow,FocusRow,CheckinRow,HabitRow,FieldRow,FieldValueRow,AttachmentRow} from '../../core/v3/contracts.ts';
 import {businessKey,requestedBusinessKey,walletContribution} from '../../core/v3/life-domain.ts';
 import {decide,relationshipError,commandTargets,multiEntityCommand} from '../../core/v3/task-domain.ts';
 import type {RecordStore,RecordTransaction} from './record-store.ts';
@@ -442,6 +443,40 @@ export function createV3Repository(store:RecordStore,identity:Identity){
   const related=await resolve([...new Set([...task.tagIds,...(task.sectionId?[task.sectionId]:[]),...(task.parentId?[task.parentId]:[]),...task.dependsOn])]);
   return {viewVersion:m.viewVersion,task,tags:tags.slice(0,100),sections:sections.slice(0,100).filter(r=>r.kind==='section'&&r.listId===task.listId),tagsTruncated:tags.length>100,sectionsTruncated:sections.length>100,nextTag:tags.length>100?tags[99].id:null,nextSection:sections.length>100?sections[99].id:null,related};
  });
+ // All module pages read their data and view fence in a single transaction.
+ // Explicit catalog kind and page anchor prevent unbounded workspace scans.
+ const modulePage=(kind:'habit'|'series'|'focus'|'reward'|'redemption'|'calendar'|'template'|'field',day:string,after?:EntityId)=>read(async t=>{
+  if(!['habit','series','focus','reward','redemption','calendar','template','field'].includes(kind)||!civilDay(day))throw Error('invalid module query');
+  const m=await meta(t),rows=await queryIndex(t,'view-kind:'+kind+':',51,after),page=rows.slice(0,50);
+  const lists=await queryIndex(t,'view-kind:list:',101);
+  const checkins:CheckinRow[]=[];
+  if(kind==='habit')for(const h of page){
+   if(h.kind!=='habit')throw Error('invalid habit index');
+   const id=await get<EntityId>(t,'view-business:checkin:'+h.id+':'+day);
+   if(id!==undefined){
+    const row=await get<EntityRow>(t,key('view:',id));validateRow(row,space);
+    if(row.kind!=='checkin'||row.habitId!==h.id||row.day!==day)throw Error('invalid checkin index');checkins.push(row);
+   }
+  }
+  const runningId=await get<EntityId>(t,'view-business:focus:running');let running:FocusRow|null=null;
+  if(runningId!==undefined){const r=await get<EntityRow>(t,key('view:',runningId));validateRow(r,space);if(r.kind!=='focus'||r.status!=='running')throw Error('invalid running focus index');running=r}
+  return {viewVersion:m.viewVersion,kind,day,rows:page,next:rows.length>50?page.at(-1)!.id:null,lists:lists.slice(0,100).filter((r):r is ListRow=>r.kind==='list'),listsTruncated:lists.length>100,checkins,running,deviceId:device,balance:await wallet(t)};
+ });
+ const taskExtensions=(id:EntityId,reminderAfter?:EntityId,fieldAfter?:EntityId,attachmentAfter?:EntityId)=>read(async t=>{
+  uuid(id,'entity');const m=await meta(t),task=await get<EntityRow>(t,key('view:',id));validateRow(task,space);if(task.kind!=='task')throw Error('invalid task detail');
+  let series:SeriesRow|null=null;
+  if(task.occurrence){const r=await get<EntityRow>(t,key('view:',task.occurrence.seriesId));validateRow(r,space);if(r.kind!=='series')throw Error('invalid series');series=r}
+  const reminders=await queryIndex(t,'view-child:'+id+':reminder:',51,reminderAfter);
+  const fields=await queryIndex(t,'view-kind:field:',51,fieldAfter);
+  const attachments=await queryIndex(t,'view-child:'+id+':attachment:',51,attachmentAfter);
+  const values:FieldValueRow[]=[];
+  for(const f of fields.slice(0,50)){
+   if(f.kind!=='field')throw Error('invalid field index');
+   const vid=await get<EntityId>(t,'view-business:field-value:'+task.id+':'+f.id);
+   if(vid!==undefined){const r=await get<EntityRow>(t,key('view:',vid));validateRow(r,space);if(r.kind!=='field-value'||r.taskId!==task.id||r.fieldId!==f.id)throw Error('invalid field value index');values.push(r)}
+  }
+  return {viewVersion:m.viewVersion,task,series,reminders:reminders.slice(0,50).filter((r):r is ReminderRow=>r.kind==='reminder'),nextReminder:reminders.length>50?reminders[49].id:null,fields:fields.slice(0,50).filter((r):r is FieldRow=>r.kind==='field'&&(r.listId===task.listId||values.some(v=>v.fieldId===r.id))),nextField:fields.length>50?fields[49].id:null,values,attachments:attachments.slice(0,50).filter((r):r is AttachmentRow=>r.kind==='attachment'),nextAttachment:attachments.length>50?attachments[49].id:null};
+ });
  const reorderContext=(listId:EntityId)=>read(async t=>{
   uuid(listId,'entity');const m=await meta(t),list=await get<EntityRow>(t,key('view:',listId));validateRow(list,space);if(list.kind!=='list')throw Error('invalid list');
   const rows=await readLifecyclePage(t,'view-active:'+listId+':',101);
@@ -526,5 +561,5 @@ export function createV3Repository(store:RecordStore,identity:Identity){
   }
   return result;
  });
- return {isInitialized,bootstrap,execute,nextPush,receiveReceipt,receiveCommit,find,list,listTasks,listCatalog,listChildren,listCheckins,listActiveTasks,listTrash,taskPage,taskWorkspace,taskDetail,taskOrganization,reorderContext,history,prepareUndoEdit,pointsBalance,captureStatus,status,syncState,discardRejected,conflicts};
+ return {isInitialized,bootstrap,execute,nextPush,receiveReceipt,receiveCommit,find,list,listTasks,listCatalog,listChildren,listCheckins,listActiveTasks,listTrash,taskPage,taskWorkspace,taskDetail,taskOrganization,taskExtensions,modulePage,reorderContext,history,prepareUndoEdit,pointsBalance,captureStatus,status,syncState,discardRejected,conflicts};
 }
