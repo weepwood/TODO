@@ -24,6 +24,14 @@ const catalogIndex=(row:EntityRow)=>['list','folder','tag','section','habit','fo
 const lifecycleIndex=(row:EntityRow)=>row.kind==='task'?(row.status==='deleted'?'view-trash:'+row.deletedAt+':'+row.id:'view-active:'+row.listId+':'+row.sortKey+':'+row.id):null;
 const viewIndex=(row:EntityRow)=>listIndex(row)??childIndex(row)??catalogIndex(row);
 function checkImmutable(old:EntityRow,row:EntityRow){
+ // Only a deleted ordinary task may disappear from an incremental image.
+ // Bootstrap can skip the intermediate delete, but cannot regress identity
+ // or turn a permanent tombstone back into an entity.
+ if(row.kind==='task-tombstone'&&old.kind==='task'){
+  if(old.occurrence!==null||BigInt(row.revision)<BigInt(old.revision)+(old.status==='deleted'?1n:2n))throw Error('invalid task retirement');
+  return;
+ }
+ if(old.kind==='task-tombstone'&&(row.kind!==old.kind||canonical(old)!==canonical(row)))throw Error('retired identity changed');
  if(old.kind!==row.kind||businessKey(old)!==businessKey(row)&&!(old.kind==='focus'&&row.kind==='focus'&&old.status==='running'&&row.status!=='running'))throw Error('immutable business identity changed');
  if(old.kind==='task'&&row.kind==='task'){
   const a=old.occurrence,b=row.occurrence;
@@ -172,7 +180,7 @@ async function rebuild(t:RecordTransaction,identity:Identity,m:Meta,changed:Enti
    const row=await get<EntityRow>(t,key('confirmed:',c.id));
    if(!row||p.receipt.entityRevision===null||BigInt(row.revision)<BigInt(p.receipt.entityRevision))throw Error('receipt not represented in confirmed state');
    if(multiEntityCommand(c)){
-    for(const r of p.predicted){const actual=await get<EntityRow>(t,key('confirmed:',r.id));if(!actual||actual.kind!==r.kind||BigInt(actual.revision)<BigInt(r.revision))throw Error('incomplete batch confirmation')}
+    for(const r of p.predicted){const actual=await get<EntityRow>(t,key('confirmed:',r.id));if(!actual||(actual.kind!==r.kind&&!(r.kind==='task'&&actual.kind==='task-tombstone'))||BigInt(actual.revision)<BigInt(r.revision))throw Error('incomplete batch confirmation')}
     for(const id of commandTargets(c))await t.remove(key('batch-lock:',id));
    }
    for(const r of p.predicted){await readPrediction(t,p,r);await t.remove(predictionKey(o.operationId,r.id))}
@@ -222,7 +230,7 @@ export function createV3Repository(store:RecordStore,identity:Identity){
    if(old&&cursor===old.cursor&&(rows.size!==prior.length||prior.some(([,r])=>canonical(rows.get(r.id)??null)!==canonical(r))))throw Error('divergent bootstrap');
    for(const [,r] of prior){
     const n=rows.get(r.id);
-    if(!n||n.kind!==r.kind||BigInt(n.revision)<BigInt(r.revision)||n.revision===r.revision&&canonical(n)!==canonical(r))throw Error('bootstrap loses confirmed data');
+    if(!n||(n.kind!==r.kind&&!(r.kind==='task'&&n.kind==='task-tombstone'))||BigInt(n.revision)<BigInt(r.revision)||n.revision===r.revision&&canonical(n)!==canonical(r))throw Error('bootstrap loses confirmed data');
     checkImmutable(r,n);
    }
    for(const [k] of await t.scan('confirmed:'))await t.remove(k);
@@ -307,7 +315,9 @@ export function createV3Repository(store:RecordStore,identity:Identity){
    const rows=new Map(commit.changes.map(r=>[r.id,r]));
    for(const row of commit.changes){
     const old=await get<EntityRow>(t,key('confirmed:',row.id));
-    if(old&&(old.kind!==row.kind||row.revision!==nextCounter(old.revision,'revision'))||!old&&row.revision!=='1')throw Error('invalid entity revision');
+    if(row.kind==='task-tombstone'){
+     if(old?.kind!=='task'||old.status!=='deleted'||old.occurrence!==null||row.revision!==nextCounter(old.revision,'revision'))throw Error('invalid task retirement');
+    }else if(old&&(old.kind!==row.kind||row.revision!==nextCounter(old.revision,'revision'))||!old&&row.revision!=='1')throw Error('invalid entity revision');
     if(old)checkImmutable(old,row);
     const context=new Map<EntityId,EntityRow>(rows);
     const refs=(r:EntityRow):EntityId[]=>r.kind==='task'?[r.listId,...(r.sectionId?[r.sectionId]:[]),...(r.parentId?[r.parentId]:[]),...r.tagIds,...r.dependsOn,...(r.occurrence?[r.occurrence.seriesId,...(r.occurrence.previousId?[r.occurrence.previousId]:[])]:[])]:r.kind==='list'?(r.folderId?[r.folderId]:[]):r.kind==='section'||r.kind==='series'||r.kind==='template'||r.kind==='field'?[r.listId]:r.kind==='field-value'?[r.taskId,r.fieldId]:r.kind==='checklist'||r.kind==='reminder'||r.kind==='attachment'?[r.taskId]:r.kind==='checkin'?[r.habitId]:r.kind==='focus'?(r.taskId?[r.taskId]:[]):r.kind==='redemption'?[r.rewardId]:[];
@@ -318,6 +328,14 @@ export function createV3Repository(store:RecordStore,identity:Identity){
      if(target){validateRow(target,space);context.set(id,target);queue.push(...refs(target))}
     }
     const issue=relationshipError(row,id=>context.get(id));if(issue)throw Error(issue);
+   }
+   const retired=new Set(commit.changes.filter(r=>r.kind==='task-tombstone').map(r=>r.id));
+   if(retired.size){
+    for(const [,prior] of await entries<EntityRow>(t,'confirmed:')){
+     const r=rows.get(prior.id)??prior;
+     const references=r.kind==='task'?[r.parentId,...r.dependsOn,r.occurrence?.previousId]:r.kind==='checklist'||r.kind==='reminder'||r.kind==='field-value'||r.kind==='attachment'||r.kind==='focus'?[r.taskId]:[];
+     if(references.some(id=>id!=null&&retired.has(id)))throw Error('retirement leaves live reference');
+    }
    }
    for(const row of commit.changes){const old=await get<EntityRow>(t,key('confirmed:',row.id));await updateBusiness(t,'confirmed-business:',old,row);await put(t,key('confirmed:',row.id),row)}
    m.cursor=commit.to;await rebuild(t,identity,m,commit.changes.map(r=>r.id));m.viewVersion=nextCounter(m.viewVersion,'cursor');await put(t,'meta',m);
@@ -422,7 +440,7 @@ export function createV3Repository(store:RecordStore,identity:Identity){
  });
  const taskDetail=(id:EntityId,checklistAfter?:EntityId)=>read(async t=>{
   uuid(id,'entity');const m=await meta(t);
-  const task=await get<EntityRow>(t,key('view:',id));if(task===undefined)return null;
+  const task=await get<EntityRow>(t,key('view:',id));if(task===undefined||task.kind==='task-tombstone')return null;
   validateRow(task,space);if(task.kind!=='task')throw Error('invalid task detail');
   const list=await get<EntityRow>(t,key('view:',task.listId));validateRow(list,space);if(list.kind!=='list')throw Error('invalid task list');
   const all=await queryIndex(t,'view-child:'+id+':checklist:',101,checklistAfter);
@@ -501,6 +519,27 @@ export function createV3Repository(store:RecordStore,identity:Identity){
   }
   return rows;
  });
+ const pruneConfirmedHistory=(through:Cursor,limit=100,after?:Cursor)=>write(async t=>{
+  const m=await meta(t);counter(through,'cursor');
+  if(!Number.isSafeInteger(limit)||limit<1||limit>500||BigInt(through)>BigInt(m.sequence))throw Error('invalid history retention request');
+  if(after!==undefined){counter(after,'cursor');if(BigInt(after)>BigInt(through))throw Error('invalid history retention anchor')}
+  let removed=0,examined=0,last:Cursor|null=null;
+  // Process a bounded prefix and preserve every conflict; callers paginate
+  // separately using the explicit after cursor in history().
+  for(const [k,raw] of await t.scan('history:',limit,after===undefined?undefined:'history:'+after.padStart(19,'0'))){
+   if(!/^history:[0-9]{19}$/.test(k))throw Error('invalid history sequence');
+   const seq=counter(BigInt(k.slice(8)).toString(),'cursor');if(BigInt(seq)>BigInt(through))break;
+   examined++;last=seq;const h=readHistory(raw);
+   if(h.outcome!=='confirmed')continue;
+   const identityRecord=await get<IdentityRecord|true>(t,key('identity:',h.operation.operationId));
+   const receipt=await get<Receipt>(t,key('finished:',h.operation.operationId));
+   if(!identityRecord||!receipt||canonical(receipt)!==canonical(h.receipt))throw Error('history evidence missing');
+   // Keep the idempotency fence and capture status, only remove history body.
+   await t.remove(k);removed++;
+  }
+  if(removed){m.viewVersion=nextCounter(m.viewVersion,'cursor');await put(t,'meta',m)}
+  return {removed,examined,last};
+ });
  const prepareUndoEdit=(sequence:Cursor)=>read(async t=>{
   counter(sequence,'cursor');const raw=await t.get('history:'+sequence.padStart(19,'0'));if(raw===undefined)throw Error('history not found');
   const h=readHistory(raw);
@@ -561,5 +600,5 @@ export function createV3Repository(store:RecordStore,identity:Identity){
   }
   return result;
  });
- return {isInitialized,bootstrap,execute,nextPush,receiveReceipt,receiveCommit,find,list,listTasks,listCatalog,listChildren,listCheckins,listActiveTasks,listTrash,taskPage,taskWorkspace,taskDetail,taskOrganization,taskExtensions,modulePage,reorderContext,history,prepareUndoEdit,pointsBalance,captureStatus,status,syncState,discardRejected,conflicts};
+ return {isInitialized,bootstrap,execute,nextPush,receiveReceipt,receiveCommit,find,list,listTasks,listCatalog,listChildren,listCheckins,listActiveTasks,listTrash,taskPage,taskWorkspace,taskDetail,taskOrganization,taskExtensions,modulePage,reorderContext,history,pruneConfirmedHistory,prepareUndoEdit,pointsBalance,captureStatus,status,syncState,discardRejected,conflicts};
 }

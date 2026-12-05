@@ -128,6 +128,7 @@ export function V3TaskWorkspace({app}:{app:V3Application}){
  const [reorder,setReorder]=useState<Awaited<ReturnType<V3Application['reorderContext']>>|null>(null);
  const [orderRows,setOrderRows]=useState<TaskRow[]>([]);
 
+ const [detailUnavailable,setDetailUnavailable]=useState(false);
  const gate=useRef(false),mounted=useRef(true),draftDirty=useRef(false);
  const onDirty=useRef((dirty:boolean)=>{draftDirty.current=dirty}).current;
  const permitDiscard=()=>!draftDirty.current||window.confirm('放弃尚未保存的任务编辑？');
@@ -143,8 +144,8 @@ export function V3TaskWorkspace({app}:{app:V3Application}){
   return()=>{active=false};
  },[app,query,tokens,catalogAnchors,version]);
  useEffect(()=>{
-  let active=true;if(!selected){setDetail(null);return}
-  app.taskDetail(selected,checklistAfter).then(d=>{if(active)setDetail(d)}).catch(e=>{if(active){setReadError(message(e))}});
+  let active=true;if(!selected){setDetail(null);setDetailUnavailable(false);return}
+  app.taskDetail(selected,checklistAfter).then(d=>{if(active){setDetailUnavailable(d===null);if(d)setDetail(d)}}).catch(e=>{if(active){setReadError(message(e))}});
   return()=>{active=false};
  },[app,selected,checklistAfter,version]);
  useEffect(()=>{
@@ -164,7 +165,7 @@ export function V3TaskWorkspace({app}:{app:V3Application}){
   finally{gate.current=false;if(mounted.current)setBusy(false)}
  };
  const choose=(q:TaskPageQuery)=>{setModule(null);setChecked([]);setReorder(null);setQuery(q);setTokens([null]);setSnapshot(null);setMobileNav(false)};
- const open=(id:EntityId,approved=false)=>{if(id===selected||gate.current&&!approved)return;if(!approved&&!permitDiscard())return;setSelected(id);setChecklistAfter(undefined);setDetail(null)};
+ const open=(id:EntityId,approved=false)=>{if(id===selected||gate.current&&!approved)return;if(!approved&&!permitDiscard())return;setSelected(id);setDetailUnavailable(false);setChecklistAfter(undefined);setDetail(null)};
  const addTask=(e:FormEvent)=>{e.preventDefault();const list=snapshot?.selectedList;if(!list||!snapshot||!title.trim()||!permitDiscard())return;const id=newEntityId();void run(()=>app.executeFromView({type:'task.create',id,listId:list.id,title:title.trim(),notes:'',priority:0},snapshot.viewVersion),()=>{setTitle('');setTokens([null]);open(id,true);setNotice('任务已保存到本机')})};
  const addList=(e:FormEvent)=>{e.preventDefault();if(!listName.trim())return;const id=newEntityId();void run(()=>app.execute({type:'list.create',id,name:listName.trim()}),()=>{setListName('');choose({kind:'list',listId:id})})};
  const activePage=snapshot?.page?.status==='ok'?snapshot.page:null;
@@ -201,6 +202,7 @@ export function V3TaskWorkspace({app}:{app:V3Application}){
   <main className="workspace">
    <header className="toolbar"><button className="icon-button mobile-menu" aria-label="打开清单" onClick={()=>setMobileNav(v=>!v)}><List size={19}/></button><span className="breadcrumb">任务 / {trash?'回收站':heading}</span><span className="grow"/><Button compact disabled={busy} onClick={()=>void run(()=>app.sync(),()=>setNotice('同步请求已完成，检查待处理状态'))}><RefreshCw size={14}/>同步</Button></header>
    <div className="task-content">
+    {detailUnavailable&&<div role="alert" className="v3-notice">所选任务已不可用（可能已永久删除）。详情仅供核对未提交草稿，禁止继续写入。</div>}
     {readError&&<div role="alert" className="v3-notice">读取失败：{explain(readError)}<Button disabled={busy} onClick={()=>{setTokens([null]);setChecklistAfter(undefined);refresh(v=>v+1)}}>重新读取</Button></div>}
     {error&&<div role="alert" className="v3-notice">{error}</div>}
     {notice&&<p role="status" className="v3-notice">{notice}</p>}
@@ -228,6 +230,6 @@ export function V3TaskWorkspace({app}:{app:V3Application}){
    </div>
    <footer aria-label="同步状态">{snapshot?'游标 '+snapshot.cursor+' · 待同步 '+snapshot.pendingCount+' 项':'尚未读取'}{snapshot?.rejection?' · 有冲突':''}{busy?' · 正在处理':''}</footer>
   </main>
-  {currentDetail&&<TaskEditor key={currentDetail.task.id} app={app} detail={currentDetail} lists={snapshot?.lists??[]} busy={busy||reading||!!readError} run={run} onClose={()=>{setSelected(null);setDetail(null)}} onChecklistPage={setChecklistAfter} onDirty={onDirty} onFilterTag={id=>{setSearch('');setPriority(null);choose({...browseQuery('all'),tagId:id})}}/>}
+  {currentDetail&&<TaskEditor key={currentDetail.task.id} app={app} detail={currentDetail} lists={snapshot?.lists??[]} busy={busy||reading||!!readError||detailUnavailable} run={run} onClose={()=>{setSelected(null);setDetailUnavailable(false);setDetail(null)}} onChecklistPage={setChecklistAfter} onDirty={onDirty} onFilterTag={id=>{setSearch('');setPriority(null);choose({...browseQuery('all'),tagId:id})}}/>}
  </div>;
 }

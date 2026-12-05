@@ -1,6 +1,6 @@
 // V3 Edge entry; schema provisioning and deployment are intentionally separate.
 import {createClient} from 'npm:@supabase/supabase-js@2.119.2';
-import {createSyncHandler,AccessDenied} from '../../../server/v3/handler.ts';
+import {createSyncHandler,AccessDenied,InvalidDatabaseRequest} from '../../../server/v3/handler.ts';
 import {createAttachmentHandler} from '../../../server/v3/attachment-handler.ts';
 import {readAttachmentBytes} from '../../../src/services/v3/attachment-binary.ts';
 import {ATTACHMENT_LIMIT} from '../../../src/core/v3/contracts.ts';
@@ -11,7 +11,7 @@ if(!url||!key)throw Error('server credentials unavailable');
 const client=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
 async function rpc<T>(actor:string,action:string,payload:unknown):Promise<T>{
  const {data,error}=await client.rpc('todo_v3_sync',{p_actor:actor,p_action:action,p_payload:payload});
- if(error){if(error.code==='42501')throw new AccessDenied('forbidden');throw Error('database request failed')}
+ if(error){if(error.code==='42501')throw new AccessDenied('forbidden');if(error.code==='22023')throw new InvalidDatabaseRequest('invalid request');throw Error('database request failed')}
  return data as T;
 }
 async function verify(token:string){

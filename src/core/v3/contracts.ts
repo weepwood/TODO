@@ -72,7 +72,8 @@ export function validFieldValue(field:FieldRow,v:FieldValue):boolean{
  }
 }
 const templateFields=(v:Record<string,unknown>)=>validText(v.name,200,true)&&validText(v.title,1000,true)&&validText(v.notes,100000)&&validPriority(v.priority)&&Number.isInteger(v.durationMinutes)&&Number(v.durationMinutes)>=1&&Number(v.durationMinutes)<=10080&&pointsValue(v.points);
-export type EntityRow=CalendarRow|TemplateRow|FieldRow|FieldValueRow|AttachmentRow|TaskRow|ListRow|CatalogRow|ChecklistRow|ReminderRow|HabitRow|CheckinRow|FocusRow|SeriesRow|RewardRow|RedemptionRow;
+export type TaskTombstone=BaseRow&{kind:'task-tombstone'};
+export type EntityRow=TaskTombstone|CalendarRow|TemplateRow|FieldRow|FieldValueRow|AttachmentRow|TaskRow|ListRow|CatalogRow|ChecklistRow|ReminderRow|HabitRow|CheckinRow|FocusRow|SeriesRow|RewardRow|RedemptionRow;
 export const pointsValue=(v:unknown):v is number=>typeof v==='number'&&Number.isInteger(v)&&Math.abs(v)<=99999;
 const positivePoints=(v:unknown):v is number=>pointsValue(v)&&v>0;
 export const quantityValue=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0&&v<=1000000000;
@@ -255,6 +256,7 @@ export function validateOperation(v:unknown):asserts v is Operation{
 export function validateRow(v:unknown,space:WorkspaceId):asserts v is EntityRow{
  if(!isRecord(v)||v.workspaceId!==space)throw Error('row scope mismatch');
  uuid(v.id,'entity');counter(v.revision,'revision');
+ if(v.kind==='task-tombstone'){if(!exact(v,['kind','id','workspaceId','revision'])||BigInt(v.revision as string)<3n)throw Error('invalid task tombstone');return}
  if(v.kind==='calendar'){
   if(!exact(v,['kind','id','workspaceId','revision','title','start','end','archived'])||!validText(v.title,1000,true)||typeof v.archived!=='boolean')throw Error('invalid calendar row');validateCalendarRange(v.start,v.end);return;
  }

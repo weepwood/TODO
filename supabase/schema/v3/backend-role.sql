@@ -5,6 +5,7 @@ GRANT USAGE ON SCHEMA todo_v3 TO todo_v3_backend;
 GRANT SELECT,INSERT,UPDATE ON todo_v3.workspaces TO todo_v3_backend;
 GRANT SELECT,INSERT ON todo_v3.members,todo_v3.devices TO todo_v3_backend;
 GRANT UPDATE(ack_cursor,revoked) ON todo_v3.devices TO todo_v3_backend;
+GRANT SELECT ON todo_v3.task_tombstones TO todo_v3_backend;
 GRANT SELECT,INSERT ON todo_v3.entity_ids,todo_v3.lists,todo_v3.receipts,todo_v3.commits TO todo_v3_backend;
 GRANT UPDATE ON todo_v3.lists TO todo_v3_backend;
 GRANT SELECT,INSERT,UPDATE ON todo_v3.folders,todo_v3.tags,todo_v3.sections,todo_v3.checklist_items,todo_v3.reminders TO todo_v3_backend;
@@ -36,8 +37,9 @@ CREATE POLICY backend_field_definitions ON todo_v3.field_definitions TO todo_v3_
 CREATE POLICY backend_field_values ON todo_v3.field_values TO todo_v3_backend USING(true) WITH CHECK(true);
 CREATE POLICY backend_attachment_manifests ON todo_v3.attachment_manifests TO todo_v3_backend USING(true) WITH CHECK(true);
 CREATE POLICY backend_tasks ON todo_v3.tasks TO todo_v3_backend USING(true) WITH CHECK(true);
+CREATE POLICY backend_tombstones ON todo_v3.task_tombstones TO todo_v3_backend USING(true);
 CREATE POLICY backend_receipts ON todo_v3.receipts TO todo_v3_backend USING(true) WITH CHECK(true);
 CREATE POLICY backend_commits ON todo_v3.commits TO todo_v3_backend USING(true) WITH CHECK(true);
 GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA todo_v3 TO todo_v3_backend;
-REVOKE EXECUTE ON FUNCTION todo_v3.compact(uuid,bigint) FROM todo_v3_backend;
+REVOKE EXECUTE ON FUNCTION todo_v3.compact(uuid,bigint),todo_v3.purge_task(uuid,uuid,bigint),todo_v3.redact_revoked_receipts(uuid,uuid,integer) FROM todo_v3_backend;
 COMMIT;

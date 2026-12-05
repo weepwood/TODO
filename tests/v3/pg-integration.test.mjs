@@ -12,7 +12,7 @@ import {createV3Transport,handshakeV3} from '../../src/services/v3/transport.ts'
 import {createSyncEngine} from '../../src/services/v3/sync-engine.ts';
 import {createAttachmentHandler} from '../../server/v3/attachment-handler.ts';
 import {createV3AttachmentTransport} from '../../src/services/v3/attachment-transport.ts';
-import {createSyncHandler,AccessDenied} from '../../server/v3/handler.ts';
+import {createSyncHandler,AccessDenied,InvalidDatabaseRequest} from '../../server/v3/handler.ts';
 import {sqliteFixture} from './sqlite-fixture.mjs';
 const w='10000000-0000-4000-8000-000000000001',other='10000000-0000-4000-8000-000000000002';
 const user=n=>'20000000-0000-4000-8000-'+String(n).padStart(12,'0');
@@ -24,7 +24,7 @@ const q=v=>"'"+String(v).replaceAll("'","''")+"'";
 function sql(statement,backend=false){
  // Hard fence: the runner supplies only a newly-created private Unix socket.
  if(!/^\/tmp\/todo-v3-pg-fixture\.[A-Za-z0-9]+\/socket$/.test(process.env.PGHOST??'')||process.env.PGPORT!=='55439'||process.env.PGDATABASE!=='postgres')throw Error('private V3 database required');
- try{return execFileSync('psql',['-X','-qAt','-v','ON_ERROR_STOP=1','-c',(backend?'SET ROLE todo_v3_backend; ':'')+statement],{encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim()}catch(e){if(/device or membership unauthorized|unknown workspace|permission denied|attachment unavailable/.test(String(e.stderr)))throw new AccessDenied('forbidden');throw Error(String(e.stderr))}
+ try{return execFileSync('psql',['-X','-qAt','-v','ON_ERROR_STOP=1','-v','VERBOSITY=verbose','-c',(backend?'SET ROLE todo_v3_backend; ':'')+statement],{encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim()}catch(e){if(/device or membership unauthorized|unknown workspace|permission denied|attachment unavailable/.test(String(e.stderr)))throw new AccessDenied('forbidden');if(/\b22023\b/.test(String(e.stderr)))throw new InvalidDatabaseRequest(String(e.stderr));throw Error(String(e.stderr))}
 }
 const pgJson=(statement)=>JSON.parse(sql(statement,true));
 const db={
@@ -789,6 +789,29 @@ test('real PostgreSQL, HTTP transport and five persistent SQLite devices converg
     authoritative=(await remote.bootstrap()).rows;assert.equal(authoritative.find(r=>r.id===id(n*100+20)).status,'finished');
     await page.getByRole('button',{name:'关闭详情',exact:true}).click();
     console.log('V3_REACT_BUSINESS_MODULES_OK '+engine.name());
+    // Maintenance retirement while another device holds a dirty editor:
+    // the list must converge, but the memory draft must not be silently lost.
+    await page.getByRole('button',{name:'UI Project',exact:true}).click();
+    await page.getByLabel('新任务名称').fill('Retire UI leaf');
+    await page.getByRole('button',{name:'创建任务',exact:true}).click();
+    await page.getByLabel('任务标题').waitFor();await syncUi();
+    const leaf=(await remote.bootstrap()).rows.find(r=>r.kind==='task'&&r.title==='Retire UI leaf');
+    assert.ok(leaf);
+    await page.getByLabel('任务标题').fill('Unsaved before retirement');
+    const removed=await remote.push({protocolVersion:1,...remoteScope,operationId:op(n*100+23),predecessor:null,command:{type:'task.delete',id:leaf.id,baseRevision:leaf.revision}});
+    assert.equal(removed.status,'accepted');
+    const retired=JSON.parse(sql('SELECT todo_v3.purge_task('+[uiSpace,leaf.id].map(q).join(',')+','+removed.entityRevision+')'));
+    assert.equal(retired.kind,'task-tombstone');
+    await syncUi();
+    await page.getByRole('alert').filter({hasText:'所选任务已不可用'}).waitFor();
+    assert.equal(await page.getByLabel('任务标题').inputValue(),'Unsaved before retirement');
+    assert.ok(await page.getByRole('button',{name:'保存任务',exact:true}).isDisabled());
+    assert.equal(await page.locator('.task-body').filter({hasText:'Retire UI leaf'}).count(),0);
+    page.once('dialog',d=>d.dismiss());await page.getByRole('button',{name:'关闭详情',exact:true}).click();
+    assert.equal(await page.getByLabel('任务标题').inputValue(),'Unsaved before retirement');
+    page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'关闭详情',exact:true}).click();
+    await page.getByLabel('任务标题').waitFor({state:'detached'});
+    console.log('V3_REACT_RETIREMENT_DRAFT_OK '+engine.name());
     // Once the first application closes, another tab can acquire its lease.
     await page.evaluate(()=>window.ui.close());const replacement=await context.newPage();await init(replacement);await mount(replacement);
     await replacement.getByRole('button',{name:'UI Project',exact:true}).waitFor();
@@ -882,6 +905,85 @@ test('real PostgreSQL, HTTP transport and five persistent SQLite devices converg
   sql('SELECT todo_v3.revoke_device('+[user(1),w,dev(1)].map(q).join(',')+',1,'+q(dev(7))+')',true);
   assert.equal(sql('SELECT todo_v3.compact('+q(w)+','+final.cursor+')'),final.cursor);
   const reset=await transports[0].pull('0',1);assert.equal(reset.status,'reset-required');
+  // Dedicated retention fixture. The SQL maintenance role is deliberately
+  // not the API-serving backend, and cannot be reached via the gateway.
+  {
+   const space='10000000-0000-4000-8000-000000000099';
+   const ids=[dev(101),dev(102),dev(103)],scopes=ids.map(deviceId=>({workspaceId:space,deviceId,generation:'1'}));
+   for(const deviceId of ids)await handshakeV3(url,{protocolVersion:1,workspaceId:space,deviceId,createWorkspace:true},async()=>'one');
+   const ts=scopes.map(s=>createV3Transport(url,s,async()=>'one'));
+   const listId=(await ts[0].bootstrap()).rows[0].id,leaf=id(10001),blocked=id(10002),child=id(10003),attach=id(10004),attachTask=id(10005);
+   const send=(n,command,i=0)=>ts[i].push({protocolVersion:1,...scopes[i],operationId:op(n),predecessor:null,command});
+   const create=(n,target,title)=>send(n,{type:'task.create',id:target,listId,title,notes:'sensitive fixture '+title,priority:0});
+   const purge=(target,revision,backend=false)=>JSON.parse(sql('SELECT todo_v3.purge_task('+[space,target].map(q).join(',')+','+revision+')',backend));
+   const redact=(target,limit,backend=false)=>Number(sql('SELECT todo_v3.redact_revoked_receipts('+[space,target].map(q).join(',')+','+limit+')',backend));
+   await create(10001,leaf,'Leaf');await create(10002,blocked,'With child');await create(10005,attachTask,'With attachment');
+   assert.throws(()=>purge(leaf,1),/invalid task retirement/);
+   assert.equal((await send(10003,{type:'checklist.create',id:child,taskId:blocked,text:'retained',sortKey:'7fffffffffffffff'})).status,'accepted');
+   assert.equal((await send(10004,{type:'attachment.create',id:attach,taskId:attachTask,name:'fixture.txt',size:1,sha256:'a'.repeat(64)})).status,'accepted');
+   await send(10006,{type:'task.delete',id:blocked,baseRevision:'1'});
+   await send(10007,{type:'task.delete',id:attachTask,baseRevision:'1'});
+   assert.throws(()=>purge(blocked,2),/blocked by references/);
+   assert.throws(()=>purge(attachTask,2),/blocked by references/);
+   const original=await ts[0].bootstrap();
+   const localStores=scopes.map(()=>sqliteFixture()),localRepos=localStores.map((s,i)=>createV3Repository(s,scopes[i]));
+   const localEngines=localRepos.map((r,i)=>createSyncEngine(r,ts[i]));
+   const backupStore=sqliteFixture(),backupRepo=createV3Repository(backupStore,scopes[0]);
+   try{
+    for(const r of localRepos)await r.bootstrap(original);
+    await backupRepo.bootstrap(original);
+    // One request reaches the server but the local device loses its reply.
+    const edit=await localRepos[1].execute(op(10008),{type:'task.edit',id:leaf,baseRevision:'1',patch:{title:'accepted before purge'}},iso);
+    const lost=await ts[1].push(edit);assert.equal(lost.status,'accepted');
+    // Another offline device retains unsent intent referencing the same ID.
+    const stale=await localRepos[2].execute(op(10009),{type:'task.edit',id:leaf,baseRevision:'1',patch:{notes:'offline intent'}},iso);
+    const del=await send(10010,{type:'task.delete',id:leaf,baseRevision:'2'});assert.equal(del.status,'accepted');assert.equal(del.entityRevision,'3');
+    assert.throws(()=>purge(leaf,2),/exact revision/);
+    assert.throws(()=>purge(leaf,3,true),/forbidden|permission denied/);
+    const headBefore=(await ts[0].bootstrap()).cursor;
+    // Fault before final publication rolls the physical deletion and tombstone back.
+    sql("CREATE FUNCTION todo_v3.fail_purge_fixture() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected purge failure'; END $$; CREATE TRIGGER fail_purge_fixture BEFORE INSERT ON todo_v3.task_tombstones FOR EACH ROW EXECUTE FUNCTION todo_v3.fail_purge_fixture()");
+    assert.throws(()=>purge(leaf,3),/injected purge failure/);
+    assert.equal((await ts[0].bootstrap()).cursor,headBefore);
+    assert.equal((await ts[0].bootstrap()).rows.find(r=>r.id===leaf).status,'deleted');
+    sql('DROP TRIGGER fail_purge_fixture ON todo_v3.task_tombstones; DROP FUNCTION todo_v3.fail_purge_fixture()');
+    const retired=purge(leaf,3),head=(await ts[0].bootstrap()).cursor;
+    assert.deepEqual(retired,{kind:'task-tombstone',id:leaf,workspaceId:space,revision:'4'});
+    assert.deepEqual(purge(leaf,3),retired);assert.equal((await ts[0].bootstrap()).cursor,head);
+    assert.equal(sql('SELECT count(*) FROM todo_v3.tasks WHERE workspace_id='+q(space)+' AND id='+q(leaf)),'0');
+    assert.equal(sql('SELECT count(*) FROM todo_v3.entity_ids WHERE workspace_id='+q(space)+' AND id='+q(leaf)),'1');
+    const frame=await ts[0].pull(headBefore,1);assert.deepEqual(frame.commits[0].changes,[retired]);
+    const directImage=await db.bootstrap(user(1),scopes[0]);assert.deepEqual(directImage.rows.find(r=>r.id===leaf),retired);
+    assert.equal((await send(10011,{type:'task.create',id:leaf,listId,title:'resurrection',notes:'',priority:0})).reason,'identity-reserved');
+    assert.equal((await send(10012,{type:'task.restore',id:leaf,baseRevision:'3'})).reason,'task-not-found');
+    // Lost receipt still valid after purge, and stale queued write is preserved
+    // in conflict history, never used to resurrect the content.
+    assert.deepEqual(await ts[1].push(edit),lost);
+    for(const e of localEngines)await e.sync();
+    assert.equal((await localRepos[1].status()).pending.length,0);
+    assert.equal((await localRepos[2].status()).pending[0].receipt.reason,'task-not-found');
+    await localRepos[2].discardRejected();
+    assert.equal((await localRepos[2].conflicts())[0].operation.operationId,stale.operationId);
+    for(const r of localRepos){assert.deepEqual(await r.find(leaf),retired);assert.ok(!(await r.listTrash()).some(t=>t.id===leaf))}
+    // A restored old local database receives a compacted-history bootstrap.
+    assert.equal(sql('SELECT todo_v3.compact('+q(space)+','+head+')'),head);
+    assert.equal((await ts[0].pull(original.cursor,1)).status,'reset-required');
+    await createSyncEngine(backupRepo,ts[0]).sync();assert.deepEqual(await backupRepo.find(leaf),retired);
+    // Receipt content is removed only after explicit irreversible retirement.
+    assert.throws(()=>redact(ids[1],10),/requires revoked device/);
+    assert.throws(()=>redact(ids[1],10,true),/forbidden|permission denied/);
+    await ts[0].revoke(ids[1]);assert.equal(redact(ids[1],1),1);assert.equal(redact(ids[1],1),0);
+    assert.equal(sql("SELECT request::text||receipt::text||coalesce(undo_patch::text,'NULL') FROM todo_v3.receipts WHERE workspace_id="+q(space)+' AND operation_id='+q(edit.operationId)),'{}{}NULL');
+    assert.equal(sql('SELECT receipts_redacted FROM todo_v3.devices WHERE workspace_id='+q(space)+' AND device_id='+q(ids[1])),'t');
+    assert.throws(()=>sql('UPDATE todo_v3.devices SET revoked=false WHERE workspace_id='+q(space)+' AND device_id='+q(ids[1])),/check constraint/);
+    await assert.rejects(ts[1].push(edit),/403/);
+    await assert.rejects(ts[2].push({...edit,...scopes[2]}),e=>e.status===400&&e.retryable===false);
+    const activeReceipt=await ts[0].push({protocolVersion:1,...scopes[0],operationId:op(10010),predecessor:null,command:{type:'task.delete',id:leaf,baseRevision:'2'}});
+    assert.deepEqual(activeReceipt,del);
+    assert.ok((await ts[0].bootstrap()).rows.some(r=>r.id===leaf&&r.kind==='task-tombstone'));
+    console.log('V3_RETENTION_TOMBSTONE_OK cursor='+head+' active receipts preserved');
+   }finally{for(const store of localStores)store.destroy();backupStore.destroy()}
+  }
   console.log('V3_PG_FIVE_DEVICE_OK cursor='+final.cursor+' rows='+final.rows.length);
  }finally{for(const b of browsers)await b.browser.close();for(const s of stores)s.destroy();await new Promise(r=>http.close(r))}
 });

@@ -17,6 +17,7 @@ CREATE TABLE todo_v3.devices(
  workspace_id uuid NOT NULL,
  device_id uuid NOT NULL, user_id uuid NOT NULL,
  generation bigint NOT NULL DEFAULT 1 CHECK(generation>0), revoked boolean NOT NULL DEFAULT false, ack_cursor bigint NOT NULL DEFAULT 0 CHECK(ack_cursor>=0),
+ receipts_redacted boolean NOT NULL DEFAULT false CHECK(NOT receipts_redacted OR revoked),
  PRIMARY KEY(workspace_id,device_id),
  FOREIGN KEY(workspace_id,user_id) REFERENCES todo_v3.members(workspace_id,user_id)
 );
@@ -213,6 +214,12 @@ CREATE TABLE todo_v3.attachment_manifests(
 );
 CREATE INDEX attachment_by_task ON todo_v3.attachment_manifests(workspace_id,task_id,id);
 CREATE INDEX fields_by_list ON todo_v3.field_definitions(workspace_id,list_id,id);
+-- Content-free permanent identity. Only maintenance can retire a task.
+CREATE TABLE todo_v3.task_tombstones(
+ workspace_id uuid NOT NULL,id uuid NOT NULL,kind text GENERATED ALWAYS AS ('task'::text) STORED,
+ revision bigint NOT NULL CHECK(revision>=3),PRIMARY KEY(workspace_id,id),
+ FOREIGN KEY(workspace_id,id,kind) REFERENCES todo_v3.entity_ids(workspace_id,id,kind)
+);
 CREATE TABLE todo_v3.receipts(
  workspace_id uuid NOT NULL,operation_id uuid NOT NULL,device_id uuid NOT NULL,
  generation bigint NOT NULL CHECK(generation>0),request jsonb NOT NULL,receipt jsonb NOT NULL,undo_patch jsonb,
@@ -250,6 +257,7 @@ ALTER TABLE todo_v3.templates ENABLE ROW LEVEL SECURITY;
 ALTER TABLE todo_v3.field_definitions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE todo_v3.field_values ENABLE ROW LEVEL SECURITY;
 ALTER TABLE todo_v3.attachment_manifests ENABLE ROW LEVEL SECURITY;
+ALTER TABLE todo_v3.task_tombstones ENABLE ROW LEVEL SECURITY;
 ALTER TABLE todo_v3.receipts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE todo_v3.commits ENABLE ROW LEVEL SECURITY;
 
@@ -996,6 +1004,7 @@ BEGIN
  SELECT coalesce(jsonb_agg(body ORDER BY id),'[]'::jsonb) INTO rows FROM (
  SELECT id,todo_v3.list_json(l) body FROM todo_v3.lists l WHERE workspace_id=w
  UNION ALL SELECT id,todo_v3.task_json(t) FROM todo_v3.tasks t WHERE workspace_id=w
+ UNION ALL SELECT id,jsonb_build_object('kind','task-tombstone','workspaceId',w,'id',id,'revision',revision::text) FROM todo_v3.task_tombstones WHERE workspace_id=w
  UNION ALL SELECT id,todo_v3.catalog_json(w,id) FROM todo_v3.entity_ids WHERE workspace_id=w AND kind IN('folder','tag','section')
  UNION ALL SELECT id,todo_v3.checklist_json(ck) FROM todo_v3.checklist_items ck WHERE workspace_id=w
  UNION ALL SELECT id,todo_v3.reminder_json(rem) FROM todo_v3.reminders rem WHERE workspace_id=w
@@ -1008,7 +1017,9 @@ DECLARE body jsonb;
 BEGIN
  CASE k
  WHEN 'list' THEN SELECT todo_v3.list_json(l) INTO body FROM todo_v3.lists l WHERE l.workspace_id=w AND l.id=target;
- WHEN 'task' THEN SELECT todo_v3.task_json(t) INTO body FROM todo_v3.tasks t WHERE t.workspace_id=w AND t.id=target;
+ WHEN 'task' THEN
+  SELECT todo_v3.task_json(t) INTO body FROM todo_v3.tasks t WHERE t.workspace_id=w AND t.id=target;
+  IF body IS NULL THEN SELECT jsonb_build_object('kind','task-tombstone','workspaceId',w,'id',id,'revision',revision::text) INTO body FROM todo_v3.task_tombstones WHERE workspace_id=w AND id=target;END IF;
  WHEN 'checklist' THEN SELECT todo_v3.checklist_json(c) INTO body FROM todo_v3.checklist_items c WHERE c.workspace_id=w AND c.id=target;
  WHEN 'reminder' THEN SELECT todo_v3.reminder_json(r) INTO body FROM todo_v3.reminders r WHERE r.workspace_id=w AND r.id=target;
  ELSE
@@ -1102,6 +1113,52 @@ BEGIN
  SELECT greatest(f,least(through_cursor,coalesce(min(ack_cursor),h))) INTO cut FROM todo_v3.devices WHERE workspace_id=w AND NOT revoked;
  DELETE FROM todo_v3.commits WHERE workspace_id=w AND cursor<=cut;
  UPDATE todo_v3.workspaces SET floor=cut WHERE id=w;RETURN cut;
+END $$;
+-- Explicit owner-only maintenance. No automatic cascade or storage delete.
+-- A content-free marker is synchronized using the ordinary commit protocol.
+CREATE FUNCTION todo_v3.purge_task(w uuid,target uuid,expected_revision bigint) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
+DECLARE h bigint;r todo_v3.tasks%ROWTYPE;retired bigint;body jsonb;
+BEGIN
+ SELECT head INTO h FROM todo_v3.workspaces WHERE id=w FOR UPDATE;
+ IF NOT FOUND OR target IS NULL OR expected_revision IS NULL OR expected_revision<2 THEN RAISE EXCEPTION 'invalid task retirement';END IF;
+ SELECT revision INTO retired FROM todo_v3.task_tombstones WHERE workspace_id=w AND id=target;
+ IF FOUND THEN
+  IF retired-1<>expected_revision THEN RAISE EXCEPTION 'retirement revision conflict';END IF;
+  RETURN jsonb_build_object('kind','task-tombstone','workspaceId',w,'id',target,'revision',retired::text);
+ END IF;
+ SELECT * INTO r FROM todo_v3.tasks WHERE workspace_id=w AND id=target;
+ IF NOT FOUND OR r.status<>'deleted' OR r.revision<>expected_revision THEN RAISE EXCEPTION 'retirement requires deleted task at exact revision';END IF;
+ IF r.series_id IS NOT NULL OR EXISTS(SELECT 1 FROM todo_v3.tasks WHERE workspace_id=w AND (parent_id=target OR previous_id=target))
+ OR EXISTS(SELECT 1 FROM todo_v3.task_dependencies WHERE workspace_id=w AND dependency_id=target)
+ OR EXISTS(SELECT 1 FROM todo_v3.checklist_items WHERE workspace_id=w AND task_id=target)
+ OR EXISTS(SELECT 1 FROM todo_v3.reminders WHERE workspace_id=w AND task_id=target)
+ OR EXISTS(SELECT 1 FROM todo_v3.field_values WHERE workspace_id=w AND task_id=target)
+ OR EXISTS(SELECT 1 FROM todo_v3.attachment_manifests WHERE workspace_id=w AND task_id=target)
+ OR EXISTS(SELECT 1 FROM todo_v3.focus_sessions WHERE workspace_id=w AND task_id=target)
+ THEN RAISE EXCEPTION 'retirement blocked by references or retained children';END IF;
+ retired:=r.revision+1;
+ DELETE FROM todo_v3.task_tags WHERE workspace_id=w AND task_id=target;
+ DELETE FROM todo_v3.task_dependencies WHERE workspace_id=w AND task_id=target;
+ DELETE FROM todo_v3.tasks WHERE workspace_id=w AND id=target;
+ INSERT INTO todo_v3.task_tombstones(workspace_id,id,revision) VALUES(w,target,retired);
+ body:=jsonb_build_object('kind','task-tombstone','workspaceId',w,'id',target,'revision',retired::text);
+ h:=h+1;UPDATE todo_v3.workspaces SET head=h WHERE id=w;
+ INSERT INTO todo_v3.commits VALUES(w,h,jsonb_build_array(body));
+ RETURN body;
+END $$;
+-- Only irreversibly revoked device receipts can be redacted. The original
+-- operation identity is permanently reserved. Active-device predecessors
+-- and idempotent exact retries must keep their original evidence.
+CREATE FUNCTION todo_v3.redact_revoked_receipts(w uuid,target uuid,batch_limit integer) RETURNS integer LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
+DECLARE n integer;
+BEGIN
+ PERFORM 1 FROM todo_v3.workspaces WHERE id=w FOR UPDATE;
+ IF NOT FOUND OR batch_limit IS NULL OR batch_limit NOT BETWEEN 1 AND 1000 THEN RAISE EXCEPTION 'invalid receipt retention request';END IF;
+ IF NOT EXISTS(SELECT 1 FROM todo_v3.devices WHERE workspace_id=w AND device_id=target AND revoked) THEN RAISE EXCEPTION 'receipt retention requires revoked device';END IF;
+ UPDATE todo_v3.devices SET receipts_redacted=true WHERE workspace_id=w AND device_id=target;
+ WITH chosen AS (SELECT operation_id FROM todo_v3.receipts WHERE workspace_id=w AND device_id=target AND request<>'{}'::jsonb ORDER BY operation_id LIMIT batch_limit)
+ UPDATE todo_v3.receipts r SET request='{}'::jsonb,receipt='{}'::jsonb,undo_patch=NULL FROM chosen WHERE r.workspace_id=w AND r.operation_id=chosen.operation_id;
+ GET DIAGNOSTICS n=ROW_COUNT;RETURN n;
 END $$;
 -- File transfers use the same actor/device/generation fence as sync. No
 -- client can supply an object key; only active authorized manifests are returned.

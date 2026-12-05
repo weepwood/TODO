@@ -14,6 +14,7 @@ export interface SyncDatabase{
  ack(actor:string,scope:Scope,cursor:Cursor):Promise<void>;
 }
 export class AccessDenied extends Error{}
+export class InvalidDatabaseRequest extends Error{}
 export function createSyncHandler(db:SyncDatabase,verify:(token:string)=>Promise<string|null>){
  const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{'content-type':'application/json','cache-control':'no-store'}});
  return async(req:Request):Promise<Response>=>{
@@ -64,6 +65,6 @@ export function createSyncHandler(db:SyncDatabase,verify:(token:string)=>Promise
     call=()=>db.pull(actor,scope,cursor,limit);
    }else return json({error:'not-found'},404)
   }catch{return json({error:'invalid-request'},400)}
-  try{return json(await call())}catch(e){return e instanceof AccessDenied?json({error:'forbidden'},403):json({error:'sync-unavailable'},503)}
+  try{return json(await call())}catch(e){return e instanceof AccessDenied?json({error:'forbidden'},403):e instanceof InvalidDatabaseRequest?json({error:'invalid-request'},400):json({error:'sync-unavailable'},503)}
  };
 }

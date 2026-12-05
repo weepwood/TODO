@@ -515,3 +515,62 @@ test('completion instance advancement respects series end and is atomic with suc
   assert.equal((await repo.find(instance.id)).status,'completed');
  }finally{store.destroy()}
 });
+
+test('permanent retirement replaces deleted task with content-free identity, fences resurrection and survives restart',()=>use(async(repo,store)=>{
+ const deleted={...task,status:'deleted',revision:'2',deletedAt:at};
+ const marker={kind:'task-tombstone',id:task.id,workspaceId:w,revision:'3'};
+ await assert.rejects(repo.receiveCommit({workspaceId:w,from:'0',to:'1',changes:[marker]}),/invalid task retirement/);
+ await repo.receiveCommit({workspaceId:w,from:'0',to:'1',changes:[deleted]});
+ assert.equal((await repo.listTrash()).length,1);
+ store.failNext();await assert.rejects(repo.receiveCommit({workspaceId:w,from:'1',to:'2',changes:[marker]}),/injected/);
+ assert.deepEqual(await repo.find(task.id),deleted);
+ await repo.receiveCommit({workspaceId:w,from:'1',to:'2',changes:[marker]});
+ assert.deepEqual(await repo.find(task.id),marker);
+ assert.deepEqual(await repo.listTrash(),[]);assert.equal(await repo.taskDetail(task.id),null);
+ await assert.rejects(repo.execute(op(1),{type:'task.create',id:task.id,listId:list.id,title:'reuse',notes:'',priority:0},at),/identity-reserved/);
+ await assert.rejects(repo.execute(op(2),{type:'task.restore',id:task.id,baseRevision:'3'},at),/task-not-found/);
+ await assert.rejects(repo.receiveCommit({workspaceId:w,from:'2',to:'3',changes:[{...task,revision:'4'}]}),/invalid entity revision/);
+ await assert.rejects(repo.bootstrap({workspaceId:w,cursor:'3',rows:[list]}),/bootstrap loses confirmed data/);
+ store.close();store.reopen();assert.deepEqual(await repo.find(task.id),marker);
+ await repo.bootstrap({workspaceId:w,cursor:'3',rows:[list,marker]});
+ assert.deepEqual(await repo.find(task.id),marker);
+}));
+test('retirement cannot orphan a dependent or child, and bootstrap may skip the intermediate deletion only with a higher revision',async()=>{
+ const store=sqliteFixture();try{
+  const repo=createV3Repository(store,scope),deleted={...task,status:'deleted',revision:'2',deletedAt:at};
+  const other={...task,id:id(3),dependsOn:[task.id]},marker={kind:'task-tombstone',id:task.id,workspaceId:w,revision:'3'};
+  await repo.bootstrap({...initial,rows:[list,deleted,other]});
+  await assert.rejects(repo.receiveCommit({workspaceId:w,from:'0',to:'1',changes:[marker]}),/retirement leaves live reference/);
+  assert.equal((await repo.status()).cursor,'0');assert.deepEqual(await repo.find(task.id),deleted);
+  await assert.rejects(repo.bootstrap({workspaceId:w,cursor:'1',rows:[list,marker,other]}),/task-link-not-found/);
+  await repo.receiveCommit({workspaceId:w,from:'0',to:'1',changes:[{...other,revision:'2',dependsOn:[]}]});
+  await repo.receiveCommit({workspaceId:w,from:'1',to:'2',changes:[marker]});
+  assert.deepEqual(await repo.find(task.id),marker);
+ }finally{store.destroy()}
+ const stale=sqliteFixture();try{
+  const repo=createV3Repository(stale,scope);await repo.bootstrap(initial);
+  const marker={kind:'task-tombstone',id:task.id,workspaceId:w,revision:'3'};
+  await assert.rejects(repo.bootstrap({workspaceId:w,cursor:'1',rows:[list,{...marker,revision:'2'}]}),/invalid task tombstone/);
+  await repo.bootstrap({workspaceId:w,cursor:'2',rows:[list,marker]});
+  assert.deepEqual(await repo.find(task.id),marker);assert.deepEqual(await repo.listActiveTasks(list.id),[]);
+ }finally{stale.destroy()}
+});
+test('local retention removes only confirmed history bodies, keeps conflict, capture and idempotency evidence',()=>use(async(repo,store)=>{
+ const capture=await repo.execute(op(1),{type:'task.edit',id:task.id,baseRevision:'1',patch:{title:'First'}},at,'capture');
+ await repo.receiveReceipt(ack(capture,'1','2'));await repo.receiveCommit({workspaceId:w,from:'0',to:'1',changes:[{...task,revision:'2',title:'First'}]});
+ const second=await repo.execute(op(2),{type:'task.edit',id:task.id,baseRevision:'2',patch:{title:'Conflict'}},at);
+ await repo.receiveReceipt({...ack(second,'1','2'),status:'conflict',entityRevision:null,reason:'field-conflict'});await repo.discardRejected();
+ const third=await repo.execute(op(3),{type:'task.edit',id:task.id,baseRevision:'2',patch:{title:'Third'}},at);
+ await repo.receiveReceipt(ack(third,'2','3'));await repo.receiveCommit({workspaceId:w,from:'1',to:'2',changes:[{...task,revision:'3',title:'Third'}]});
+ const fourth=await repo.execute(op(4),{type:'task.edit',id:task.id,baseRevision:'3',patch:{title:'Queued'}},at);
+ store.failNext();await assert.rejects(repo.pruneConfirmedHistory('3',2),/injected/);
+ assert.equal((await repo.history()).length,3);
+ const a=await repo.pruneConfirmedHistory('3',2);assert.deepEqual(a,{removed:1,examined:2,last:'2'});
+ const b=await repo.pruneConfirmedHistory('3',2,a.last);assert.deepEqual(b,{removed:1,examined:1,last:'3'});
+ assert.equal((await repo.history()).length,1);assert.equal((await repo.history())[0].outcome,'conflict');
+ assert.equal((await repo.conflicts()).length,1);assert.equal((await repo.captureStatus(op(1))).phase,'confirmed');
+ assert.deepEqual(await repo.execute(op(1),capture.command,at,'capture'),capture);
+ assert.deepEqual(await repo.nextPush(),fourth);
+ await assert.rejects(repo.prepareUndoEdit('3'),/history not found/);
+ await assert.rejects(repo.execute(op(3),third.command,at),/operation identity already used/);
+}));
