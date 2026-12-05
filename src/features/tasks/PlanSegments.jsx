@@ -3,7 +3,7 @@ import {DateControl} from '../../components/DatePicker.jsx';
 import {TimeControl} from '../../components/TimeControl.jsx';
 import {NumberField,ActionButton} from '../../ui.jsx';
 import {id,dayKey} from '../../core/domain.js';
-import {validPlanSegments} from '../../core/plan-block.js';
+import {validPlanSegments} from '../../core/plan-block.ts';
 export function PlanSegments({task,patch,locked}){
  const [draft,setDraft]=useState(null),[expected,setExpected]=useState(null);
  const rows=task.planSegments||[],disabled=locked||task.planLocked;

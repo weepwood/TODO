@@ -1,7 +1,7 @@
 import {nextSlot} from './advanced.js';
 import {calendarBusy} from './productivity.js';
-import {blockMinutes} from './plan-block.js';
-import {deadlineInRange} from './deadline.js';
+import {blockMinutes} from './plan-block.ts';
+import {deadlineInRange} from './deadline.ts';
 import {id,validDate,validTime,shiftDay,dayKey} from './domain.js';
 export const RULE_KEY='todo-workflow-rules-v1';
 const conditions=['capacity-tight','due-today','due-overdue','due-next7','overdue','unscheduled','today','any','high','unblocked','doing','todo'];

@@ -1,6 +1,6 @@
-import {periodLabel} from './task-period.js';
-import {relativeAnchorLabels} from './relative-reminders.js';
-import {monthlyRuleLabel} from './monthly-recurrence.js';
+import {periodLabel} from './task-period.ts';
+import {relativeAnchorLabels} from './relative-reminders.ts';
+import {monthlyRuleLabel} from './monthly-recurrence.ts';
 // Bounded task-owned activity metadata. Never store note bodies, URLs or file names.
 // IDs and timestamps are supplied by the caller, not generated inside a reducer.
 export const ACTIVITY_LIMIT=300;

@@ -5,9 +5,9 @@ import {executionPlan,planningWindows,calendarBusy,validPlanningWeek,validWorkHo
 import {readWeek,previewWeekReflow,applyWeekReflow} from './weekly-planner.js';
 import {previewReflow,applyReflow} from './planner-interaction.js';
 import {taskConflicts,blockers} from './advanced.js';
-import {deadlineEnd} from './deadline.js';
-import {blockMinutes,expandPlanBlocks} from './plan-block.js';
-import {blockInterval} from './time-intervals.js';
+import {deadlineEnd} from './deadline.ts';
+import {blockMinutes,expandPlanBlocks} from './plan-block.ts';
+import {blockInterval} from './time-intervals.ts';
 import {planningEvidence,durationDiagnostics} from './duration-forecast.js';
 import {focusSecondsByTask} from './pomodoro-planner.js';
 import {buildReview,reviewPeriod} from './task-review.js';

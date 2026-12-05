@@ -1,4 +1,4 @@
-import {blockMinutes} from './plan-block.js';
+import {blockMinutes} from './plan-block.ts';
 import {newTask,shiftDay,validDate,validTime} from './domain.js';
 import {taskConflicts,quickParse} from './advanced.js';
 import {validPoints} from './points.ts';

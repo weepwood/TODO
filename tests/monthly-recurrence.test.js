@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {nextComplexMonth,validMonthlyRule,hasComplexRecurrence} from '../src/core/monthly-recurrence.js';
+import {nextComplexMonth,validMonthlyRule,hasComplexRecurrence} from '../src/core/monthly-recurrence.ts';
 import {initialState,newTask,completeTask,reconcile,migrateState,reopenTask} from '../src/core/domain.js';
 import {calendarProjection} from '../src/core/calendar-projection.js';
-import {seriesControl} from '../src/core/series-control.js';
+import {seriesControl} from '../src/core/series-control.ts';
 import {assertCloudCapacity} from '../src/services/sync-durability.js';
-import {scheduleChanges,scheduleSnapshot} from '../src/core/task-schedule.js';
+import {scheduleChanges,scheduleSnapshot} from '../src/core/task-schedule.ts';
 const last=ordinal=>({mode:'last-day',ordinal});
 const weekday=(ordinal,weekday)=>({mode:'weekday',ordinal,weekday});
 const task=(date,monthlyRule,fields={})=>({...newTask('复杂月度','inbox',date),repeat:'monthly-rule',monthlyRule,...fields});

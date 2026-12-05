@@ -19,7 +19,7 @@ export const SPECIAL={
  pressure:group('ui-performance-baseline ui-search-lifecycle ui-workspace-lifecycle ui-sustained-session ui-rc-retainers'),
 };
 const doc=p=>/^(?:README|CHANGELOG|AGENTS|CLAUDE|DESIGN|ANDROID|RELEASE)\.md$/.test(p)||/^docs\/[\w./-]+\.md$/.test(p);
-const unit=p=>/^tests\/[\w-]+\.test\.js$/.test(p);
+const unit=p=>/^tests\/[\w-]+\.test\.(?:js|ts)$/.test(p)||/^tests\/types\/[\w./-]+\.ts$/.test(p);
 export function parseNameStatus(raw){
  const parts=raw.split('\0');if(parts.at(-1)==='')parts.pop();
  const result=[];

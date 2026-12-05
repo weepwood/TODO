@@ -1,4 +1,4 @@
-import {deadlineInRange} from './deadline.js';
+import {deadlineInRange} from './deadline.ts';
 import {dayKey,shiftDay} from './domain.js';
 export const SMART_KEY='todo-smart-lists-v1';
 export const DEADLINE_SMART_KEY='todo-deadline-smart-lists-v1';

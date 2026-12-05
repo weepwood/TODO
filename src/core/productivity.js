@@ -1,8 +1,8 @@
-import {blockInterval,busyRanges,elapsedWindow,representableStart} from './time-intervals.js';
+import {blockInterval,busyRanges,elapsedWindow,representableStart} from './time-intervals.ts';
 import {shiftDay,validDate,civilWeekday} from './domain.js';
-import {blockMinutes,expandPlanBlocks} from './plan-block.js';
-import {seriesSafetyKeys} from './series-control.js';
-import {deadlineEnd} from './deadline.js';
+import {blockMinutes,expandPlanBlocks} from './plan-block.ts';
+import {seriesSafetyKeys} from './series-control.ts';
+import {deadlineEnd} from './deadline.ts';
 import {focusSecondsByTask} from './pomodoro-planner.js';
 import {blockers} from './advanced.js';
 // Same candidate scope for the list, preview and commit.

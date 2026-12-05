@@ -1,13 +1,13 @@
 import {CALENDAR_DISPLAY_KEY,CALENDAR_LAYER_COLORS,readCalendarDisplay,normalizeCalendarDisplay,applyCalendarDisplay,calendarLegendItems} from './core/calendar-display.js';
 import {CalendarDisplaySettings,CalendarLayerLegend} from './components/CalendarDisplaySettings.jsx';
 import {CALENDAR_LAYERS,CALENDAR_LAYERS_KEY,readCalendarLayers,normalizeCalendarLayers,calendarLayerKind,calendarHistoryEvents} from './core/calendar-layers.js';
-import {periodEvents} from './core/task-period.js';
+import {periodEvents} from './core/task-period.ts';
 import {CalendarYear} from './components/CalendarYear.jsx';
 import {calendarProjection,calendarEventMatches} from './core/calendar-projection.js';
 import {SmartSelect,SelectOption} from './components/SmartSelect.jsx';
 import './calendar-productivity.css';
 import {uniqueWallInstant} from './core/wall-time.ts';
-import {blockMinutes,expandPlanBlocks,planBlockSnapshot} from './core/plan-block.js';
+import {blockMinutes,expandPlanBlocks,planBlockSnapshot} from './core/plan-block.ts';
 import {eventColor} from './core/workspace-visual.js';
 import {SearchField,Segmented,CheckInput} from "./design-system/Controls.jsx";
 import {TimeControl} from './components/TimeControl.jsx';

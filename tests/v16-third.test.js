@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {initialState,newTask} from '../src/core/domain.js';
 import {defaultWeek,saveWeek,readWeek,previewWeekReflow,applyWeekReflow,elapsedBudget} from '../src/core/weekly-planner.js';
-import {previewSeriesBatch,applySeriesBatch} from '../src/core/series-control.js';
+import {previewSeriesBatch,applySeriesBatch} from '../src/core/series-control.ts';
 import {saveMode,exportModes,previewModeImport,applyModeImport,readModes} from '../src/core/workspace-modes.js';
 import {saveNoteDraft,noteDraftKey} from '../src/core/professional-workflow.js';
 import {listDrafts,removeDraft} from '../src/core/draft-directory.js';
@@ -29,7 +29,7 @@ test('工作周跨休息日重排，固定/截止/过期预览保护',()=>{
 });
 test('夏令时真实时区子进程：缺失/重复时刻，经过分钟，外部第二个重复小时',()=>{
  const code=`import assert from 'node:assert/strict';
- import {uniqueWallInstant,elapsedWindow,busyRanges} from './src/core/time-intervals.js';
+ import {uniqueWallInstant,elapsedWindow,busyRanges} from './src/core/time-intervals.ts';
  import {calendarBusy,executionPlan} from './src/core/productivity.js';
  import {nextSlot,taskConflicts} from './src/core/advanced.js';
  import {newTask} from './src/core/domain.js';

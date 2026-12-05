@@ -1,13 +1,13 @@
 import {hasCustomFields} from '../core/task-custom-fields.js';
-import {hasTaskPeriods} from '../core/task-period.js';
+import {hasTaskPeriods} from '../core/task-period.ts';
 import {hasCustomStatuses} from '../core/task-status.js';
-import {hasManualProgress} from '../core/task-progress.js';
+import {hasManualProgress} from '../core/task-progress.ts';
 import {hasHabitFocus} from '../core/habit-focus.js';
 import {hasHabitLifecycle} from '../core/habit-lifecycle.js';
 import {hasHabitRhythm} from '../core/habit-rhythm.js';
 import {hasQuantityHabits} from '../core/habit-quantity.js';
-import {hasRelativeReminders} from '../core/relative-reminders.js';
-import {hasComplexRecurrence} from '../core/monthly-recurrence.js';
+import {hasRelativeReminders} from '../core/relative-reminders.ts';
+import {hasComplexRecurrence} from '../core/monthly-recurrence.ts';
 import {STORAGE_KEY} from '../core/domain.js';
 export const CLOUD_WORKSPACE_MAX_BYTES=3500000;
 export function assertCloudCapacity(state){

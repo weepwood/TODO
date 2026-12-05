@@ -1,7 +1,7 @@
 import React,{useState} from 'react';
 import {PropertyPopover} from '../../components/EditableProperty.jsx';
 import {ReminderFields,RecurrenceFields} from '../../task-fields.jsx';
-import {scheduleSnapshot,scheduleChanges,reminderBefore} from '../../core/task-schedule.js';
+import {scheduleSnapshot,scheduleChanges,reminderBefore} from '../../core/task-schedule.ts';
 
 export function ScheduleProperty({kind,task,patch,seriesLocked,value}){
  const label=kind==='reminder'?'提醒':'重复';

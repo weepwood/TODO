@@ -1,51 +1,36 @@
 import {validInstant} from './wall-time.ts';
 import {taskFieldsQA,hasCustomFields,validFieldDefinitions,validCustomValues} from './task-custom-fields.js';
-import {taskPeriodQA,hasTaskPeriods,validTaskPeriod,repeatTaskPeriod} from './task-period.js';
+import {taskPeriodQA,hasTaskPeriods,validTaskPeriod,repeatTaskPeriod} from './task-period.ts';
 import {taskStatusQA,hasCustomStatuses,validStatusConfig,validCustomStage} from './task-status.js';
-import {taskProgressQA,hasManualProgress,validManualProgress,resetProgress} from './task-progress.js';
+import {taskProgressQA,hasManualProgress,validManualProgress,resetProgress} from './task-progress.ts';
 import {validHabitBinding,hasHabitFocus,validFocusCredits} from './habit-focus.js';
 import {validLifecycle,validHabitReminder,hasHabitLifecycle} from './habit-lifecycle.js';
 import {validRhythm,hasHabitRhythm} from './habit-rhythm.js';
 import {habitQuantityQA,hasQuantityHabits,validQuantityHabit} from './habit-quantity.js';
 import {followupQA,validFollowups} from './reminder-followups.js';
-import {relativeRemindersQA,validRelativeReminders,hasRelativeReminders,relativeReminderEvents,markRelativeReminders} from './relative-reminders.js';
-import {COMPLEX_MONTHLY,complexRecurrenceQA,validMonthlyRule,nextComplexMonth,hasComplexRecurrence} from './monthly-recurrence.js';
+import {relativeRemindersQA,validRelativeReminders,hasRelativeReminders,relativeReminderEvents,markRelativeReminders} from './relative-reminders.ts';
+import {COMPLEX_MONTHLY,complexRecurrenceQA,validMonthlyRule,nextComplexMonth,hasComplexRecurrence} from './monthly-recurrence.ts';
 import {validImportRuns} from './import-receipt-validation.js';
 import {validHabitSchedule,validHabitVersions} from './habit-plan.js';
 import {validQueueRun,validQueueHistory} from './focus-queue.js';
-import {validBlock} from './plan-block.js';
-import {validDeadline,repeatDeadline} from './deadline.js';
+import {validBlock} from './plan-block.ts';
+import {validDeadline,repeatDeadline} from './deadline.ts';
 import {planningConfig,PLAN_STRATEGIES} from './pomodoro-planner.js';
 import {validActivity} from './task-activity.js';
 import {validPreferenceProfile} from './preference-sync.js';
 import {validRun} from './workflow-rules.js';
-import {validHold,seriesSafetyKeys} from './series-control.js';
+import {validHold,seriesSafetyKeys} from './series-control.ts';
 import {validPoints} from './points.ts';
 import {validPointsProgram} from './points-program.js';
 import {validSmartLists} from './smart-lists.js';
 import {nextWeekday,offsetDate,blockers,acyclicTaskLinks} from './advanced.js';
 export const STORAGE_KEY='todo-workbench-v1';
 export const BACKUP_KEY='todo-workbench-backup';
-export const id=()=>globalThis.crypto.randomUUID();
-export const dayKey=(date=new Date())=>[date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
-// Calendar labels use Gregorian arithmetic, independent of time-zone gaps.
-const civilDate=key=>{const [y,m,d]=key.split('-').map(Number);const date=new Date(0);date.setUTCFullYear(y,m-1,d);return date};
-const civilKey=d=>[d.getUTCFullYear(),String(d.getUTCMonth()+1).padStart(2,'0'),String(d.getUTCDate()).padStart(2,'0')].join('-');
-export const civilWeekday=key=>civilDate(key).getUTCDay();
-export function shiftDay(key,days){const date=civilDate(key);date.setUTCDate(date.getUTCDate()+days);return civilKey(date)}
-export function validDate(s){return typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&s.slice(0,4)>='1900'&&s.slice(0,4)<='9998'&&civilKey(civilDate(s))===s}
-export const validTime=s=>typeof s==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(s);
-export const intervalOf=n=>Math.max(1,Math.min(365,Math.trunc(Number(n)||1)));
-export function effectiveDay(now=new Date(),reset='00:00'){const [h,m]=reset.split(':').map(Number);return shiftDay(dayKey(now),now.getHours()*60+now.getMinutes()<h*60+m?-1:0)}
-export function nextDate(key,repeat,anchor=Number(key.slice(-2)),interval=1){
- const n=intervalOf(interval);
- if(repeat==='daily'||repeat==='completion')return shiftDay(key,n);
- if(repeat==='weekly')return shiftDay(key,n*7);
- if(repeat==='monthly'){const [y,m]=key.split('-').map(Number);const next=new Date(Date.UTC(y,m-1+n,1));next.setUTCDate(Math.min(anchor,new Date(Date.UTC(next.getUTCFullYear(),next.getUTCMonth()+1,0)).getUTCDate()));return civilKey(next)}
- return null
-}
+import {id,newTask} from './task-record.ts';
+export {id,newTask} from './task-record.ts';
+import {dayKey,civilWeekday,shiftDay,validDate,validTime,intervalOf,effectiveDay,nextDate} from './civil-date.ts';
+export {dayKey,civilWeekday,shiftDay,validDate,validTime,intervalOf,effectiveDay,nextDate} from './civil-date.ts';
 export function initialState(){return {version:2,theme:'system',folders:[],lists:[{id:'inbox',name:'收集箱',color:'#778396',folderId:null,sections:[]},{id:'work',name:'工作',color:'#6784da',folderId:null,sections:[]},{id:'personal',name:'个人',color:'#47a58d',folderId:null,sections:[]}],tags:[],tasks:[],templates:[],habits:[],sessions:[],timer:null,notifications:[],calendarEvents:[],focusConfig:{focus:25,break:5,longBreak:15,cycles:4,autoContinue:false,ignoreShortSessions:true,smartPlan:true,deductFocus:true,planStrategy:"merge",planAutoContinue:false}}}
-export function newTask(title,listId='inbox',date='',taskId=id()){return {id:taskId,title:title.trim(),notes:'',listId,sectionId:null,tags:[],date,time:'',duration:30,reminderAt:'',remindedAt:null,priority:0,stage:'todo',repeat:'none',interval:1,miss:'keep',reset:'00:00',anchor:date?Number(date.slice(-2)):null,seriesId:null,previousId:null,checklist:[],status:'pending',deletedAt:null,createdAt:new Date().toISOString(),completedAt:null,weekdays:[],seriesStart:date||'',occurrenceIndex:1,repeatUntil:'',repeatCount:0,extraReminders:[],parentId:null,dependsOn:[]}}
 const series=t=>t.seriesId||t.id;
 export function nextOccurrence(task,key){
  if(task.repeat===COMPLEX_MONTHLY)return nextComplexMonth(key,task.monthlyRule,task.interval);

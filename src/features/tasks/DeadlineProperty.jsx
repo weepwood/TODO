@@ -2,7 +2,7 @@ import React,{useState} from 'react';
 import {PropertyPopover} from '../../components/EditableProperty.jsx';
 import {DatePicker} from '../../components/DatePicker.jsx';
 import {TimeControl} from '../../components/TimeControl.jsx';
-import {validDeadline,deadlineStatus} from '../../core/deadline.js';
+import {validDeadline,deadlineStatus} from '../../core/deadline.ts';
 export function DeadlineProperty({task,patch,locked}){
  const status=deadlineStatus(task),label=task.deadline?.replace('T',' ')||'未设置';
  const value=<span className={status==='overdue'?'task-warning':undefined}>{label}{status==='overdue'?' · 已超期':status==='late-completed'?' · 逾期完成':status==='on-time'?' · 按时完成':''}</span>;

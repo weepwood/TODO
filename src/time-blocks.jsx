@@ -1,4 +1,4 @@
-import {blockMinutes,expandPlanBlocks,planBlockSnapshot} from './core/plan-block.js';
+import {blockMinutes,expandPlanBlocks,planBlockSnapshot} from './core/plan-block.ts';
 import {projectedCapacity} from './core/planner-interaction.js';
 import {eventColor} from './core/workspace-visual.js';
 import React,{useMemo,useState,useRef,useEffect} from 'react';

@@ -5,7 +5,7 @@ import {DatePicker} from '../../components/DatePicker.jsx';
 import {TimeControl} from '../../components/TimeControl.jsx';
 import {ScheduleOption,ScheduleSubpanel,ScheduleFlyout,useSideSchedule} from '../../components/ScheduleOption.jsx';
 import {ReminderFields,RecurrenceFields} from '../../task-fields.jsx';
-import {scheduleSnapshot,scheduleChanges,reminderBefore,repeatLabel} from '../../core/task-schedule.js';
+import {scheduleSnapshot,scheduleChanges,reminderBefore,repeatLabel} from '../../core/task-schedule.ts';
 export function TaskScheduleDialog({task,onClose,onSave,open=true,onExited,seriesLocked=false}){
  const [original]=useState(task),[draft,setDraft]=useState(()=>scheduleSnapshot(task)),[view,setView]=useState('date'),[error,setError]=useState('');
  const wide=useSideSchedule();

@@ -4,7 +4,7 @@ import {ChevronDown} from 'lucide-react';
 import {DateControl} from '../../components/DatePicker.jsx';
 import {Field,Modal} from '../../ui.jsx';
 import {dayKey} from '../../core/domain.js';
-import {validTaskPeriod,periodLabel,periodDays,MAX_PERIOD_DAYS} from '../../core/task-period.js';
+import {validTaskPeriod,periodLabel,periodDays,MAX_PERIOD_DAYS} from '../../core/task-period.ts';
 export function TaskPeriod({task,onChange,compact=false}){
  const [open,setOpen]=useState(false),[session,setSession]=useState(0),trigger=useRef(null),close=()=>setOpen(false);const presence=useDialogPresence(open);
  const value=task.taskPeriod?<span className="task-period-summary" title={periodLabel(task.taskPeriod)}><span>{task.taskPeriod.start.slice(5)}–{task.taskPeriod.end.slice(5)}</span><small>{periodDays(task.taskPeriod)} 天</small></span>:periodLabel(undefined);

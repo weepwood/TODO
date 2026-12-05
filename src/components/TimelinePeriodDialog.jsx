@@ -1,7 +1,7 @@
 import React,{useState} from 'react';
 import {Field,Modal} from '../ui.jsx';
 import {DateControl} from './DatePicker.jsx';
-import {periodDays,validTaskPeriod,MAX_PERIOD_DAYS} from '../core/task-period.js';
+import {periodDays,validTaskPeriod,MAX_PERIOD_DAYS} from '../core/task-period.ts';
 import {timelinePeriodEditable,timelinePeriodSnapshot} from '../core/timeline-edit.js';
 import {sameRecord} from '../core/record-equality.ts';
 

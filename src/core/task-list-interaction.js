@@ -1,4 +1,4 @@
-import {taskProgress} from './task-progress.js';
+import {taskProgress} from './task-progress.ts';
 export const SORTS=[['manual','手动'],['title','标题'],['date','日期'],['priority','优先级'],['created','创建时间'],['progress','任务进度']];
 export const GROUPS=[['section','清单分组'],['list','清单'],['date','日期'],['none','无']];
 export const ORDERS=[['asc','升序'],['desc','降序']];

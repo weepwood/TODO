@@ -1,7 +1,7 @@
 import React from 'react';
 import {Modal} from '../ui.jsx';
-import {seriesControl} from '../core/series-control.js';
-import {seriesOverview} from '../core/task-lifecycle.js';
+import {seriesControl} from '../core/series-control.ts';
+import {seriesOverview} from '../core/task-lifecycle.ts';
 export function SeriesOverview({tasks,taskId,today,onClose,onSelect,onControl,blocked}){
  const r=seriesOverview(tasks,taskId,today);if(!r)return null;
  const t=r.active.length===1&&r.live.length===1?r.active[0]:null,ended=t&&!t.seriesHold&&t.repeatCount>0&&t.repeatCount<=(t.occurrenceIndex||1);

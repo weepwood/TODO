@@ -4,11 +4,11 @@ import {sameRecord} from './record-equality.ts';
 import {migrateState,STORAGE_KEY,dayKey} from './domain.js';
 import {taskConflicts} from './advanced.js';
 import {calendarBusy} from './productivity.js';
-import {expandPlanBlocks} from './plan-block.js';
-import {blockInterval} from './time-intervals.js';
+import {expandPlanBlocks} from './plan-block.ts';
+import {blockInterval} from './time-intervals.ts';
 import {undoOrdinaryCompletion} from './task-review.js';
 import {pointsWallet,programOf} from './points-program.js';
-import {deadlineEnd} from './deadline.js';
+import {deadlineEnd} from './deadline.ts';
 
 export const HISTORY_OPS=['history-list','history-show','history-preview','history-apply'];
 const fail=(code,message)=>{const e=Error(message);e.code=code;throw e};

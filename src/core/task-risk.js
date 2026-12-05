@@ -1,5 +1,5 @@
-import {taskProgress} from './task-progress.js';
-import {deadlineEnd} from './deadline.js';
+import {taskProgress} from './task-progress.ts';
+import {deadlineEnd} from './deadline.ts';
 // Estimate, not measured focus time or a capacity forecast.
 export function remainingEffort(t){
  if(t.status!=='pending'||t.deletedAt||!Number.isFinite(t.duration)||t.duration<0)return undefined;

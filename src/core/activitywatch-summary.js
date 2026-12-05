@@ -1,4 +1,4 @@
-import {expandPlanBlocks,blockMinutes} from './plan-block.js';
+import {expandPlanBlocks,blockMinutes} from './plan-block.ts';
 import {uniqueWallInstant} from './wall-time.ts';
 
 export function activityDayRange(day,now=Date.now()){

@@ -3,7 +3,7 @@ import {reconcileCustomStatuses} from '../core/task-status.js';
 import {pruneFollowups} from '../core/reminder-followups.js';
 import {useMemo,useRef,useEffect,useLayoutEffect} from 'react';
 import {id,dayKey,saveState} from '../core/domain.js';
-import {protectLockedTasks} from '../core/plan-block.js';
+import {protectLockedTasks} from '../core/plan-block.ts';
 import {recordTaskChanges} from '../core/task-activity.js';
 import {eventRules} from '../core/workflow-rules.js';
 

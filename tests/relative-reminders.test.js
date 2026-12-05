@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {newTask,initialState,migrateState,completeTask,dueReminderEvents,markReminderEvents} from '../src/core/domain.js';
-import {relativeReminderAt,validRelativeReminders} from '../src/core/relative-reminders.js';
+import {relativeReminderAt,validRelativeReminders} from '../src/core/relative-reminders.ts';
 import {assertCloudCapacity} from '../src/services/sync-durability.js';
-import {scheduleSnapshot,scheduleChanges} from '../src/core/task-schedule.js';
+import {scheduleSnapshot,scheduleChanges} from '../src/core/task-schedule.ts';
 const rule=(anchor,minutes=0,id='relative:test')=>({id,anchor,minutes,sentFor:null});
 const task=()=>({...newTask('测试','inbox','2027-01-15'),time:'00:05',duration:60,planMinutes:90,deadline:'2027-01-17',reminderAt:'2027-01-14T08:00'});
 test('开始、主时间块结束、全天截止、跨日提前及缺少基准',()=>{

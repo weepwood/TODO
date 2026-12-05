@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {newTask,completeTask} from '../src/core/domain.js';
-import {seriesOverview,taskSuggestions,closeoutPreview,applyCloseout} from '../src/core/task-lifecycle.js';
+import {seriesOverview,taskSuggestions,closeoutPreview,applyCloseout} from '../src/core/task-lifecycle.ts';
 const today='2026-11-25';
 test('系列预览与生成一致，结束次数及完成后规则明确',()=>{
  const a={...newTask('日常','inbox',today),repeat:'daily',repeatCount:2};

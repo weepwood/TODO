@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {newTask} from '../src/core/domain.js';
-import {scheduleSnapshot,scheduleChanges,reminderBefore} from '../src/core/task-schedule.js';
+import {scheduleSnapshot,scheduleChanges,reminderBefore} from '../src/core/task-schedule.ts';
 test('安排草稿原子差异保留非安排字段及独立提醒',()=>{
  const t={...newTask('测试','inbox','2027-01-15'),reminderAt:'2027-01-14T09:00',remindedAt:'sent'};
  const draft={...scheduleSnapshot(t),date:'2027-02-20',time:'10:00'};

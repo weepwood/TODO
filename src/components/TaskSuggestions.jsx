@@ -1,6 +1,6 @@
 import React,{useMemo} from 'react';
 import {Modal} from '../ui.jsx';
-import {taskSuggestions} from '../core/task-lifecycle.js';
+import {taskSuggestions} from '../core/task-lifecycle.ts';
 const labels={overdue:'过期任务',unscheduled:'长期未安排（至少7天）',ready:'依赖已解除',blocked:'等待前置任务'};
 export function TaskSuggestions({tasks,today,onClose,onSelect,onSchedule,blocked}){
  const groups=useMemo(()=>taskSuggestions(tasks,today),[tasks,today]);

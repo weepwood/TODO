@@ -1,5 +1,5 @@
 import {assertCloudCapacity,requireCommittedStorage,prepareSyncSnapshot} from './services/sync-durability.js';
-import {unsafeSeriesPull} from './core/series-control.js';
+import {unsafeSeriesPull} from './core/series-control.ts';
 import {subscribeSyncWake} from './platform/web/sync-wake.js';
 import {mobileNative,androidNative} from './platform/runtime.js';
 import {invoke,isTauri} from '@tauri-apps/api/core';

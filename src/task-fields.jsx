@@ -1,5 +1,5 @@
-import {relativeRemindersQA,relativeAnchorLabels,relativeReminderAt,MAX_RELATIVE_REMINDERS} from './core/relative-reminders.js';
-import {COMPLEX_MONTHLY,complexRecurrenceQA} from './core/monthly-recurrence.js';
+import {relativeRemindersQA,relativeAnchorLabels,relativeReminderAt,MAX_RELATIVE_REMINDERS} from './core/relative-reminders.ts';
+import {COMPLEX_MONTHLY,complexRecurrenceQA} from './core/monthly-recurrence.ts';
 import {Segmented} from "./design-system/Controls.jsx";
 import {CheckInput} from "./design-system/Controls.jsx";
 import {DatePicker} from './components/DatePicker.jsx';
@@ -10,7 +10,7 @@ import {SearchSelect} from './components/SearchSelect.jsx';
 import {SmartSelect,SelectOption} from './components/SmartSelect.jsx';
 import React,{useState} from 'react';
 import {Plus,X} from 'lucide-react';
-import {yearlyRepeat} from './core/task-schedule.js';
+import {yearlyRepeat} from './core/task-schedule.ts';
 import {dayKey,id,civilWeekday} from './core/domain.js';
 import {blockers,canLink,descendants} from './core/advanced.js';
 import {Field,NumberField} from './ui.jsx';

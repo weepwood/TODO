@@ -1,4 +1,4 @@
-import {seriesSafetyKeys} from './series-control.js';
+import {seriesSafetyKeys} from './series-control.ts';
 import {validDate} from './domain.js';
 import {pomodoroPlan,taskFocusSeconds,focusSecondsByTask} from './pomodoro-planner.js';
 import {blockers} from './advanced.js';

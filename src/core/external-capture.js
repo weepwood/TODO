@@ -1,5 +1,5 @@
 import {validDate,validTime,dayKey,migrateState} from './domain.js';
-import {validDeadline} from './deadline.js';
+import {validDeadline} from './deadline.ts';
 import {taskFromCapture} from './task-defaults.js';
 import {appendCapture} from './professional-workflow.js';
 import {recordTaskChanges} from './task-activity.js';

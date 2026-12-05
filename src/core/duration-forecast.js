@@ -1,5 +1,5 @@
 import {dayKey,shiftDay,validDate,civilWeekday} from './domain.js';
-import {deadlineEnd,validDeadline} from './deadline.js';
+import {deadlineEnd,validDeadline} from './deadline.ts';
 const dateOf=value=>Number.isFinite(Date.parse(value))?dayKey(new Date(value)):'';
 const q=(sorted,p)=>{const i=(sorted.length-1)*p,lo=Math.floor(i);return sorted[lo]+(sorted[Math.ceil(i)]-sorted[lo])*(i-lo)};
 const round=n=>Math.round(n*10)/10;

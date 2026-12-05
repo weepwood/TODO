@@ -1,6 +1,6 @@
 import {shiftDay,validDate} from './domain.js';
-import {blockInterval} from './time-intervals.js';
-import {expandPlanBlocks} from './plan-block.js';
+import {blockInterval} from './time-intervals.ts';
+import {expandPlanBlocks} from './plan-block.ts';
 import {minuteClock,layoutTimeline} from './timeline-layout.js';
 const MINUTE=60000;
 export function clockOffset(instant){

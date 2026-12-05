@@ -3,7 +3,7 @@ export {validImportRuns} from './import-receipt-validation.js';
 import {validPoints} from './points.ts';
 import {canonical,digest} from '../services/cloud-core.js';
 import {validDate,validTime,newTask,migrateState} from './domain.js';
-import {validDeadline} from './deadline.js';
+import {validDeadline} from './deadline.ts';
 import {safeLink} from './productivity.js';
 export const EXCHANGE_FIELDS=['title','notes','date','time','deadline','duration','priority','points','planMinutes'];
 export const EXCHANGE_LIMIT=1000,EXCHANGE_BYTES=1024*1024;

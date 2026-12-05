@@ -1,7 +1,7 @@
 import {dayKey,shiftDay} from './domain.js';
-import {deadlineEnd} from './deadline.js';
-import {taskProgress} from './task-progress.js';
-import {calendarDaysBetween,periodDays} from './task-period.js';
+import {deadlineEnd} from './deadline.ts';
+import {taskProgress} from './task-progress.ts';
+import {calendarDaysBetween,periodDays} from './task-period.ts';
 import {timelineTaskWindow} from './project-timeline.js';
 import {dependencyTiming} from './timeline-dependencies.js';
 export const RISK_LEVELS=['high','watch','clear','unknown'];

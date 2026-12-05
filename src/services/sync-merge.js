@@ -1,4 +1,4 @@
-import {blockMinutes} from '../core/plan-block.js';
+import {blockMinutes} from '../core/plan-block.ts';
 import {canonical,digest} from './cloud-core.js';
 import {mergeActivity} from '../core/task-activity.js';
 import {migrateState} from '../core/domain.js';

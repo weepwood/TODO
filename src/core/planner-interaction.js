@@ -1,7 +1,7 @@
-import {blockInterval,uniqueWallInstant,busyRanges,elapsedWindow,nearestFreeStart} from './time-intervals.js';
-import {expandPlanBlocks,blockMinutes} from './plan-block.js';
+import {blockInterval,uniqueWallInstant,busyRanges,elapsedWindow,nearestFreeStart} from './time-intervals.ts';
+import {expandPlanBlocks,blockMinutes} from './plan-block.ts';
 import {taskConflicts} from './advanced.js';
-import {deadlineEnd} from './deadline.js';
+import {deadlineEnd} from './deadline.ts';
 import {validDate,validTime,shiftDay} from './domain.js';
 import {validWorkHours,calendarBusy,planningWindows} from './productivity.js';
 // Use elapsed minutes, exactly as persisted calendar events do. Half-open

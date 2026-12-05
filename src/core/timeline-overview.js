@@ -1,4 +1,4 @@
-import {taskProgress} from './task-progress.js';
+import {taskProgress} from './task-progress.ts';
 export function projectOverview(tasks,{scope='',progress=true}={}){
  const result={total:0,completed:0,doing:0,todo:0,estimated:0,estimatedMinutes:0,covered:0,coveredMinutes:0,weightedProgress:null,completion:null};
  let weighted=0;

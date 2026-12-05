@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {timerSeconds,shiftDay,initialState,newTask} from '../src/core/domain.js';
 import {timelineMove} from '../src/core/timeline-layout.js';
-import {deadlineEnd} from '../src/core/deadline.js';
+import {deadlineEnd} from '../src/core/deadline.ts';
 import {startFocusTimer,changeFocusTimer,focusTimerKey,settleFocus} from '../src/core/focus-engine.js';
 test('系统时钟向后调整不扣除已累计暂停时长',()=>{
  const timer={elapsed:120,startedAt:1000000};

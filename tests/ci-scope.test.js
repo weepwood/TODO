@@ -8,6 +8,8 @@ const plan=(paths,level='integration')=>planScope(paths.map(p=>typeof p==='strin
 test('docs and direct unit edits do not start browsers; release always full',()=>{
  assert.equal(plan(['docs/ACTIVE.md','AGENTS.md']).mode,'docs');
  assert.equal(plan(['tests/live-verifier.test.js']).mode,'unit');
+ assert.equal(plan(['tests/typed.test.ts','tests/types/scheduling-contracts.ts']).mode,'unit');
+ assert.equal(plan(['src/core/plan-block.ts']).mode,'full');
  const full=plan(['docs/ACTIVE.md'],'release');assert.equal(full.mode,'full');assert.deepEqual(full.files,[...inventory].sort());
 });
 test('direct test and reviewed leaf select core plus affected specs; union deduplicated',()=>{

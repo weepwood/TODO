@@ -1,6 +1,6 @@
 import {calendarLayerKind} from './calendar-layers.js';
 import {nextOccurrence,validDate,shiftDay,dayKey,civilWeekday} from './domain.js';
-import {seriesSafetyKeys} from './series-control.js';
+import {seriesSafetyKeys} from './series-control.ts';
 
 // Forecast, not a task generator. Completion-based series have no known future
 // date; held, conflicted and already occupied occurrences must not be projected.

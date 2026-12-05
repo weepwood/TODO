@@ -1,6 +1,6 @@
-import {closeoutPreview,applyCloseout} from './task-lifecycle.js';
-import {deadlineEnd,deadlineStatus} from './deadline.js';
-import {seriesSafetyKeys} from './series-control.js';
+import {closeoutPreview,applyCloseout} from './task-lifecycle.ts';
+import {deadlineEnd,deadlineStatus} from './deadline.ts';
+import {seriesSafetyKeys} from './series-control.ts';
 import {focusSecondsByTask} from './pomodoro-planner.js';
 export function todayExecution(data,today,now=new Date()){
  const held=seriesSafetyKeys(data.tasks),focus=focusSecondsByTask(data.sessions),byId=new Map(data.tasks.map(t=>[t.id,t]));

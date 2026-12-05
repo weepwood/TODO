@@ -1,4 +1,4 @@
-import {deadlineStatus} from './deadline.js';
+import {deadlineStatus} from './deadline.ts';
 import {dayKey,shiftDay,validDate} from './domain.js';
 const timestampDay=value=>Number.isFinite(Date.parse(value))?dayKey(new Date(value)):'';
 const ratio=(n,d)=>d?Math.round(n/d*1000)/10:null;

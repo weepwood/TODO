@@ -6,7 +6,7 @@ import MarkdownPreview from '../../markdown-preview.jsx';
 import {SmartSelect,SelectOption} from '../../components/SmartSelect.jsx';
 import {readSnapshots,saveSnapshot,deleteSnapshot} from '../../core/archive-review.js';
 import {CheckInput} from '../../design-system/Controls.jsx';
-import {closeoutEligible,closeoutPreview} from '../../core/task-lifecycle.js';
+import {closeoutEligible,closeoutPreview} from '../../core/task-lifecycle.ts';
 import React,{useMemo,useState,useRef,useCallback} from 'react';
 import {CalendarDays,CheckCircle2,Clock,Flame,AlertCircle,Download,ChevronLeft,ChevronRight,Printer} from 'lucide-react';
 import {WorkspaceSurface} from './WorkspaceSurface.jsx';

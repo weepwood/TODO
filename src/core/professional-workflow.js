@@ -2,8 +2,8 @@ import {sameRecord} from './record-equality.ts';
 import {quickParse} from './advanced.js';
 import {taskFromCapture} from './task-defaults.js';
 import {migrateState} from './domain.js';
-import {validDeadline} from './deadline.js';
-import {blockPatch} from './plan-block.js';
+import {validDeadline} from './deadline.ts';
+import {blockPatch} from './plan-block.ts';
 export function previewCapture(text,today){
  const lines=String(text).split(/\r?\n/).map((s,i)=>({text:s.trim(),line:i+1})).filter(r=>r.text);
  if(lines.length>100||text.length>50000)throw Error('每批最多100项、50000字符');

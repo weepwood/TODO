@@ -15,7 +15,7 @@ import {ChevronLeft,ChevronRight,CalendarDays,ZoomIn,ZoomOut,Pencil,Link2,Diamon
 import {SmartSelect,SelectOption} from './SmartSelect.jsx';
 import {DateControl} from './DatePicker.jsx';
 import {CheckInput,Segmented} from '../design-system/Controls.jsx';
-import {calendarDaysBetween,periodDays} from '../core/task-period.js';
+import {calendarDaysBetween,periodDays} from '../core/task-period.ts';
 import {timelinePeriodEditable,timelinePeriodSnapshot,timelinePeriodDraft} from '../core/timeline-edit.js';
 import {useTimelineDrag} from './useTimelineDrag.js';
 import TimelinePeriodDialog from './TimelinePeriodDialog.jsx';

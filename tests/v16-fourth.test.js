@@ -9,7 +9,7 @@ import {appendTemplateInstance,changeTemplate,templateTask} from '../src/core/ta
 import {listDrafts} from '../src/core/draft-directory.js';
 import {resizeContinuation} from '../src/core/timeline-layout.js';
 import {isReminderNavigation,reminderActionTypes} from '../src/platform/notification-action.js';
-import {previewSeriesBatch} from '../src/core/series-control.js';
+import {previewSeriesBatch} from '../src/core/series-control.ts';
 const date='2026-11-27',task=(id,fields={})=>({...newTask(id,'inbox',date,id),...fields}),base=tasks=>({...initialState(),tasks});
 test('备份结构比较不受字段顺序影响，保留数组顺序和可选字段语义',()=>{
  const a={x:[{z:1,y:null}],missing:undefined},b={x:[{y:null,z:1}]};assert(sameRecord(a,b));assert(!sameRecord(a,{x:[{y:1,z:null}]}));assert(!sameRecord([1,2],[2,1]));

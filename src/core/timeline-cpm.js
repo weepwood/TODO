@@ -1,5 +1,5 @@
 import {timelineTaskWindow} from './project-timeline.js';
-import {periodDays} from './task-period.js';
+import {periodDays} from './task-period.ts';
 export const MAX_CPM_TASKS=5000,MAX_CPM_EDGES=50000;
 export const cpmEdgeKey=(from,to)=>JSON.stringify([from,to]);
 // Unfinished work only. This is a precedence-only model, not a calendar forecast.

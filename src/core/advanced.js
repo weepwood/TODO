@@ -1,5 +1,5 @@
-import {blockInterval,busyRanges,elapsedWindow,representableStart} from './time-intervals.js';
-import {expandPlanBlocks} from './plan-block.js';
+import {blockInterval,busyRanges,elapsedWindow,representableStart} from './time-intervals.ts';
+import {expandPlanBlocks} from './plan-block.ts';
 import {validPoints} from './points.ts';
 import {dayKey,shiftDay,validDate,id,civilWeekday} from './domain.js';
 export function nextWeekday(date,days,interval=1,origin=date){

@@ -1,7 +1,7 @@
 import React from 'react';
 import {PropertyPopover} from '../../components/EditableProperty.jsx';
 import {NumberField} from '../../ui.jsx';
-import {taskProgress,tracksProgress,taskProgressQA} from '../../core/task-progress.js';
+import {taskProgress,tracksProgress,taskProgressQA} from '../../core/task-progress.ts';
 
 export function ProgressValue({task,compact=false}){
  const value=taskProgress(task);

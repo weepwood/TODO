@@ -1,7 +1,7 @@
 import React,{useMemo,useState} from 'react';
 import {Modal} from '../ui.jsx';
 import {Segmented,SearchField,CheckInput} from '../design-system/Controls.jsx';
-import {seriesDirectory,recoverSeries,previewSeriesBatch,applySeriesBatch} from '../core/series-control.js';
+import {seriesDirectory,recoverSeries,previewSeriesBatch,applySeriesBatch} from '../core/series-control.ts';
 const names={running:'运行中',paused:'已暂停',ended:'已结束/最后一次',conflict:'待处理冲突'};
 export function SeriesCenter({tasks,onClose,onOpen,onRepair,onBatch,blocked}){
  const [filter,setFilter]=useState('all'),[query,setQuery]=useState(''),[selected,setSelected]=useState([]),[review,setReview]=useState(null);

@@ -2,8 +2,8 @@ import {normalizeTimelineView,normalizeTimelinePresets} from './timeline-view-pr
 import {normalizeMilestones} from './timeline-milestone-preferences.js';
 // Read-only projection. Calendar-day windows are not reservations or deadlines.
 import {validDate,shiftDay,civilWeekday} from './domain.js';
-import {validTaskPeriod,calendarDaysBetween} from './task-period.js';
-import {taskProgress} from './task-progress.js';
+import {validTaskPeriod,calendarDaysBetween} from './task-period.ts';
+import {taskProgress} from './task-progress.ts';
 export const TIMELINE_DAYS=28,TIMELINE_PAGE_SIZE=50;
 export function timelineWindow(start,days=TIMELINE_DAYS){
  if(!validDate(start)||!Number.isInteger(days)||days<1||days>366)return null;

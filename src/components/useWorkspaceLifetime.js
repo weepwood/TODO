@@ -6,7 +6,7 @@ import {canRetryTaskNotice,recentRetryNotices} from '../core/reminder-delivery.t
 import {sweepFollowups} from '../core/reminder-followups.js';
 import {useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {dayKey,reconcile,dueReminderEvents,markReminderEvents} from '../core/domain.js';
-import {protectLockedTasks} from '../core/plan-block.js';
+import {protectLockedTasks} from '../core/plan-block.ts';
 import {settleFocus,focusDue} from '../core/focus-engine.js';
 import {native,nativeNotify} from '../native.js';
 import {androidNative} from '../platform/runtime.js';

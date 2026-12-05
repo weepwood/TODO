@@ -1,4 +1,4 @@
-import {expandPlanBlocks,blockMinutes} from './plan-block.js';
+import {expandPlanBlocks,blockMinutes} from './plan-block.ts';
 import {uniqueWallInstant} from './wall-time.ts';
 // Local-only user rules. No report, raw activity, or task edits are persisted.
 import {activityColor,unionIntervals,activityTaskComparison,activityPeriod,shiftActivityPeriod} from './activitywatch-summary.js';

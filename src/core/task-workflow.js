@@ -1,4 +1,4 @@
-import {resetProgress} from './task-progress.js';
+import {resetProgress} from './task-progress.ts';
 import {sameRecord} from './record-equality.ts';
 import {uniqueWallInstant} from './wall-time.ts';
 import {migrateState} from './domain.js';

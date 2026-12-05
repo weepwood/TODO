@@ -1,10 +1,10 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {initialState,newTask,completeTask,migrateState,duplicateTask} from '../src/core/domain.js';
-import {validTaskPeriod,periodDays,changeTaskPeriod,repeatTaskPeriod,periodEvents} from '../src/core/task-period.js';
+import {validTaskPeriod,periodDays,changeTaskPeriod,repeatTaskPeriod,periodEvents} from '../src/core/task-period.ts';
 import {calendarEventMatches,calendarDensity} from '../src/core/calendar-projection.js';
 import {assertCloudCapacity} from '../src/services/sync-durability.js';
-import {expandPlanBlocks,blockMinutes} from '../src/core/plan-block.js';
+import {expandPlanBlocks,blockMinutes} from '../src/core/plan-block.ts';
 const date='2028-02-28',period={start:'2028-02-27',end:'2028-03-02'};
 const fixture=()=>({...initialState(),tasks:[{...newTask('多日任务','work',date,'t'),time:'09:00',duration:45,deadline:'2028-03-03',planLocked:true,planMinutes:60}]});
 test('独立周期校验、闰日、陈旧写入以及不改变计划占位',()=>{

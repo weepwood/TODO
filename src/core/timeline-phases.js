@@ -1,6 +1,6 @@
-import {taskProgress} from './task-progress.js';
+import {taskProgress} from './task-progress.ts';
 import {timelineTaskWindow} from './project-timeline.js';
-import {calendarDaysBetween} from './task-period.js';
+import {calendarDaysBetween} from './task-period.ts';
 export {MAX_MILESTONES,normalizeMilestones,setMilestone,removeMilestone} from './timeline-milestone-preferences.js';
 export function phaseKey(t,lists){
  const list=lists.find(l=>l.id===t.listId);

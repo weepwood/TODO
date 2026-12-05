@@ -1,6 +1,6 @@
 import {taskMergeQA} from '../core/task-merge.js';
 import {taskFieldsQA} from '../core/task-custom-fields.js';
-import {taskPeriodQA} from '../core/task-period.js';
+import {taskPeriodQA} from '../core/task-period.ts';
 import {taskStatusQA} from '../core/task-status.js';
 import React,{useId} from 'react';
 import {Check} from 'lucide-react';
