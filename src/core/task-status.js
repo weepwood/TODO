@@ -1,5 +1,6 @@
+import {isolatedQaEnabled} from './isolated-qa.js';
 // Custom columns refine pending stages; the existing completion contract remains authoritative.
-export const taskStatusQA=import.meta.env?.VITE_TODO_TASK_STATUS_QA==='1'&&import.meta.env?.VITE_SUPABASE_URL==='https://example.invalid'&&import.meta.env?.VITE_TODO_EXTERNAL_API==='0'&&typeof location!=='undefined'&&['127.0.0.1','localhost'].includes(location.hostname)&&['4178','4339','4340','4341','4342','4343','4344'].includes(location.port)&&!globalThis.__TAURI_INTERNALS__;
+export const taskStatusQA=isolatedQaEnabled(import.meta.env?.VITE_TODO_TASK_STATUS_QA,['4178','4339','4340','4341','4342','4343','4344']);
 const colors=['#778396','#6784da','#9279bb','#c18f48','#47a58d','#c46f78'];
 export const STATUS_COLORS=colors;
 const key=s=>typeof s==='string'&&s.length>0&&s.length<=100;

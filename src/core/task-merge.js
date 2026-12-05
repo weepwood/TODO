@@ -1,8 +1,9 @@
+import {isolatedQaEnabled} from './isolated-qa.js';
 // A conservative content merge. Source records remain in trash, with their IDs
 // and history intact. No schedule, lifecycle or relationship is transferred.
 import {sameRecord} from './record-equality.js';
 import {validCustomValues,fieldKey} from './task-custom-fields.js';
-export const taskMergeQA=import.meta.env?.VITE_TODO_TASK_MERGE_QA==='1'&&import.meta.env?.VITE_SUPABASE_URL==='https://example.invalid'&&import.meta.env?.VITE_TODO_EXTERNAL_API==='0'&&typeof location!=='undefined'&&['127.0.0.1','localhost'].includes(location.hostname)&&['4178','4344'].includes(location.port)&&!globalThis.__TAURI_INTERNALS__;
+export const taskMergeQA=isolatedQaEnabled(import.meta.env?.VITE_TODO_TASK_MERGE_QA,['4178','4344']);
 export const MERGE_LIMIT=20;
 export const MERGE_FIELDS=[['checklist','检查清单'],['notes','备注'],['tags','标签'],['links','关联链接'],['customValues','自定义属性']];
 export const defaultMergeFields=()=>MERGE_FIELDS.map(([key])=>key);

@@ -1,6 +1,7 @@
+import {isolatedQaEnabled} from './isolated-qa.js';
 // A calendar-day execution window, not a deadline or a reservation of time.
 import {validDate,shiftDay} from './domain.js';
-export const taskPeriodQA=import.meta.env?.VITE_TODO_TASK_PERIOD_QA==='1'&&import.meta.env?.VITE_SUPABASE_URL==='https://example.invalid'&&import.meta.env?.VITE_TODO_EXTERNAL_API==='0'&&typeof location!=='undefined'&&['127.0.0.1','localhost'].includes(location.hostname)&&['4178','4340','4341','4342','4343','4344'].includes(location.port)&&!globalThis.__TAURI_INTERNALS__;
+export const taskPeriodQA=isolatedQaEnabled(import.meta.env?.VITE_TODO_TASK_PERIOD_QA,['4178','4340','4341','4342','4343','4344']);
 export const calendarDaysBetween=(a,b)=>Math.round((Date.parse(b+'T00:00:00Z')-Date.parse(a+'T00:00:00Z'))/86400000);
 export const periodDays=p=>calendarDaysBetween(p.start,p.end)+1;
 export const MAX_PERIOD_DAYS=3660;

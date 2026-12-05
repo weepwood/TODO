@@ -1,6 +1,7 @@
+import {isolatedQaEnabled} from './isolated-qa.js';
 import {uniqueWallInstant,localDate} from './wall-time.js';
 
-export const relativeRemindersQA=import.meta.env?.VITE_TODO_RELATIVE_REMINDERS_QA==='1'&&import.meta.env?.VITE_SUPABASE_URL==='https://example.invalid'&&import.meta.env?.VITE_TODO_EXTERNAL_API==='0'&&typeof location!=='undefined'&&['127.0.0.1','localhost'].includes(location.hostname)&&['4178','4331','4332','4333','4334','4335','4336','4337','4338','4339','4340','4341','4342','4343','4344'].includes(location.port)&&!globalThis.__TAURI_INTERNALS__;
+export const relativeRemindersQA=isolatedQaEnabled(import.meta.env?.VITE_TODO_RELATIVE_REMINDERS_QA,['4178','4331','4332','4333','4334','4335','4336','4337','4338','4339','4340','4341','4342','4343','4344']);
 export const relativeAnchorLabels={start:'计划开始',end:'计划结束',deadline:'截止期限'};
 export const MAX_RELATIVE_REMINDERS=20;
 const prefix='relative:';

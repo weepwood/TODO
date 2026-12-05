@@ -81,6 +81,7 @@ export function createNativeWorkspaceRegistry(load){
     removeItem(...args){guard();return store.removeItem(...args)},
     flush:()=>current()?store.flush():Promise.resolve(false),
     retry(){guard();return store.retry()},
+    ...(typeof store.stageCliWorkspace==='function'?{stageCliWorkspace(data,receipt){guard();return store.stageCliWorkspace(data,receipt)}}:{}),
     subscribe(fn){return store.subscribe(status=>{if(current())fn(status)})}
    }:null);
    return {ready,release(){if(current()){entry.owner=null;collect(entry)}}};
