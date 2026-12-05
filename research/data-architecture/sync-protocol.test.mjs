@@ -128,3 +128,21 @@ test('unconfirmed work on different entities remains separate and same entity is
  drainClient(a.client,a.connection);assert.equal(a.client.state().confirmed[0].notes,'first');assert.equal(a.client.state().confirmed[1].title,'second');
  assert.equal(a.client.state().pending.length,0);
 }));
+test('atomic batch commits multiple operations once, retries exact batch after restart',()=>use(s=>{
+ const a=make(s,1),one=edit(a.client,1,'a',{title:'one'}),two=edit(a.client,2,'b',{notes:'two'});
+ const reply=a.connection.pushBatch(op(90),[one,two]);
+ assert.equal(reply.cursor,'2');assert.deepEqual(reply.receipts.map(r=>r.cursor),['1','2']);
+ s.close();s.reopen();assert.deepEqual(a.connection.pushBatch(op(90),[one,two]),reply);
+ assert.throws(()=>a.connection.pushBatch(op(90),[two,one]),/Batch identity conflict/);
+ assert.throws(()=>a.connection.pushBatch(op(91),[one,two]),/already submitted/);
+ for(const receipt of reply.receipts)a.client.receiveReceipt(receipt);
+ converge(s,[a]);
+}));
+test('batch conflict or injected failure rolls back prior entity, log and receipts',()=>use(s=>{
+ const a=make(s,1),one=edit(a.client,1,'a',{title:'one'}),two=edit(a.client,2,'b',{notes:'two'});
+ assert.throws(()=>a.connection.pushBatch(op(90),[one,{...two,baseRevision:'99'}]),/Batch conflict/);
+ assert.equal(a.connection.bootstrap().cursor,'0');assert.equal(a.connection.bootstrap().rows[0].title,'a');
+ assert.throws(()=>a.connection.pushBatch(op(90),[one,two],{failBeforeCommit:true}),/Injected/);
+ assert.equal(a.connection.pull('0').changes.length,0);
+ const accepted=a.connection.pushBatch(op(90),[one,two]);assert.equal(accepted.cursor,'2');
+}));

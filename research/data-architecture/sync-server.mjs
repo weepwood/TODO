@@ -12,6 +12,7 @@ const schema=`
  CREATE TABLE IF NOT EXISTS devices(space TEXT NOT NULL REFERENCES spaces(id),id TEXT NOT NULL,PRIMARY KEY(space,id)) STRICT;
  CREATE TABLE IF NOT EXISTS entities(space TEXT NOT NULL REFERENCES spaces(id),id TEXT NOT NULL,body TEXT NOT NULL CHECK(json_valid(body)),stamps TEXT NOT NULL CHECK(json_valid(stamps)),PRIMARY KEY(space,id)) STRICT;
  CREATE TABLE IF NOT EXISTS receipts(space TEXT NOT NULL,op TEXT NOT NULL,device TEXT NOT NULL,request TEXT NOT NULL CHECK(json_valid(request)),body TEXT NOT NULL CHECK(json_valid(body)),PRIMARY KEY(space,op),FOREIGN KEY(space,device) REFERENCES devices(space,id)) STRICT;
+ CREATE TABLE IF NOT EXISTS batches(space TEXT NOT NULL,batch TEXT NOT NULL,device TEXT NOT NULL,request TEXT NOT NULL CHECK(json_valid(request)),body TEXT NOT NULL CHECK(json_valid(body)),PRIMARY KEY(space,batch),FOREIGN KEY(space,device) REFERENCES devices(space,id)) STRICT;
  CREATE TABLE IF NOT EXISTS changes(space TEXT NOT NULL REFERENCES spaces(id),seq INTEGER NOT NULL,body TEXT NOT NULL CHECK(json_valid(body)),PRIMARY KEY(space,seq)) STRICT;
 `;
 const fields=['title','notes','priority','rank','lifecycle'];
@@ -49,11 +50,10 @@ export function createProtocolServer(){
    const changes=db.prepare('SELECT seq,body FROM changes WHERE space=? AND seq>? ORDER BY seq LIMIT ?').all(space,start,limit).map(r=>({cursor:String(r.seq),row:JSON.parse(r.body)}));
    return envelope(space,{status:'ok',from,to:changes.at(-1)?.cursor??from,head:String(head),changes});
   });
-  const push=(operation,{failBeforeCommit=false}={})=>{
+  const applyOne=operation=>{
    checkOperation(operation);
    if(operation.workspaceId!==space||operation.deviceId!==device)throw Error('Operation scope mismatch');
-   return tx(()=>{
-    authorized(space,device);
+   authorized(space,device);
     const request=canonical(operation),prior=db.prepare('SELECT request,body FROM receipts WHERE space=? AND op=?').get(space,operation.operationId);
     if(prior){if(prior.request!==request)throw Error('Operation identity conflict');return JSON.parse(prior.body)}
     const {row,stamps}=get(space,operation.entityId),base=revision(operation.baseRevision),current=revision(row.revision);
@@ -80,11 +80,43 @@ export function createProtocolServer(){
     }
     const receipt=envelope(space,{operationId:operation.operationId,deviceId:device,entityId:row.id,status:reason?'conflict':'accepted',cursor:String(head),revision:reason?row.revision:next.revision,changed:!reason&&changed,reason});
     db.prepare('INSERT INTO receipts VALUES(?,?,?,?,?)').run(space,operation.operationId,device,request,JSON.stringify(receipt));
-    if(failBeforeCommit)throw Error('Injected server transaction failure');
     return receipt;
+  };
+  const push=(operation,{failBeforeCommit=false}={})=>tx(()=>{
+   const receipt=applyOne(operation);
+   if(failBeforeCommit)throw Error('Injected server transaction failure');
+   return receipt;
+  });
+  // A batch is a distinct idempotency unit. Rejected batches leave no writes;
+  // caller must explicitly decide whether to retry after resolving conflicts.
+  const pushBatch=(batchId,operations,{failBeforeCommit=false}={})=>{
+   uuid('operation',batchId);
+   if(!Array.isArray(operations)||!operations.length||operations.length>100)throw Error('Invalid batch');
+   const ids=new Set();
+   for(const o of operations){
+    checkOperation(o);
+    if(o.workspaceId!==space||o.deviceId!==device||o.operationId===batchId||ids.has(o.operationId))throw Error('Invalid batch member');
+    ids.add(o.operationId);
+   }
+   return tx(()=>{
+    authorized(space,device);
+    const request=canonical(operations),prior=db.prepare('SELECT device,request,body FROM batches WHERE space=? AND batch=?').get(space,batchId);
+    if(prior){if(prior.device!==device||prior.request!==request)throw Error('Batch identity conflict');return JSON.parse(prior.body)}
+    const used=db.prepare('SELECT 1 FROM receipts WHERE space=? AND op=?');
+    for(const o of operations)if(used.get(space,o.operationId))throw Error('Batch member already submitted');
+    const receipts=[];
+    for(const o of operations){
+     const receipt=applyOne(o);
+     if(receipt.status!=='accepted')throw Object.assign(Error('Batch conflict: '+receipt.reason),{operationId:o.operationId,reason:receipt.reason});
+     receipts.push(receipt);
+    }
+    const reply=envelope(space,{batchId,deviceId:device,receipts,cursor:String(meta(space).head)});
+    db.prepare('INSERT INTO batches VALUES(?,?,?,?,?)').run(space,batchId,device,request,JSON.stringify(reply));
+    if(failBeforeCommit)throw Error('Injected server transaction failure');
+    return reply;
    });
   };
-  return {bootstrap,pull,push};
+  return {bootstrap,pull,push,pushBatch};
  }
  function compact(space,keep){
   uuid('workspace',space);if(!Number.isSafeInteger(keep)||keep<0)throw Error('Invalid retention');

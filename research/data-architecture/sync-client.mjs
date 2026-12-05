@@ -1,11 +1,19 @@
-// In-memory client protocol model. Does not replace the durable SQLite/IDB adapters.
+// Deterministic protocol state machine. Persistence adapters commit its checkpoint atomically.
 import {keys,uuid,id,checkOperation,canonical,compareRows,planTaskChange,revision} from './sync-command.mjs';
 import {checkEnvelope,checkRow,checkReceipt,cursor} from './sync-protocol.mjs';
 const copy=structuredClone;
-export function createProtocolClient(space,device){
+export function createProtocolClient(space,device,initial=null){
  uuid('workspace',space);uuid('device',device);
  let head=null,rows=new Map(),reset=null;
  const pending=new Map(),finished=new Map(),conflicts=new Map();
+ if(initial!==null){
+  validateCheckpoint(initial,space,device);
+  head=initial.cursor===null?null:cursor(initial.cursor);reset=initial.resetHead===null?null:cursor(initial.resetHead);
+  rows=new Map(initial.confirmed.map(r=>[r.id,copy(r)]));
+  for(const p of initial.pending)pending.set(p.operation.operationId,copy(p));
+  for(const r of initial.finished)finished.set(r.operationId,copy(r));
+  for(const p of initial.conflicts)conflicts.set(p.operation.operationId,copy(p));
+ }
  const requireReady=()=>{if(head===null)throw Error('Bootstrap required')};
  const compareRow=(old,next,exact=false)=>{
   if(!old)return;
@@ -96,7 +104,38 @@ export function createProtocolClient(space,device){
  // while a conflict or accepted-but-not-pulled receipt remains unresolved.
  const state=()=>({cursor:head===null?null:String(head),resetRequired:reset!==null,confirmed:confirmed(),pending:copy([...pending.values()]),conflicts:copy([...conflicts.values()])});
  const nextPush=()=>copy([...pending.values()].find(p=>p.receipt===null)?.operation??null);
- return {stage,receiveBootstrap,receivePull,receiveReceipt,discardConflict,state,nextPush};
+ const checkpoint=()=>({format:1,workspaceId:space,deviceId:device,cursor:head===null?null:String(head),resetHead:reset===null?null:String(reset),confirmed:confirmed(),pending:copy([...pending.values()]),finished:copy([...finished.values()]),conflicts:copy([...conflicts.values()])});
+ return {stage,receiveBootstrap,receivePull,receiveReceipt,discardConflict,state,nextPush,checkpoint};
+}
+// Restoring a checkpoint validates cross-record identity, protocol and lifecycle.
+export function validateCheckpoint(value,space,device){
+ if(!keys(value,['format','workspaceId','deviceId','cursor','resetHead','confirmed','pending','finished','conflicts'])||value.format!==1||value.workspaceId!==space||value.deviceId!==device)throw Error('Invalid checkpoint scope');
+ const head=value.cursor===null?null:cursor(value.cursor),reset=value.resetHead===null?null:cursor(value.resetHead);
+ if(reset!==null&&(head===null||reset<=head))throw Error('Invalid checkpoint reset');
+ for(const k of ['confirmed','pending','finished','conflicts'])if(!Array.isArray(value[k]))throw Error('Invalid checkpoint collection');
+ if(head===null&&(reset!==null||['confirmed','pending','finished','conflicts'].some(k=>value[k].length)))throw Error('Unbootstrapped checkpoint contains data');
+ const rows=new Map(),ops=new Set(),entities=new Set();
+ for(const row of value.confirmed){checkRow(row,space);if(rows.has(row.id))throw Error('Duplicate checkpoint row');rows.set(row.id,row)}
+ function receipt(r,o){checkReceipt(r,o,space);if(r.deviceId!==device)throw Error('Checkpoint device mismatch')}
+ function operation(p,conflict){
+  if(!keys(p,['operation','receipt']))throw Error('Invalid checkpoint operation');
+  const o=p.operation;checkOperation(o);
+  if(o.workspaceId!==space||o.deviceId!==device||!rows.has(o.entityId)||ops.has(o.operationId)||entities.has(o.entityId)||revision(o.baseRevision)>revision(rows.get(o.entityId).revision))throw Error('Invalid checkpoint operation identity');
+  ops.add(o.operationId);entities.add(o.entityId);
+  if(conflict&&p.receipt===null)throw Error('Missing conflict receipt');
+  if(p.receipt!==null){
+   receipt(p.receipt,o);
+   if(conflict?p.receipt.status!=='conflict':p.receipt.status!=='accepted'||cursor(p.receipt.cursor)<=head||revision(p.receipt.revision)<revision(o.baseRevision)||p.receipt.changed&&p.receipt.revision===o.baseRevision)throw Error('Invalid checkpoint receipt state');
+  }
+ }
+ for(const p of value.pending)operation(p,false);
+ for(const p of value.conflicts)operation(p,true);
+ for(const r of value.finished){
+  if(!r||ops.has(r.operationId)||!rows.has(r.entityId))throw Error('Invalid finished receipt');
+  uuid('operation',r.operationId);receipt(r,{operationId:r.operationId,deviceId:device,entityId:r.entityId});
+  if(r.status==='accepted'&&(cursor(r.cursor)>head||revision(r.revision)>revision(rows.get(r.entityId).revision)))throw Error('Unrepresented finished receipt');
+  ops.add(r.operationId);
+ }
 }
 // Deterministic transport fixture. Lost response does not imply failed commit.
 export function drainClient(client,connection,{pageSize=2,maxSteps=1000}={}){
