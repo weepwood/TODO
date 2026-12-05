@@ -1,3 +1,4 @@
+import {useGlisse} from './design-system/glisse-runtime.jsx';
 import {useTouchGesture} from './components/useTouchGesture.js';
 import {FeedbackField,FieldMessage} from './design-system/FieldFeedback.jsx';
 import {NumberControl} from "./design-system/Controls.jsx";
@@ -72,7 +73,16 @@ export function Field({label,children,...feedback}){if(Object.keys(feedback).len
 
 export function ContextMenu({items,children,disabled=false,className=''}){const [open,setOpen]=useState(false);const motion=useAnchoredPopoverMotion({highlight:true,context:true});useTransientPopover(open,()=>setOpen(false));return <Context.Root open={open} onOpenChange={setOpen}><Context.Trigger {...motion.trigger} asChild disabled={disabled}>{children}</Context.Trigger><Context.Portal><Context.Content {...motion.content} className={'dropdown '+className} collisionPadding={12}><MenuItems api={Context} items={items}/></Context.Content></Context.Portal></Context.Root>}
 
-export function ActionButton({variant='secondary',compact=false,icon:Icon,children,className='',type='button',...props}){return <button type={type} className={[variant,compact?'compact':'',className].filter(Boolean).join(' ')} {...props}>{Icon&&<Icon size={16} aria-hidden="true"/>}{children}</button>}
+export function ActionButton({variant='secondary',compact=false,icon:Icon,children,className='',type='button',...props}){
+ const {library,density,compactLayout,flat}=useGlisse();
+ const classes=[variant,compact?'compact':'',className].filter(Boolean).join(' ');
+ const Button=library?.Button;
+ // Native submit/disabled behavior and existing consumer class names remain intact.
+ if(Button&&!flat&&(variant==='primary'||variant==='secondary')){
+  return <Button {...props} type={type} className={classes+' todo-glass-action'} variant={variant==='primary'?'filled':'glass'} data-glisse-refraction="off" size={compactLayout?'lg':compact||density==='compact'?'sm':density==='relaxed'?'lg':'md'} icon={Icon?<Icon aria-hidden="true"/>:undefined}>{children}</Button>;
+ }
+ return <button type={type} className={classes} {...props}>{Icon&&<Icon size={16} aria-hidden="true"/>}{children}</button>
+}
 export function InlineTitle({value,onCommit,onClose,caret=null}){
  const [draft,setDraft]=useState(value),[error,setError]=useState('');const initial=useRef(value),input=useRef(null),done=useRef(false),errorId=useId();
  useEffect(()=>{const el=input.current;if(!el)return;el.focus({preventScroll:true});if(caret===null)el.select();else el.setSelectionRange(caret,caret)},[]);

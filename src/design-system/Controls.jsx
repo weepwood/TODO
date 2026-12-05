@@ -1,3 +1,4 @@
+import {useGlisse} from './glisse-runtime.jsx';
 import {useFieldControl} from './FieldFeedback.jsx';
 import React from 'react';
 import {Search,X,Minus,Plus,Flag,Inbox,Layers,FolderOpen,Circle,Clock,CheckCircle2,SkipForward,Trash2} from 'lucide-react';
@@ -9,9 +10,18 @@ export function SearchField({value,onValueChange,className='',inputRef,clearLabe
 export function CheckInput({className='',...props}){return <input {...props} type="checkbox" className={'shared-check '+className}/>}
 export function RadioInput({className='',...props}){return <input {...props} type="radio" className={'shared-radio '+className}/>}
 export function Switch({checked,onCheckedChange,className='',...props}){
+ const {library,compactLayout,flat}=useGlisse();
+ const GlassSwitch=library?.Switch;
+ if(GlassSwitch&&!compactLayout&&!flat)return <GlassSwitch {...props} checked={checked} onCheckedChange={onCheckedChange} className={'todo-glass-switch '+className}/>;
  return <button {...props} type="button" role="switch" aria-checked={checked} className={'shared-switch '+className} onClick={()=>onCheckedChange(!checked)}><span aria-hidden="true"/></button>
 }
 export function Segmented({options,value,onValueChange,multiple=false,className='',label,as:Container='div',...props}){
+ const {library,compactLayout,density,flat}=useGlisse();
+ const GlassSegment=library?.SegmentedControl;
+ // The library accepts only string, enabled single-select options. Preserve
+ // navigation, multi-select, long labels and custom item content as native buttons.
+ const eligible=Container==='div'&&!multiple&&!compactLayout&&!flat&&options.length>=2&&options.length<=4&&options.every(o=>typeof o.value==='string'&&typeof o.label==='string'&&o.label.length<=8&&!o.disabled)&&options.some(o=>o.value===value);
+ if(GlassSegment&&eligible)return <div className={'shared-segment todo-glass-segment '+className}><GlassSegment {...props} aria-label={label} items={options.map(({value,label})=>({value,label}))} value={value} onValueChange={onValueChange} size={density==='compact'?'sm':density==='relaxed'?'lg':'md'} data-glisse-refraction="off"/></div>;
  return <Container {...props} className={'shared-segment '+className} aria-label={label} role={Container==='nav'?undefined:'group'}>{options.map(o=>{const active=multiple?value.includes(o.value):value===o.value;return <button type="button" key={o.value} aria-pressed={active} disabled={o.disabled} className={active?'chosen':''} onClick={()=>onValueChange(multiple?(active?value.filter(x=>x!==o.value):[...value,o.value]):o.value)}>{o.label}</button>})}</Container>
 }
 // Draft mode intentionally retains invalid/empty input until the enclosing form validates.

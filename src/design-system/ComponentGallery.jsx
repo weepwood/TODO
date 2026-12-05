@@ -1,3 +1,4 @@
+import {GlisseContext,useGlisse} from './glisse-runtime.jsx';
 import React,{useState} from 'react';
 import {SearchField,Segmented,DraftNumberField,CheckInput,RadioInput,Switch,PriorityValue,StatusValue,ListValue,GroupValue} from './Controls.jsx';
 import {DatePicker} from '../components/DatePicker.jsx';
@@ -24,6 +25,7 @@ function GalleryContent(){
  </>
 }
 export function ComponentGallery(){
+ const runtime=useGlisse();
  const [generation,setGeneration]=useState(0),[density,setDensity]=useState('inherit'),[font,setFont]=useState('inherit');
  const choices=(values)=>[{value:'inherit',label:'跟随应用'},...values.map(([value,label])=>({value,label}))];
  return <div className="component-gallery" data-preview-density={density} data-preview-font={font}>
@@ -32,6 +34,6 @@ export function ComponentGallery(){
    <div className="gallery-preview"><div><span className="gallery-caption">控件密度</span><Segmented label="展厅密度" value={density} onValueChange={setDensity} options={choices([['compact','紧凑'],['regular','标准'],['relaxed','舒展']])}/></div>
    <div><span className="gallery-caption">文字大小</span><Segmented label="展厅文字大小" value={font} onValueChange={setFont} options={choices([['small','较小'],['normal','标准'],['large','较大']])}/></div></div>
   </GallerySection>
-  <GalleryContent key={generation}/>
+  <GlisseContext.Provider value={{...runtime,density:density==='inherit'?runtime.density:density}}><GalleryContent key={generation}/></GlisseContext.Provider>
  </div>
 }
