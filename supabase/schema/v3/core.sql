@@ -220,6 +220,27 @@ CREATE TABLE todo_v3.task_tombstones(
  revision bigint NOT NULL CHECK(revision>=3),PRIMARY KEY(workspace_id,id),
  FOREIGN KEY(workspace_id,id,kind) REFERENCES todo_v3.entity_ids(workspace_id,id,kind)
 );
+-- Preserve globally reserved identities without retaining child content.
+CREATE TABLE todo_v3.child_tombstones(
+ workspace_id uuid NOT NULL,id uuid NOT NULL,kind text NOT NULL CHECK(kind IN('checklist','reminder','field-value','attachment')),
+ revision bigint NOT NULL CHECK(revision>=2),PRIMARY KEY(workspace_id,id),
+ FOREIGN KEY(workspace_id,id,kind) REFERENCES todo_v3.entity_ids(workspace_id,id,kind)
+);
+-- Durable upload reservations deliberately have no automatic expiry. A crash
+-- or ambiguous object-store write must block retirement until reconciled.
+CREATE TABLE todo_v3.attachment_uploads(
+ workspace_id uuid NOT NULL,attachment_id uuid NOT NULL,token uuid NOT NULL,
+ device_id uuid NOT NULL,generation bigint NOT NULL CHECK(generation>0),
+ PRIMARY KEY(workspace_id,attachment_id,token),
+ FOREIGN KEY(workspace_id,attachment_id) REFERENCES todo_v3.attachment_manifests(workspace_id,id),
+ FOREIGN KEY(workspace_id,device_id) REFERENCES todo_v3.devices(workspace_id,device_id)
+);
+CREATE TABLE todo_v3.attachment_gc(
+ workspace_id uuid NOT NULL,id uuid NOT NULL,sha256 text NOT NULL CHECK(sha256 ~ '^[0-9a-f]{64}$'),
+ size_bytes integer NOT NULL CHECK(size_bytes BETWEEN 1 AND 10485760),completed boolean NOT NULL DEFAULT false,
+ PRIMARY KEY(workspace_id,id),FOREIGN KEY(workspace_id,id) REFERENCES todo_v3.child_tombstones(workspace_id,id)
+);
+CREATE INDEX attachment_gc_pending ON todo_v3.attachment_gc(workspace_id,id) WHERE NOT completed;
 CREATE TABLE todo_v3.receipts(
  workspace_id uuid NOT NULL,operation_id uuid NOT NULL,device_id uuid NOT NULL,
  generation bigint NOT NULL CHECK(generation>0),request jsonb NOT NULL,receipt jsonb NOT NULL,undo_patch jsonb,
@@ -258,6 +279,9 @@ ALTER TABLE todo_v3.field_definitions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE todo_v3.field_values ENABLE ROW LEVEL SECURITY;
 ALTER TABLE todo_v3.attachment_manifests ENABLE ROW LEVEL SECURITY;
 ALTER TABLE todo_v3.task_tombstones ENABLE ROW LEVEL SECURITY;
+ALTER TABLE todo_v3.child_tombstones ENABLE ROW LEVEL SECURITY;
+ALTER TABLE todo_v3.attachment_uploads ENABLE ROW LEVEL SECURITY;
+ALTER TABLE todo_v3.attachment_gc ENABLE ROW LEVEL SECURITY;
 ALTER TABLE todo_v3.receipts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE todo_v3.commits ENABLE ROW LEVEL SECURITY;
 
@@ -706,7 +730,7 @@ BEGIN
   IF name_value IN('.','..') OR position('/' IN name_value)>0 OR position(chr(92) IN name_value)>0 OR name_value ~ '[[:cntrl:]]' OR hash_value !~ '^[0-9a-f]{64}$' THEN RAISE EXCEPTION 'invalid attachment';END IF;
   IF EXISTS(SELECT 1 FROM todo_v3.entity_ids WHERE workspace_id=w AND id=command_id) THEN RETURN todo_v3.life_result('conflict','identity-reserved',NULL,NULL);END IF;
   IF NOT EXISTS(SELECT 1 FROM todo_v3.tasks WHERE workspace_id=w AND id=parent AND status<>'deleted') THEN RETURN todo_v3.life_result('rejected','task-not-active',NULL,NULL);END IF;
-  IF (SELECT coalesce(sum(size_bytes),0) FROM todo_v3.attachment_manifests WHERE workspace_id=w)+size_value>52428800 OR (SELECT count(*) FROM todo_v3.attachment_manifests WHERE workspace_id=w AND task_id=parent)>=20 THEN RETURN todo_v3.life_result('rejected','attachment-quota',NULL,NULL);END IF;
+  IF (SELECT coalesce(sum(size_bytes),0) FROM todo_v3.attachment_manifests WHERE workspace_id=w)+(SELECT coalesce(sum(size_bytes),0) FROM todo_v3.attachment_gc WHERE workspace_id=w AND NOT completed)+size_value>52428800 OR (SELECT count(*) FROM todo_v3.attachment_manifests WHERE workspace_id=w AND task_id=parent)>=20 THEN RETURN todo_v3.life_result('rejected','attachment-quota',NULL,NULL);END IF;
   INSERT INTO todo_v3.entity_ids VALUES(w,command_id,'attachment');
   INSERT INTO todo_v3.attachment_manifests(workspace_id,id,task_id,name,size_bytes,sha256) VALUES(w,command_id,parent,name_value,size_value,hash_value) RETURNING revision INTO rev;body:=todo_v3.extension_json(w,command_id);
  ELSIF typ='attachment.archive' THEN
@@ -1005,11 +1029,12 @@ BEGIN
  SELECT id,todo_v3.list_json(l) body FROM todo_v3.lists l WHERE workspace_id=w
  UNION ALL SELECT id,todo_v3.task_json(t) FROM todo_v3.tasks t WHERE workspace_id=w
  UNION ALL SELECT id,jsonb_build_object('kind','task-tombstone','workspaceId',w,'id',id,'revision',revision::text) FROM todo_v3.task_tombstones WHERE workspace_id=w
+ UNION ALL SELECT id,jsonb_build_object('kind',kind||'-tombstone','workspaceId',w,'id',id,'revision',revision::text) FROM todo_v3.child_tombstones WHERE workspace_id=w
  UNION ALL SELECT id,todo_v3.catalog_json(w,id) FROM todo_v3.entity_ids WHERE workspace_id=w AND kind IN('folder','tag','section')
  UNION ALL SELECT id,todo_v3.checklist_json(ck) FROM todo_v3.checklist_items ck WHERE workspace_id=w
  UNION ALL SELECT id,todo_v3.reminder_json(rem) FROM todo_v3.reminders rem WHERE workspace_id=w
  UNION ALL SELECT id,todo_v3.life_json(w,id) FROM todo_v3.entity_ids WHERE workspace_id=w AND kind IN('habit','checkin','focus','series','reward','redemption')
- UNION ALL SELECT id,todo_v3.extension_json(w,id) FROM todo_v3.entity_ids WHERE workspace_id=w AND kind IN('calendar','template','field','field-value','attachment')) q;
+ UNION ALL SELECT id,todo_v3.extension_json(w,id) FROM todo_v3.entity_ids WHERE workspace_id=w AND kind IN('calendar','template','field','field-value','attachment') AND NOT EXISTS(SELECT 1 FROM todo_v3.child_tombstones c WHERE c.workspace_id=w AND c.id=entity_ids.id)) q;
  RETURN jsonb_build_object('workspaceId',w,'cursor',h::text,'rows',rows);
 END $$;
 CREATE FUNCTION todo_v3.entity_json(w uuid,target uuid,k text) RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path='' AS $$
@@ -1028,6 +1053,7 @@ BEGIN
   ELSIF k IN('calendar','template','field','field-value','attachment') THEN body:=todo_v3.extension_json(w,target);
   ELSE RAISE EXCEPTION 'unknown entity kind';END IF;
  END CASE;
+ IF body IS NULL THEN SELECT jsonb_build_object('kind',kind||'-tombstone','workspaceId',w,'id',id,'revision',revision::text) INTO body FROM todo_v3.child_tombstones WHERE workspace_id=w AND id=target AND kind=k;END IF;
  IF body IS NULL THEN RAISE EXCEPTION 'entity registry mismatch';END IF;
  RETURN body;
 END $$;
@@ -1117,7 +1143,7 @@ END $$;
 -- Explicit owner-only maintenance. No automatic cascade or storage delete.
 -- A content-free marker is synchronized using the ordinary commit protocol.
 CREATE FUNCTION todo_v3.purge_task(w uuid,target uuid,expected_revision bigint) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
-DECLARE h bigint;r todo_v3.tasks%ROWTYPE;retired bigint;body jsonb;
+DECLARE h bigint;r todo_v3.tasks%ROWTYPE;retired bigint;body jsonb;children jsonb;child_count bigint;
 BEGIN
  SELECT head INTO h FROM todo_v3.workspaces WHERE id=w FOR UPDATE;
  IF NOT FOUND OR target IS NULL OR expected_revision IS NULL OR expected_revision<2 THEN RAISE EXCEPTION 'invalid task retirement';END IF;
@@ -1130,12 +1156,24 @@ BEGIN
  IF NOT FOUND OR r.status<>'deleted' OR r.revision<>expected_revision THEN RAISE EXCEPTION 'retirement requires deleted task at exact revision';END IF;
  IF r.series_id IS NOT NULL OR EXISTS(SELECT 1 FROM todo_v3.tasks WHERE workspace_id=w AND (parent_id=target OR previous_id=target))
  OR EXISTS(SELECT 1 FROM todo_v3.task_dependencies WHERE workspace_id=w AND dependency_id=target)
- OR EXISTS(SELECT 1 FROM todo_v3.checklist_items WHERE workspace_id=w AND task_id=target)
- OR EXISTS(SELECT 1 FROM todo_v3.reminders WHERE workspace_id=w AND task_id=target)
- OR EXISTS(SELECT 1 FROM todo_v3.field_values WHERE workspace_id=w AND task_id=target)
  OR EXISTS(SELECT 1 FROM todo_v3.attachment_manifests WHERE workspace_id=w AND task_id=target)
  OR EXISTS(SELECT 1 FROM todo_v3.focus_sessions WHERE workspace_id=w AND task_id=target)
  THEN RAISE EXCEPTION 'retirement blocked by references or retained children';END IF;
+ -- Bound the atomic commit, never split parent and child retirement.
+ SELECT (SELECT count(*) FROM todo_v3.checklist_items WHERE workspace_id=w AND task_id=target)+(SELECT count(*) FROM todo_v3.reminders WHERE workspace_id=w AND task_id=target)+(SELECT count(*) FROM todo_v3.field_values WHERE workspace_id=w AND task_id=target) INTO child_count;
+ IF child_count>999 THEN RAISE EXCEPTION 'retirement exceeds atomic commit budget';END IF;
+ WITH removed AS (
+  SELECT id,kind,revision FROM todo_v3.checklist_items WHERE workspace_id=w AND task_id=target
+  UNION ALL SELECT id,kind,revision FROM todo_v3.reminders WHERE workspace_id=w AND task_id=target
+  UNION ALL SELECT id,kind,revision FROM todo_v3.field_values WHERE workspace_id=w AND task_id=target
+ ), marked AS (
+  INSERT INTO todo_v3.child_tombstones(workspace_id,id,kind,revision)
+  SELECT w,id,kind,revision+1 FROM removed RETURNING *
+ )
+ SELECT coalesce(jsonb_agg(jsonb_build_object('kind',kind||'-tombstone','workspaceId',w,'id',id,'revision',revision::text) ORDER BY id),'[]'::jsonb) INTO children FROM marked;
+ DELETE FROM todo_v3.checklist_items WHERE workspace_id=w AND task_id=target;
+ DELETE FROM todo_v3.reminders WHERE workspace_id=w AND task_id=target;
+ DELETE FROM todo_v3.field_values WHERE workspace_id=w AND task_id=target;
  retired:=r.revision+1;
  DELETE FROM todo_v3.task_tags WHERE workspace_id=w AND task_id=target;
  DELETE FROM todo_v3.task_dependencies WHERE workspace_id=w AND task_id=target;
@@ -1143,7 +1181,7 @@ BEGIN
  INSERT INTO todo_v3.task_tombstones(workspace_id,id,revision) VALUES(w,target,retired);
  body:=jsonb_build_object('kind','task-tombstone','workspaceId',w,'id',target,'revision',retired::text);
  h:=h+1;UPDATE todo_v3.workspaces SET head=h WHERE id=w;
- INSERT INTO todo_v3.commits VALUES(w,h,jsonb_build_array(body));
+ INSERT INTO todo_v3.commits VALUES(w,h,jsonb_build_array(body)||children);
  RETURN body;
 END $$;
 -- Only irreversibly revoked device receipts can be redacted. The original
@@ -1174,6 +1212,62 @@ BEGIN
  WHERE a.workspace_id=w AND a.id=target AND NOT a.archived AND t.status<>'deleted';
  IF result IS NULL THEN RAISE EXCEPTION 'attachment unavailable' USING ERRCODE='42501';END IF;
  RETURN result;
+END $$;
+-- Only the trusted HTTP handler can reserve a write. The lock orders this
+-- reservation with retirement. No new provider write may begin without it.
+CREATE FUNCTION todo_v3.begin_attachment_upload(actor uuid,w uuid,d uuid,g bigint,target uuid,reservation uuid) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
+DECLARE body jsonb;
+BEGIN
+ IF reservation IS NULL THEN RAISE EXCEPTION 'invalid upload reservation' USING ERRCODE='22023';END IF;
+ PERFORM 1 FROM todo_v3.workspaces WHERE id=w FOR UPDATE;
+ body:=todo_v3.attachment_authorize(actor,w,d,g,target,true);
+ IF (SELECT count(*) FROM todo_v3.attachment_uploads WHERE workspace_id=w AND attachment_id=target)>=16 THEN RAISE EXCEPTION 'upload reservations exhausted';END IF;
+ INSERT INTO todo_v3.attachment_uploads VALUES(w,target,reservation,d,g);
+ RETURN body;
+END $$;
+CREATE FUNCTION todo_v3.finish_attachment_upload(actor uuid,w uuid,d uuid,g bigint,target uuid,reservation uuid) RETURNS void LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
+BEGIN
+ PERFORM 1 FROM todo_v3.workspaces WHERE id=w FOR UPDATE;
+ -- A previously authorized worker may release its own reservation even
+ -- after revocation; this cannot authorize a new transfer.
+ IF NOT EXISTS(SELECT 1 FROM todo_v3.devices WHERE workspace_id=w AND device_id=d AND user_id=actor AND generation=g) THEN RAISE EXCEPTION 'device or membership unauthorized' USING ERRCODE='42501';END IF;
+ DELETE FROM todo_v3.attachment_uploads WHERE workspace_id=w AND attachment_id=target AND token=reservation AND device_id=d AND generation=g;
+END $$;
+CREATE FUNCTION todo_v3.retire_attachment(w uuid,target uuid,expected_revision bigint) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
+DECLARE h bigint;r todo_v3.attachment_manifests%ROWTYPE;rev bigint;body jsonb;
+BEGIN
+ SELECT head INTO h FROM todo_v3.workspaces WHERE id=w FOR UPDATE;
+ IF NOT FOUND OR target IS NULL OR expected_revision IS NULL OR expected_revision<2 THEN RAISE EXCEPTION 'invalid attachment retirement';END IF;
+ SELECT revision INTO rev FROM todo_v3.child_tombstones WHERE workspace_id=w AND id=target AND kind='attachment';
+ IF FOUND THEN
+  IF rev-1<>expected_revision THEN RAISE EXCEPTION 'retirement revision conflict';END IF;
+  RETURN jsonb_build_object('kind','attachment-tombstone','workspaceId',w,'id',target,'revision',rev::text);
+ END IF;
+ SELECT * INTO r FROM todo_v3.attachment_manifests WHERE workspace_id=w AND id=target;
+ IF NOT FOUND OR NOT r.archived OR r.revision<>expected_revision THEN RAISE EXCEPTION 'retirement requires archived attachment at exact revision';END IF;
+ IF EXISTS(SELECT 1 FROM todo_v3.attachment_uploads WHERE workspace_id=w AND attachment_id=target) THEN RAISE EXCEPTION 'retirement blocked by upload reservation';END IF;
+ rev:=r.revision+1;
+ INSERT INTO todo_v3.child_tombstones(workspace_id,id,kind,revision) VALUES(w,target,'attachment',rev);
+ INSERT INTO todo_v3.attachment_gc(workspace_id,id,sha256,size_bytes) VALUES(w,target,r.sha256,r.size_bytes);
+ DELETE FROM todo_v3.attachment_manifests WHERE workspace_id=w AND id=target;
+ body:=jsonb_build_object('kind','attachment-tombstone','workspaceId',w,'id',target,'revision',rev::text);
+ h:=h+1;UPDATE todo_v3.workspaces SET head=h WHERE id=w;
+ INSERT INTO todo_v3.commits VALUES(w,h,jsonb_build_array(body));
+ RETURN body;
+END $$;
+-- Maintenance worker only: immutable identity and path; repeated removal
+-- is safe because no provider upload can start after retirement.
+CREATE FUNCTION todo_v3.pending_attachment_gc(w uuid,batch_limit integer) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
+BEGIN
+ IF batch_limit IS NULL OR batch_limit NOT BETWEEN 1 AND 100 THEN RAISE EXCEPTION 'invalid gc limit';END IF;
+ RETURN (SELECT coalesce(jsonb_agg(jsonb_build_object('workspaceId',w,'id',id,'sha256',sha256) ORDER BY id),'[]'::jsonb) FROM
+  (SELECT id,sha256 FROM todo_v3.attachment_gc WHERE workspace_id=w AND NOT completed ORDER BY id LIMIT batch_limit) q);
+END $$;
+CREATE FUNCTION todo_v3.complete_attachment_gc(w uuid,target uuid,hash text) RETURNS void LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
+BEGIN
+ PERFORM 1 FROM todo_v3.workspaces WHERE id=w FOR UPDATE;
+ UPDATE todo_v3.attachment_gc SET completed=true WHERE workspace_id=w AND id=target AND sha256=hash;
+ IF NOT FOUND THEN RAISE EXCEPTION 'unknown gc identity';END IF;
 END $$;
 REVOKE ALL ON ALL TABLES IN SCHEMA todo_v3 FROM PUBLIC;
 REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA todo_v3 FROM PUBLIC;

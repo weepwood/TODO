@@ -47,11 +47,15 @@ const attachmentHandler=enabled?createAttachmentHandler({
  get:getObject,
  async putIfAbsent(path,bytes){
   const store=await privateBucket(),{error}=await store.upload(path,bytes,{upsert:false,contentType:'application/octet-stream',cacheControl:'0'});
-  // A lost reply or simultaneous identical upload may already have stored
-  // the object. The handler verifies the existing bytes before accepting.
-  if(error&&await getObject(path)===null)throw Error('attachment storage write failed');
+  // Only an authoritative existing-object result is a completed no-op.
+  // Avoid sending a new PUT when exact bytes already exist. Any ambiguous
+  // upload failure must leave the durable reservation for reconciliation.
+  if(error)throw Error('attachment storage write failed');
  }
-},(actor,scope,attachmentId,writing)=>rpc<AttachmentRow>(actor,'attachment-authorize',{...scope,attachmentId,writing}),verify):null;
+},(actor,scope,attachmentId,writing)=>rpc<AttachmentRow>(actor,'attachment-authorize',{...scope,attachmentId,writing}),verify,{
+ begin:(actor,scope,attachmentId,reservation)=>rpc<AttachmentRow>(actor,'attachment-upload-begin',{...scope,attachmentId,reservation}),
+ finish:async(actor,scope,attachmentId,reservation)=>{await rpc(actor,'attachment-upload-finish',{...scope,attachmentId,reservation})}
+}):null;
 // Explicit origin allowlist for browser/WebView callers. No cookie credentials.
 const origins=new Set((Deno.env.get('TODO_V3_ALLOWED_ORIGINS')??'').split(',').map(x=>x.trim()).filter(Boolean));
 Deno.serve(async req=>{

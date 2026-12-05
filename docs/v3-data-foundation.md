@@ -144,3 +144,16 @@
 
 最终统一验收 `sh tests/v3/check-all.sh`：常规 537/537，V3 本地及容量 41/41（38+3），真实 PostgreSQL/HTTP 综合 1/1，Rust 34 通过/6 既有 ignored，TS/架构门禁/Deno cached-only Edge 检查/Web build 通过。新增独立保留策略工作空间验收物理删除故障回滚、关联及附件阻止、旧设备丢回执、离线过期操作、压缩后恢复、重放身份拒绝、撤销设备回执清理及活跃回执保留（cursor=10）；Chromium/WebKit 各自新增实际编辑期间远端永久删除、草稿锁定及取消关闭场景，全部通过。原 5 SQLite 模拟客户端+2 浏览器一致性仍通过（cursor=89、40 条实体）。全部为隔离合成数据。10k/50k/100k SQLite 单次初始化 553.93/3059.12/5431.17ms，单条编辑 1.48/0.90/0.89ms，普通 100 条分页 1.05/1.23/0.92ms；编辑仍为 6 get、6 put、0 scan、0 remove。未测试大规模永久删除的耗时、磁盘擦除或真实设备。
 剩余：具备子记录的删除、附件退役/对象 GC、自动期限及容量保留、原生宿主/正式认证、任意混合事务、自动调度、旧 UI 功能完整迁移和真机验收。Supabase 公共 changelog 与文档 markdown 本轮无法通过网页读取，故未验证最新部署规范或访问真实云环境；只修改本地 schema、Edge 错误映射，并在隔离 PostgreSQL 和缓存 Deno 类型检查中验证。未生成正式 migration、推送、部署或发布。
+
+## V3 子实体原子退役与附件对象清理
+
+基于 784e2cb。扩展同一 V3 tombstone/commit 契约，不新增客户端写入路径、依赖或正式数据迁移。
+
+- 子实体：任务永久删除同时退役其检查项、提醒、自定义属性值，删除正文、保留各自 entity_ids 及独立 revision 的最小 tombstone。属性定义不删除。父任务与所有这些子记录共享同一个连续提交帧；最多 999 个子记录 + 1 个父任务，超过上限拒绝而不拆分。入向父子/依赖/前驱关系、重复系列、专注历史及仍存在的附件 manifest 继续阻止父任务退役。客户端检查父子退役必须同帧、旧快照恢复必须保留已知父子墓碑，拒绝遗漏存活引用或恢复已保留身份；索引和业务键与投影在同一事务清理。普通编辑不增加全量读取。
+- 附件退役：schema owner 专用 retire_attachment 仅接受已归档附件的准确 revision，拒绝任何未结束上传。删除 manifest、写入 attachment-tombstone 及 attachment_gc job、发布游标共享原子事务；重复执行返回原 marker。退役 ID 永不复用，后续上传、下载及恢复拒绝。父任务在其所有附件元数据已退役后可继续正常永久删除，不等待对象 GC 完成。退役对象的原始 size 在 GC 完成前继续计入工作空间 50 MiB 配额，避免删除元数据即释放配额而实际对象持续增长。
+- 上传围栏：attachment handler 在验证请求体哈希后、首次 provider 写入前以独立 UUID 取得 PostgreSQL 持久 reservation；与归档/退役共用工作空间锁，重新核对完整 manifest。每附件最多 16 个未完成 reservation。未开始写入或 provider 正常返回后可释放；异常或模糊的 put 结果保留 reservation，不按 TTL 自动回收。释放必须匹配原 workspace、attachment、device、generation、token 及 actor，已撤销设备不能发起新写入，但允许已授权执行器释放自身结束的 reservation。预先存在的对象经哈希校验后无需写入；Supabase provider 返回任何上传错误均保守保留 reservation，包含可能可进一步精确区分的并发重复上传错误。崩溃、丢失 begin/finish 响应也可能遗留阻断，需要管理员确认 provider 无在途写后人工协调，目前没有正式协调 UI/任务。此方案要求所有上传路径均使用新围栏，未兼容旧 V3 handler 或其他能绕过它的可信写入者。
+- 对象 GC：维护角色独立的 pending_attachment_gc / complete_attachment_gc 仅按工作空间读取有界待清理列表、以原 ID+哈希确认完成；请求服务角色不能执行退役或 GC 管理函数。新增 server/v3/attachment-gc.ts 的通用执行器，先验证完整批次和作用域，再构造固定对象路径，调用注入的幂等删除及存在检查，确认不存在后提交完成状态；任何失败保留 job 供重试。允许对象已经删除但回执丢失的幂等恢复。实际数据库与合成对象 provider 联合测试；未配置真正 Supabase Storage 删除适配器、定时运行器、生产凭据或自动清理，未删除真实文件。完成后的 GC 记录仍保留 hash/size/完成状态，后续需要治理。客户端二进制缓存自动清理未接入，原始回执、冲突、历史及备份也不保证擦除。
+- 权限：新表启用 RLS；上传 reservation 的服务角色权限仅为可信后端，Edge 内部 RPC 新增 begin/finish，客户端公共 handler 不暴露这些内部维护操作。child_tombstone 只读，GC 表读取用于配额；退役、列表和完成 GC 函数不向请求角色授权。没有修改真实项目角色或 Storage 配置。
+
+最终统一验收 `sh tests/v3/check-all.sh` 通过：常规 537/537，V3 本地及容量 44/44（41+3），PostgreSQL/HTTP 综合 1/1（新增真实 SQL 子记录、上传竞争、模糊写入、隔离对象 GC、配额、reservation 上限及设备归属场景），Chromium/WebKit 原有真实界面及缓存场景全部通过，5 SQLite+2 浏览器原同步验收仍为 cursor=89、40 条实体；Rust 34 通过/6 既有 ignored，TS、架构门禁、Deno cached-only Edge 检查、Web build 通过。单次 10k/50k/100k 合成 SQLite 初始化 541.47/2626.44/5212.78ms、编辑 1.53/0.60/0.52ms、100 条分页 1.09/1.11/1.03ms，普通编辑 6 get、6 put、0 scan、0 remove。不是实际对象存储吞吐或真机基准。
+剩余门禁：通用混合事务、永久删除用户入口及子记录超限协调、入向引用索引、真实 Storage 清理执行及遗留上传协调、客户端缓存清理、自动历史保留、账号/设备/原生宿主与正式切换、通知和自动调度。Supabase changelog 与 Storage remove 官方网页本轮访问失败，未确认新版本部署细节；现有 Edge 仅在本地缓存依赖中类型验收。未推送、部署、发布或操作真实数据。

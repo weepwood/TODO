@@ -574,3 +574,52 @@ test('local retention removes only confirmed history bodies, keeps conflict, cap
  await assert.rejects(repo.prepareUndoEdit('3'),/history not found/);
  await assert.rejects(repo.execute(op(3),third.command,at),/operation identity already used/);
 }));
+
+test('child retirement requires atomic parent deletion, keeps definitions and fences stale IDs',async()=>{
+ const store=sqliteFixture();try{
+  const repo=createV3Repository(store,scope),deleted={...task,status:'deleted',revision:'2',deletedAt:at};
+  const child={kind:'checklist',id:id(10),workspaceId:w,revision:'1',taskId:task.id,text:'check',done:false,sortKey:'7fffffffffffffff'};
+  const rem={kind:'reminder',id:id(11),workspaceId:w,revision:'1',taskId:task.id,when:{kind:'floating',dateTime:'2026-12-05T09:00'},enabled:true};
+  const field={kind:'field',id:id(12),workspaceId:w,revision:'1',listId:list.id,name:'F',fieldType:'text',options:[],archived:false};
+  const value={kind:'field-value',id:id(13),workspaceId:w,revision:'1',taskId:task.id,fieldId:field.id,value:'private'};
+  const marker=(r)=>({kind:r.kind+'-tombstone',id:r.id,workspaceId:w,revision:String(BigInt(r.revision)+1n)});
+  await repo.bootstrap({...initial,rows:[list,deleted,child,rem,field,value]});
+  const frame=changes=>({workspaceId:w,from:'0',to:'1',changes});
+  await assert.rejects(repo.receiveCommit(frame([marker(child)])),/child retirement requires parent retirement/);
+  await assert.rejects(repo.receiveCommit(frame([marker(deleted),marker(child)])),/retirement leaves live reference/);
+  await assert.rejects(repo.bootstrap({workspaceId:w,cursor:'1',rows:[list,deleted,marker(child),rem,field,value]}),/child retirement requires parent retirement/);
+  store.failNext();await assert.rejects(repo.receiveCommit(frame([marker(deleted),marker(child),marker(rem),marker(value)])),/injected/);
+  assert.deepEqual(await repo.find(child.id),child);
+  await repo.receiveCommit(frame([marker(deleted),marker(child),marker(rem),marker(value)]));
+  assert.equal((await repo.listChildren(task.id,'checklist')).length,0);assert.deepEqual(await repo.find(field.id),field);
+  await assert.rejects(repo.receiveCommit({workspaceId:w,from:'1',to:'2',changes:[{...child,revision:'3'}]}),/invalid entity revision/);
+  await assert.rejects(repo.execute(op(1),{type:'checklist.create',id:child.id,taskId:task.id,text:'reuse',sortKey:child.sortKey},at),/identity-reserved/);
+  await repo.bootstrap({workspaceId:w,cursor:'2',rows:[list,field,marker(deleted),marker(child),marker(rem),marker(value)]});
+ }finally{store.destroy()}
+});
+test('attachment retirement must follow archive and removes live index but not identity',async()=>{
+ const store=sqliteFixture();try{
+  const repo=createV3Repository(store,scope),a={kind:'attachment',id:id(14),workspaceId:w,revision:'1',taskId:task.id,name:'a.txt',size:1,sha256:'a'.repeat(64),archived:false};
+  const archived={...a,revision:'2',archived:true},marker={kind:'attachment-tombstone',id:a.id,workspaceId:w,revision:'3'};
+  await repo.bootstrap({...initial,rows:[list,task,a]});
+  await assert.rejects(repo.receiveCommit({workspaceId:w,from:'0',to:'1',changes:[{...marker,revision:'2'}]}),/attachment retirement requires archive/);
+  await repo.receiveCommit({workspaceId:w,from:'0',to:'1',changes:[archived]});
+  await repo.receiveCommit({workspaceId:w,from:'1',to:'2',changes:[marker]});
+  assert.deepEqual(await repo.find(a.id),marker);assert.equal((await repo.listChildren(task.id,'attachment')).length,0);
+  await assert.rejects(repo.execute(op(1),{type:'attachment.create',id:a.id,taskId:task.id,name:'a.txt',size:1,sha256:a.sha256},at),/identity-reserved/);
+  await assert.rejects(repo.execute(op(2),{type:'attachment.archive',id:a.id,baseRevision:'3',archived:false},at),/attachment-not-found/);
+ }finally{store.destroy()}
+});
+test('attachment GC validates whole page and retries deletion or acknowledgement failure without losing job',async()=>{
+ const {collectRetiredAttachments}=await import('../../server/v3/attachment-gc.ts');
+ const job={workspaceId:w,id:id(8),sha256:'b'.repeat(64)},key=w+'/'+job.id+'/'+job.sha256;
+ let pending=[job],calls=0,ackFailure=true,object=true,removeFailure=false;
+ const queue={async pending(){return pending},async complete(){if(ackFailure)throw Error('ack lost');pending=[]}};
+ const objects={async removeIfPresent(k){assert.equal(k,key);calls++;if(removeFailure)throw Error('remove uncertain');object=false},async exists(k){assert.equal(k,key);return object}};
+ pending=[job,{...job,workspaceId:id(99)}];
+ await assert.rejects(collectRetiredAttachments(w,queue,objects),/invalid gc job/);assert.equal(calls,0);
+ pending=[job,job];await assert.rejects(collectRetiredAttachments(w,queue,objects),/duplicate gc identity/);assert.equal(calls,0);
+ pending=[job];removeFailure=true;assert.deepEqual(await collectRetiredAttachments(w,queue,objects),{examined:1,completed:0,failed:1});
+ removeFailure=false;assert.deepEqual(await collectRetiredAttachments(w,queue,objects),{examined:1,completed:0,failed:1});assert.equal(object,false);assert.equal(pending.length,1);
+ ackFailure=false;assert.deepEqual(await collectRetiredAttachments(w,queue,objects),{examined:1,completed:1,failed:0});assert.equal(pending.length,0);
+});

@@ -2,7 +2,7 @@ import {civilDay} from '../../core/v3/recurrence.ts';
 import {validateTaskQuery,browseMatcher,BROWSE_BUDGET} from '../../core/v3/task-query.ts';
 import type {TaskPageQuery} from '../../core/v3/task-query.ts';
 export type {TaskPageQuery} from '../../core/v3/task-query.ts';
-import {canonical,counter,exact,nextCounter,uuid,validateCommand,validateCommit,validateOperation,validateRow,instant} from '../../core/v3/contracts.ts';
+import {canonical,counter,exact,nextCounter,uuid,validateCommand,validateCommit,validateOperation,validateRow,instant,retiredKind} from '../../core/v3/contracts.ts';
 import type {Bootstrap,Command,Commit,Cursor,DeviceId,EntityId,EntityRow,Operation,OperationId,Receipt,WorkspaceId,TaskFields,TaskRow,ListRow,ChecklistRow,SeriesRow,ReminderRow,FocusRow,CheckinRow,HabitRow,FieldRow,FieldValueRow,AttachmentRow} from '../../core/v3/contracts.ts';
 import {businessKey,requestedBusinessKey,walletContribution} from '../../core/v3/life-domain.ts';
 import {decide,relationshipError,commandTargets,multiEntityCommand} from '../../core/v3/task-domain.ts';
@@ -24,6 +24,11 @@ const catalogIndex=(row:EntityRow)=>['list','folder','tag','section','habit','fo
 const lifecycleIndex=(row:EntityRow)=>row.kind==='task'?(row.status==='deleted'?'view-trash:'+row.deletedAt+':'+row.id:'view-active:'+row.listId+':'+row.sortKey+':'+row.id):null;
 const viewIndex=(row:EntityRow)=>listIndex(row)??childIndex(row)??catalogIndex(row);
 function checkImmutable(old:EntityRow,row:EntityRow){
+ if(retiredKind(row.kind)===old.kind&&old.kind!=='task'){
+  if(BigInt(row.revision)<=BigInt(old.revision)||old.kind==='attachment'&&!old.archived&&BigInt(row.revision)<BigInt(old.revision)+2n)throw Error('invalid child retirement');
+  return;
+ }
+ if(retiredKind(old.kind)&&(row.kind!==old.kind||canonical(old)!==canonical(row)))throw Error('retired identity changed');
  // Only a deleted ordinary task may disappear from an incremental image.
  // Bootstrap can skip the intermediate delete, but cannot regress identity
  // or turn a permanent tombstone back into an entity.
@@ -180,7 +185,7 @@ async function rebuild(t:RecordTransaction,identity:Identity,m:Meta,changed:Enti
    const row=await get<EntityRow>(t,key('confirmed:',c.id));
    if(!row||p.receipt.entityRevision===null||BigInt(row.revision)<BigInt(p.receipt.entityRevision))throw Error('receipt not represented in confirmed state');
    if(multiEntityCommand(c)){
-    for(const r of p.predicted){const actual=await get<EntityRow>(t,key('confirmed:',r.id));if(!actual||(actual.kind!==r.kind&&!(r.kind==='task'&&actual.kind==='task-tombstone'))||BigInt(actual.revision)<BigInt(r.revision))throw Error('incomplete batch confirmation')}
+    for(const r of p.predicted){const actual=await get<EntityRow>(t,key('confirmed:',r.id));if(!actual||(actual.kind!==r.kind&&retiredKind(actual.kind)!==r.kind)||BigInt(actual.revision)<BigInt(r.revision))throw Error('incomplete batch confirmation')}
     for(const id of commandTargets(c))await t.remove(key('batch-lock:',id));
    }
    for(const r of p.predicted){await readPrediction(t,p,r);await t.remove(predictionKey(o.operationId,r.id))}
@@ -230,8 +235,9 @@ export function createV3Repository(store:RecordStore,identity:Identity){
    if(old&&cursor===old.cursor&&(rows.size!==prior.length||prior.some(([,r])=>canonical(rows.get(r.id)??null)!==canonical(r))))throw Error('divergent bootstrap');
    for(const [,r] of prior){
     const n=rows.get(r.id);
-    if(!n||(n.kind!==r.kind&&!(r.kind==='task'&&n.kind==='task-tombstone'))||BigInt(n.revision)<BigInt(r.revision)||n.revision===r.revision&&canonical(n)!==canonical(r))throw Error('bootstrap loses confirmed data');
+    if(!n||(n.kind!==r.kind&&retiredKind(n.kind)!==r.kind)||BigInt(n.revision)<BigInt(r.revision)||n.revision===r.revision&&canonical(n)!==canonical(r))throw Error('bootstrap loses confirmed data');
     checkImmutable(r,n);
+    if(retiredKind(n.kind)===r.kind&&(r.kind==='checklist'||r.kind==='reminder'||r.kind==='field-value')&&rows.get(r.taskId)?.kind!=='task-tombstone')throw Error('child retirement requires parent retirement');
    }
    for(const [k] of await t.scan('confirmed:'))await t.remove(k);
    for(const [k] of await t.scan('view:'))await t.remove(k);
@@ -317,6 +323,13 @@ export function createV3Repository(store:RecordStore,identity:Identity){
     const old=await get<EntityRow>(t,key('confirmed:',row.id));
     if(row.kind==='task-tombstone'){
      if(old?.kind!=='task'||old.status!=='deleted'||old.occurrence!==null||row.revision!==nextCounter(old.revision,'revision'))throw Error('invalid task retirement');
+    }else if(retiredKind(row.kind)){
+     if(!old||retiredKind(row.kind)!==old.kind||row.revision!==nextCounter(old.revision,'revision'))throw Error('invalid child retirement');
+     if(old.kind==='attachment'&&!old.archived)throw Error('attachment retirement requires archive');
+     if(old.kind==='checklist'||old.kind==='reminder'||old.kind==='field-value'){
+      const parent=await get<EntityRow>(t,key('confirmed:',old.taskId));
+      if(parent?.kind!=='task'||parent.status!=='deleted'||rows.get(old.taskId)?.kind!=='task-tombstone')throw Error('child retirement requires parent retirement');
+     }
     }else if(old&&(old.kind!==row.kind||row.revision!==nextCounter(old.revision,'revision'))||!old&&row.revision!=='1')throw Error('invalid entity revision');
     if(old)checkImmutable(old,row);
     const context=new Map<EntityId,EntityRow>(rows);

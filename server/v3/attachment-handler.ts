@@ -11,7 +11,11 @@ export interface PrivateAttachmentObjects{
  putIfAbsent(key:string,bytes:ArrayBuffer):Promise<void>;
 }
 type Authorize=(actor:string,scope:Scope,attachmentId:EntityId,writing:boolean)=>Promise<AttachmentRow>;
-export function createAttachmentHandler(objects:PrivateAttachmentObjects,authorize:Authorize,verify:(token:string)=>Promise<string|null>){
+export interface UploadReservations {
+ begin(actor:string,scope:Scope,id:EntityId,token:string):Promise<AttachmentRow>;
+ finish(actor:string,scope:Scope,id:EntityId,token:string):Promise<void>;
+}
+export function createAttachmentHandler(objects:PrivateAttachmentObjects,authorize:Authorize,verify:(token:string)=>Promise<string|null>,reservations:UploadReservations){
  const json=(status:number,error:string)=>new Response(JSON.stringify({error}),{status,headers:{'content-type':'application/json','cache-control':'no-store'}});
  return async(req:Request):Promise<Response>=>{
   if(req.method!=='POST')return json(405,'method-not-allowed');
@@ -41,11 +45,25 @@ export function createAttachmentHandler(objects:PrivateAttachmentObjects,authori
    if(writing){
     let bytes:ArrayBuffer;
     try{bytes=await readBoundedAttachment(req.body,row.size);await verifyAttachmentBytes(bytes,row)}catch{return json(400,'attachment-integrity')}
-    await verifyStillAuthorized();
-    await objects.putIfAbsent(key,bytes);
-    const stored=await objects.get(key);if(stored===null)throw Error('attachment write not confirmed');
-    await verifyAttachmentBytes(stored,row);await verifyStillAuthorized();
-    return new Response(JSON.stringify({stored:true}),{headers:{'content-type':'application/json','cache-control':'no-store'}});
+    const reservation=crypto.randomUUID();
+    const reserved=await reservations.begin(actor,scope,id,reservation);
+    // If the provider's write result is ambiguous, keep the durable
+    // reservation. Expiring it could race an eventually completed upload.
+    let safeToRelease=true;
+    try{
+     validateRow(reserved,scope.workspaceId);
+     if(canonical(reserved)!==canonical(row))throw new AccessDenied('attachment changed');
+     const existing=await objects.get(key);
+     if(existing!==null)await verifyAttachmentBytes(existing,row);
+     else{
+      safeToRelease=false;
+      await objects.putIfAbsent(key,bytes);
+      safeToRelease=true;
+     }
+     const stored=await objects.get(key);if(stored===null)throw Error('attachment write not confirmed');
+     await verifyAttachmentBytes(stored,row);await verifyStillAuthorized();
+     return new Response(JSON.stringify({stored:true}),{headers:{'content-type':'application/json','cache-control':'no-store'}});
+    }finally{if(safeToRelease)await reservations.finish(actor,scope,id,reservation)}
    }
    const bytes=await objects.get(key);if(bytes===null)return json(404,'attachment-missing');
    await verifyAttachmentBytes(bytes,row);await verifyStillAuthorized();

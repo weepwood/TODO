@@ -10,6 +10,7 @@ import {fileURLToPath} from 'node:url';
 import {createV3Repository} from '../../src/services/v3/repository.ts';
 import {createV3Transport,handshakeV3} from '../../src/services/v3/transport.ts';
 import {createSyncEngine} from '../../src/services/v3/sync-engine.ts';
+import {collectRetiredAttachments} from '../../server/v3/attachment-gc.ts';
 import {createAttachmentHandler} from '../../server/v3/attachment-handler.ts';
 import {createV3AttachmentTransport} from '../../src/services/v3/attachment-transport.ts';
 import {createSyncHandler,AccessDenied,InvalidDatabaseRequest} from '../../server/v3/handler.ts';
@@ -51,11 +52,14 @@ test('real PostgreSQL, HTTP transport and five persistent SQLite devices converg
  const handler=createSyncHandler(db,verify);
  // Private isolated binary provider. Deliberately no real Storage or network
  // credentials; real HTTP and real PostgreSQL authorize every transfer.
- const objectFixture=new Map();let afterObjectRead=null;
+ const objectFixture=new Map();let afterObjectRead=null,afterObjectWrite=null;
  const binaryHandler=createAttachmentHandler({
   async get(key){const bytes=objectFixture.get(key)?.slice(0)??null;if(afterObjectRead){const hook=afterObjectRead;afterObjectRead=null;hook()}return bytes},
-  async putIfAbsent(key,bytes){if(!objectFixture.has(key))objectFixture.set(key,bytes.slice(0))}
- },async(actor,scope,attachment,writing)=>pgJson('SELECT todo_v3.attachment_authorize('+[actor,scope.workspaceId,scope.deviceId].map(q).join(',')+','+q(scope.generation)+'::bigint,'+q(attachment)+','+writing+')'),verify);
+  async putIfAbsent(key,bytes){if(!objectFixture.has(key))objectFixture.set(key,bytes.slice(0));if(afterObjectWrite){const hook=afterObjectWrite;afterObjectWrite=null;await hook()}}
+ },async(actor,scope,attachment,writing)=>pgJson('SELECT todo_v3.attachment_authorize('+[actor,scope.workspaceId,scope.deviceId].map(q).join(',')+','+q(scope.generation)+'::bigint,'+q(attachment)+','+writing+')'),verify,{
+  async begin(actor,s,target,token){return pgJson('SELECT todo_v3.begin_attachment_upload('+[actor,s.workspaceId,s.deviceId].map(q).join(',')+','+q(s.generation)+'::bigint,'+[target,token].map(q).join(',')+')')},
+  async finish(actor,s,target,token){sql('SELECT todo_v3.finish_attachment_upload('+[actor,s.workspaceId,s.deviceId].map(q).join(',')+','+q(s.generation)+'::bigint,'+[target,token].map(q).join(',')+')',true)}
+ });
  const http=createServer(async(req,res)=>{
   try{
    if(req.method==='GET'&&req.url==='/'){res.writeHead(200,{'content-type':'text/html'});res.end('<!doctype html><title>Isolated V3 test</title>');return}
@@ -923,7 +927,8 @@ test('real PostgreSQL, HTTP transport and five persistent SQLite devices converg
    assert.equal((await send(10004,{type:'attachment.create',id:attach,taskId:attachTask,name:'fixture.txt',size:1,sha256:'a'.repeat(64)})).status,'accepted');
    await send(10006,{type:'task.delete',id:blocked,baseRevision:'1'});
    await send(10007,{type:'task.delete',id:attachTask,baseRevision:'1'});
-   assert.throws(()=>purge(blocked,2),/blocked by references/);
+   assert.equal(purge(blocked,2).kind,'task-tombstone');
+   assert.equal((await ts[0].bootstrap()).rows.find(r=>r.id===child).kind,'checklist-tombstone');
    assert.throws(()=>purge(attachTask,2),/blocked by references/);
    const original=await ts[0].bootstrap();
    const localStores=scopes.map(()=>sqliteFixture()),localRepos=localStores.map((s,i)=>createV3Repository(s,scopes[i]));
@@ -983,6 +988,102 @@ test('real PostgreSQL, HTTP transport and five persistent SQLite devices converg
     assert.ok((await ts[0].bootstrap()).rows.some(r=>r.id===leaf&&r.kind==='task-tombstone'));
     console.log('V3_RETENTION_TOMBSTONE_OK cursor='+head+' active receipts preserved');
    }finally{for(const store of localStores)store.destroy();backupStore.destroy()}
+  }
+  {
+   const space='10000000-0000-4000-8000-000000000098',scope=ident(104,space),second=ident(105,space);
+   await handshakeV3(url,{protocolVersion:1,workspaceId:space,deviceId:scope.deviceId,createWorkspace:true},async()=>'one');
+   await handshakeV3(url,{protocolVersion:1,workspaceId:space,deviceId:second.deviceId,createWorkspace:true},async()=>'one');
+   const t=createV3Transport(url,scope,async()=>'one'),listId=(await t.bootstrap()).rows[0].id;
+   const parent=id(11001),check=id(11002),rem=id(11003),field=id(11004),value=id(11005),file=id(11006),uncertain=id(11007);
+   const send=(n,command)=>t.push({protocolVersion:1,...scope,operationId:op(n),predecessor:null,command});
+   const accepted=async(n,c)=>{const r=await send(n,c);assert.equal(r.status,'accepted',JSON.stringify(r));return r};
+   const retire=(target,revision,backend=false)=>JSON.parse(sql('SELECT todo_v3.retire_attachment('+[space,target].map(q).join(',')+','+revision+')',backend));
+   const purge=(target,revision)=>JSON.parse(sql('SELECT todo_v3.purge_task('+[space,target].map(q).join(',')+','+revision+')'));
+   const pending=()=>JSON.parse(sql('SELECT todo_v3.pending_attachment_gc('+q(space)+',100)'));
+   const complete=(job)=>sql('SELECT todo_v3.complete_attachment_gc('+[space,job.id,job.sha256].map(q).join(',')+')');
+   const hash=actualSha;
+   await accepted(11001,{type:'task.create',id:parent,listId,title:'Children',notes:'',priority:0});
+   await accepted(11002,{type:'checklist.create',id:check,taskId:parent,text:'check',sortKey:'7fffffffffffffff'});
+   await accepted(11003,{type:'reminder.create',id:rem,taskId:parent,when:{kind:'floating',dateTime:'2026-12-06T09:00'}});
+   await accepted(11004,{type:'field.create',id:field,listId,name:'Field',fieldType:'text',options:[]});
+   await accepted(11005,{type:'field-value.create',id:value,taskId:parent,fieldId:field,fieldRevision:'1',value:'retained'});
+   await accepted(11006,{type:'attachment.create',id:file,taskId:parent,name:'hello.txt',size:5,sha256:hash});
+   await accepted(11007,{type:'attachment.create',id:uncertain,taskId:parent,name:'uncertain.txt',size:5,sha256:hash});
+   const local=sqliteFixture(),repo=createV3Repository(local,scope),oldImage=await t.bootstrap();
+   try{
+    await repo.bootstrap(oldImage);
+    const ft=createV3AttachmentTransport(url,scope,async()=>'one');
+    const a=oldImage.rows.find(r=>r.id===file),u=oldImage.rows.find(r=>r.id===uncertain);
+    // A provider write pauses after writing bytes, while archive + retirement
+    // races with it. The reservation is visible in PostgreSQL and blocks GC.
+    afterObjectWrite=async()=>{
+     await accepted(11008,{type:'attachment.archive',id:file,baseRevision:'1',archived:true});
+     assert.throws(()=>retire(file,2),/blocked by upload reservation/);
+     assert.deepEqual(pending(),[]);
+    };
+    await assert.rejects(ft.upload(a,new Blob(['hello'])),/403/);
+    assert.equal(sql('SELECT count(*) FROM todo_v3.attachment_uploads WHERE workspace_id='+q(space)),'0');
+    assert.throws(()=>retire(file,2,true),/forbidden|permission denied/);
+    // Ambiguous storage failure retains the fence instead of expiring it.
+    afterObjectWrite=()=>{throw Error('ambiguous provider reply')};
+    await assert.rejects(ft.upload(u,new Blob(['hello'])),/503/);
+    await accepted(11009,{type:'attachment.archive',id:uncertain,baseRevision:'1',archived:true});
+    assert.throws(()=>retire(uncertain,2),/blocked by upload reservation/);
+    assert.equal(sql('SELECT count(*) FROM todo_v3.attachment_uploads WHERE workspace_id='+q(space)),'1');
+    assert.deepEqual(pending(),[]);
+    // Reconciliation is a fixture-only operator action after confirming the
+    // synthetic provider has no in-flight write. Never time-expire this fence.
+    sql('DELETE FROM todo_v3.attachment_uploads WHERE workspace_id='+q(space)+' AND attachment_id='+q(uncertain));
+    const aMark=retire(file,2),uMark=retire(uncertain,2);
+    assert.equal(aMark.kind,'attachment-tombstone');assert.deepEqual(retire(file,2),aMark);
+    assert.equal(pending().length,2);
+    await assert.rejects(ft.upload(a,new Blob(['hello'])),/403/);
+    assert.equal((await send(11010,{type:'attachment.archive',id:file,baseRevision:'2',archived:false})).reason,'attachment-not-found');
+    await accepted(11011,{type:'task.delete',id:parent,baseRevision:'1'});
+    const pre=(await t.bootstrap()).cursor;
+    // Fault after child marker insertion must roll back parent and children.
+    sql("CREATE FUNCTION todo_v3.fail_child_purge_fixture() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected child purge failure'; END $$; CREATE TRIGGER fail_child_purge_fixture BEFORE INSERT ON todo_v3.task_tombstones FOR EACH ROW EXECUTE FUNCTION todo_v3.fail_child_purge_fixture()");
+    assert.throws(()=>purge(parent,2),/injected child purge failure/);
+    assert.equal((await t.bootstrap()).cursor,pre);
+    assert.equal((await t.bootstrap()).rows.find(r=>r.id===check).kind,'checklist');
+    sql('DROP TRIGGER fail_child_purge_fixture ON todo_v3.task_tombstones; DROP FUNCTION todo_v3.fail_child_purge_fixture()');
+    const pMark=purge(parent,2),frame=(await t.pull(pre,1)).commits[0];
+    assert.equal(frame.changes.length,4);assert.deepEqual(frame.changes[0],pMark);
+    assert.deepEqual(new Set(frame.changes.map(r=>r.kind)),new Set(['task-tombstone','checklist-tombstone','reminder-tombstone','field-value-tombstone']));
+    await createSyncEngine(repo,t).sync();assert.equal((await repo.find(check)).kind,'checklist-tombstone');assert.equal((await repo.find(rem)).kind,'reminder-tombstone');assert.equal((await repo.find(value)).kind,'field-value-tombstone');
+    assert.equal((await repo.listChildren(parent,'checklist')).length,0);assert.equal((await repo.find(field)).kind,'field');
+    assert.deepEqual(sorted(await repo.list()),sorted((await t.bootstrap()).rows));
+    // Archived/retired objects still consume their reservation until
+    // deletion is acknowledged; a retired manifest cannot create free quota.
+    const quotaTask=id(11008),quotaFile=id(11009);
+    await accepted(11012,{type:'task.create',id:quotaTask,listId,title:'Quota',notes:'',priority:0});
+    for(let i=0;i<4;i++)await accepted(11020+i,{type:'attachment.create',id:id(11100+i),taskId:quotaTask,name:'quota.bin',size:10485760,sha256:hash});
+    const quotaCommand={type:'attachment.create',id:quotaFile,taskId:quotaTask,name:'quota.bin',size:10485760,sha256:hash};
+    assert.equal((await send(11024,quotaCommand)).reason,'attachment-quota');
+    assert.throws(()=>sql('SELECT todo_v3.pending_attachment_gc('+q(space)+',20)',true),/forbidden|permission denied/);
+    assert.throws(()=>sql('SELECT todo_v3.complete_attachment_gc('+[space,file,hash].map(q).join(',')+')',true),/forbidden|permission denied/);
+    // Run the exact immutable GC job through the isolated object provider.
+    // A crash between deletion and acknowledgement is safely retryable.
+    const job=pending()[0],key=space+'/'+job.id+'/'+job.sha256;
+    assert.ok(objectFixture.has(key));objectFixture.delete(key);assert.equal(pending().length,2);
+    const queue={async pending(){return pending()},async complete(j){complete(j)}},objects={async removeIfPresent(k){objectFixture.delete(k)},async exists(k){return objectFixture.has(k)}};
+    assert.deepEqual(await collectRetiredAttachments(space,queue,objects),{examined:2,completed:2,failed:0});
+    assert.deepEqual(pending(),[]);complete(job);
+    await accepted(11025,quotaCommand);
+    await createSyncEngine(repo,t).sync();
+    assert.throws(()=>sql('SELECT todo_v3.complete_attachment_gc('+[space,job.id,'0'.repeat(64)].map(q).join(',')+')'),/unknown gc identity/);
+    assert.deepEqual(sorted(await repo.list()),sorted((await db.bootstrap(user(1),scope)).rows));
+    const tokens=Array.from({length:17},(_,i)=>op(12000+i));
+    const begin=token=>pgJson('SELECT todo_v3.begin_attachment_upload('+[user(1),space,scope.deviceId].map(q).join(',')+',1,'+[quotaFile,token].map(q).join(',')+')');
+    const finish=(device,token)=>sql('SELECT todo_v3.finish_attachment_upload('+[user(1),space,device].map(q).join(',')+',1,'+[quotaFile,token].map(q).join(',')+')',true);
+    for(const token of tokens.slice(0,16))assert.equal(begin(token).id,quotaFile);
+    assert.throws(()=>begin(tokens[16]),/reservations exhausted/);
+    finish(second.deviceId,tokens[0]);assert.throws(()=>begin(tokens[16]),/reservations exhausted/);
+    finish(scope.deviceId,tokens[0]);assert.equal(begin(tokens[16]).id,quotaFile);
+    for(const token of tokens)finish(scope.deviceId,token);
+    assert.equal(sql('SELECT count(*) FROM todo_v3.attachment_uploads WHERE workspace_id='+q(space)),'0');
+    console.log('V3_CHILD_RETIREMENT_ATTACHMENT_GC_OK');
+   }finally{local.destroy()}
   }
   console.log('V3_PG_FIVE_DEVICE_OK cursor='+final.cursor+' rows='+final.rows.length);
  }finally{for(const b of browsers)await b.browser.close();for(const s of stores)s.destroy();await new Promise(r=>http.close(r))}
