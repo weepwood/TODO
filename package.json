@@ -17,7 +17,9 @@
     "tauri": "tauri",
     "android:icons": "node scripts/android-icons.mjs",
     "preandroid:init": "npm run android:icons",
-    "preandroid:build": "npm run android:icons"
+    "preandroid:build": "npm run android:icons",
+    "check:contracts": "node scripts/check-agent-contracts.mjs",
+    "check:scope": "node scripts/ci-scope.mjs --level daily --working"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
