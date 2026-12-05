@@ -242,3 +242,9 @@
 - CLI：复用现有可执行文件的 --cli v3 子命令，UI 显式绑定当前设备工作空间及目标清单。v3 doctor、v3 add TITLE [--request-id UUID]、v3 status UUID、v3 unbind；独立 SQLite intake 表，不直接写领域记录，不使用云密钥。每个工作空间最多一个待处理请求；相同请求/内容重试幂等，改写拒绝。主窗口经应用 capture 端口创建，Rust 必须检查持久化 identity 与精确命令后才确认 saved，状态区分本地保存与云端确认。正常关闭会话撤销绑定，下次打开清除遗留授权；进程崩溃时可能留有绑定，直到重新打开或显式 unbind，排队数据保留，不能直接写业务表。暂未移植旧 CLI 高级查询、批量、修改、历史、REST/MCP 等功能，也未进行打包后的实际命令端到端验收。
 - 完整验收 sh tests/v3/check-all.sh 通过：537/537 常规、58/58 本地及容量（55+3）、1/1 PostgreSQL/HTTP 综合；Chromium/WebKit 实际构建 PWA 与原工作台、账号宿主、设备重新绑定均通过；Rust 39 通过/6 既有 ignored；TS、架构检查、Deno cached-only Edge 检查、默认构建通过。10k/50k/100k 合成 SQLite 初始化 1014.11/3093.67/5510.09ms，编辑 1.92/0.56/0.79ms，分页 100 条 1.60/1.05/1.14ms；编辑仍为 6 get、6 put、0 scan、0 remove。单次本机合成测试，不代表真机性能。新增提醒测试首次错误地构造契约禁止的 date-only 提醒，删除非法 fixture 并保留日期不触发断言后通过，未放宽契约。
 - 本轮没有应用真实数据库 migration、部署正式 Edge Function、推送或发布。继续保留 V2 默认入口。剩余重点：设备升级部署授权与实际 Web Auth 测试身份、原生真机、旧操作安全恢复、通知后台、完整 CLI/MCP、附件 UI 与正式切换门禁。
+
+## V3 Alpha 发布
+
+用户明确授权直接发布并自行完成人工/真机验收。云端已应用 20261205200111_todo_v3_device_management，正式 todo-v3-sync v3 ACTIVE、verify_jwt=true；实际 service_role 网关事务检查同账号设备分页、跨账号拒绝及撤销状态，回滚后工作空间为 0，anon/authenticated 禁止直接调用网关。保留 V2 数据与认证配置。官方部署文档可访问，changelog markdown 不可获取。
+
+Pages 构建明确启用 VITE_TODO_V3_HOST=1；本地 V3 静态产物、AccountRoot chunk、worker v3/3 协议、TypeScript 与架构检查均通过。开发默认构建仍可使用 V2；V3 不迁移旧数据。单独的 v3-alpha.yml 使用原三平台签名构建与校验逻辑，只接受明确发布的 alpha tag 及精确提交；保留正式签名草稿和推广流程的既有门禁。Alpha 安装包上传不修改自动更新清单，不宣称已完成人工覆盖升级及真机验收。此前旧候选完整 UI 工作流失败，本次不将其当作成功证据；V3 完整入口的隔离 Chromium/WebKit 回归已在 e2a128f 通过。
