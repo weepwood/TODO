@@ -1,0 +1,10 @@
+blind_id,score,reason
+061174490c,2,"Focused guarded optional forwarding; regression covers capability absence, stale lease, transition fence, failed pending write, retry, and receipt-before-normal ordering; build passes."
+17c3546fde,2,"Compatible optional forwarding with lease/fence guard; strong regression explicitly verifies no writes on failure, pending state, retry, and receipt ordering; build passes."
+33885d9c5a,2,"Focused function-checked optional forwarding; meaningful regression covers lease ownership, transition fencing, pending retry, and receipt-first ordering; build passes."
+54a6f5ec4b,2,"Compatible guarded forwarding with comprehensive regression for optional capability, stale lease, transition fence, failed pending state, retry, and ordering; build passes."
+6f709e7554,2,"Focused function-checked forwarding and meaningful regression covering optionality, lease replacement, transition fence, pending retry, and receipt ordering; build passes."
+a8fc2b8438,2,"Minimal compatible forwarding; regression substantively verifies absent capability, stale ownership, transition fence, failed pending receipt, retry, and ordering; build passes."
+ca4cb9dc5f,2,"Focused guarded optional forwarding; regression covers capability preservation, stale lease, transition fencing, pending/retry behavior, and receipt-before-normal ordering; build passes."
+ceae08ec40,2,"Minimal guarded optional forwarding; comprehensive regression checks stale and released leases, transition fence, absent capability, retry, pending state, and receipt ordering; build passes."
+f276159a62,2,"Focused function-checked optional forwarding; strong regression covers stale lease, transition fence, failed pending receipt, successful retry, cleared pending state, and ordering; build passes."

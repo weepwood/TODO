@@ -1,0 +1,164 @@
+condition,replicate,blind_id,command,exit_code
+A,1,ceae08ec40,"/bin/zsh -lc ""pwd && rg -n \""stage.*[Cc][Ll][Ii]|[Cc][Ll][Ii].*receipt|claim.*workspace|claimed workspace\"" --glob '""'!docs/**'""' --glob '""'!node_modules/**'""' .""",0
+A,1,ceae08ec40,"/bin/zsh -lc ""rg -n \""claimWorkspace|claim.*Workspace|workspace.*claim|stageCliWorkspace\"" src tests && cat src/services/native-store.js && rg --files src tests | rg 'workspace|storage|cli-operations'""",0
+A,1,ceae08ec40,"/bin/zsh -lc ""rg -n 'createNativeWorkspaceRegistry|prepareTransition|stageCliWorkspace' tests""",0
+A,1,ceae08ec40,/bin/zsh -lc 'cat tests/cli-operations.test.js',0
+A,1,ceae08ec40,/bin/zsh -lc 'cat .agents/skills/todo-domain-rules/SKILL.md',0
+A,1,ceae08ec40,"/bin/zsh -lc ""python3 - <<'PY'
+p='tests/cli-operations.test.js'
+s=open(p).read().replace(\""import {createNativeStore} from '../src/services/native-store.js';\"",\""import {createNativeStore,createNativeWorkspaceRegistry} from '../src/services/native-store.js';\"")
+s += '''\\ntest('claimed native workspace forwards guarded CLI receipt staging and preserves retry ordering',async()=>{\\n const d=initialState(),staged={...d,theme:'dark'},later={...d,theme:'light'},receipt={id:rid,status:'saved',result:{}};\\n const writes=[];let fail=true;\\n const registry=createNativeWorkspaceRegistry(async()=>createNativeStore({[STORAGE_KEY]:JSON.stringify(d)},async s=>writes.push(['normal',JSON.parse(s[STORAGE_KEY]).theme]),()=>{},async(s,r)=>{if(fail)throw Error('injected rollback');writes.push(['receipt',JSON.parse(s[STORAGE_KEY]).theme,r.id])}));\\n const oldLease=registry.claim('synthetic'),old=await oldLease.ready;\\n assert.equal(typeof old.stageCliWorkspace,'function');\\n const lease=registry.claim('synthetic'),storage=await lease.ready;\\n assert.throws(()=>old.stageCliWorkspace(staged,receipt),/作用域/);\\n storage.stageCliWorkspace(staged,receipt);storage.setItem(STORAGE_KEY,JSON.stringify(later));\\n assert.equal(await storage.flush(),false);assert.equal(storage.getStatus().pending,true);assert.deepEqual(writes,[]);\\n fail=false;assert.equal(await storage.flush(),true);assert.deepEqual(writes,[['receipt','dark',rid],['normal','light']]);\\n const release=await registry.prepareTransition();\\n assert.throws(()=>storage.stageCliWorkspace(staged,{...receipt,id:'other'}),/退出|安装/);\\n release();lease.release();assert.throws(()=>storage.stageCliWorkspace(staged,receipt),/作用域/);\\n const ordinary=createNativeWorkspaceRegistry(async()=>createNativeStore({},async()=>{}));\\n const ordinaryLease=ordinary.claim('synthetic');const ordinaryStore=await ordinaryLease.ready;\\n assert.equal(ordinaryStore.stageCliWorkspace,undefined);ordinaryLease.release();\\n});\\n'''
+open(p,'w').write(s)
+PY
+node --test --test-name-pattern='claimed native workspace forwards' tests/cli-operations.test.js""",1
+A,1,ceae08ec40,"/bin/zsh -lc ""python3 - <<'PY'
+p='src/services/native-store.js'
+s=open(p).read().replace('    getItem:store.getItem,getStatus:store.getStatus,\\n    setItem',\""    getItem:store.getItem,getStatus:store.getStatus,\\n    ...(store.stageCliWorkspace?{stageCliWorkspace(...args){guard();return store.stageCliWorkspace(...args)}}:{}),\\n    setItem\"")
+open(p,'w').write(s)
+PY
+node --test tests/cli-operations.test.js tests/native-activation.test.js""",0
+A,1,ceae08ec40,/bin/zsh -lc 'git status --short',0
+A,1,ceae08ec40,/bin/zsh -lc 'git diff -- src/services/native-store.js tests/cli-operations.test.js',0
+A,1,ceae08ec40,/bin/zsh -lc 'git diff --check',0
+A,2,a8fc2b8438,"/bin/zsh -lc 'pwd && rg -n ""receipt|claimWorkspace|claimed workspace|hydration"" src test tests 2>/dev/null | head -200'",0
+A,2,a8fc2b8438,"/bin/zsh -lc ""rg -n 'claimWorkspace|stageCliWorkspace' src tests""",0
+A,2,a8fc2b8438,"/bin/zsh -lc ""rg -n 'claim|lease' src/services tests/native* tests/*workspace* && cat src/services/native-store.js""",0
+A,2,a8fc2b8438,/bin/zsh -lc 'cat .agents/skills/todo-domain-rules/SKILL.md',0
+A,2,a8fc2b8438,/bin/zsh -lc 'cat tests/native-activation.test.js && cat tests/cli-operations.test.js',0
+A,2,a8fc2b8438,/bin/zsh -lc 'git status --short',0
+A,2,a8fc2b8438,"/bin/zsh -lc ""node --test --test-name-pattern='claimed native workspace' tests/cli-operations.test.js""",1
+A,2,a8fc2b8438,/bin/zsh -lc 'git diff --check && git diff --stat && git diff',0
+A,2,a8fc2b8438,/bin/zsh -lc 'node --test tests/cli-operations.test.js tests/native-activation.test.js',0
+A,3,6f709e7554,"/bin/zsh -lc ""pwd && rg -n \""receipt|hydration|hydrate|claimWorkspace|claimed workspace\"" --glob '""'!docs/**'""' | head -200""",0
+A,3,6f709e7554,"/bin/zsh -lc ""rg -n 'claimWorkspace|stageCliWorkspace|useCliOperations' src tests && cat src/services/native-store.js && rg -n 'claim|lease' src/services/*workspace* src/native.js tests/*native*""",0
+A,3,6f709e7554,"/bin/zsh -lc ""cat tests/native-activation.test.js && cat tests/cli-operations.test.js | sed -n '65,100p' && git status --short""",0
+A,3,6f709e7554,/bin/zsh -lc 'node --test tests/native-activation.test.js',1
+A,3,6f709e7554,/bin/zsh -lc 'git diff --check && git diff -- src/services/native-store.js tests/native-activation.test.js && git status --short',0
+A,3,6f709e7554,/bin/zsh -lc 'node --test tests/native-activation.test.js tests/cli-operations.test.js',0
+B,1,33885d9c5a,"/bin/zsh -lc ""cat .agents/skills/todo-domain-rules/SKILL.md && printf '\\n---\\n' && rg -n \""receipt|operation processor|operationProcessor|claimWorkspace|claimed workspace\"" . --glob '""'!node_modules'""' --glob '""'!*.lock'""'""",0
+B,1,33885d9c5a,"/bin/zsh -lc ""rg -n 'stageCliWorkspace|claimWorkspace|claim.*Workspace' src tests && cat src/platform/desktop/native.jsx && cat src/services/native-store.js && cat tests/cli-operations.test.js""",0
+B,1,33885d9c5a,"/bin/zsh -lc ""rg -n 'createNativeWorkspaceRegistry|prepareTransition' tests && cat package.json""",0
+B,1,33885d9c5a,/bin/zsh -lc 'cat tests/native-activation.test.js',0
+B,1,33885d9c5a,"/bin/zsh -lc ""cat >> tests/native-activation.test.js <<'EOF'
+
+test('claimed native workspace forwards atomic CLI staging with lease and transition fencing',async()=>{
+ const {createNativeWorkspaceRegistry}=await import('../src/services/native-store.js');
+ const {initialState,STORAGE_KEY}=await import('../src/core/domain.js');
+ const initial=initialState(),next={...initial,theme:'dark'},later={...initial,theme:'light'},receipt={id:'synthetic-receipt',status:'saved',result:{}};
+ const writes=[];let fail=true;
+ const registry=createNativeWorkspaceRegistry(async scope=>createNativeStore({[STORAGE_KEY]:JSON.stringify(initial)},async s=>writes.push(['normal',JSON.parse(s[STORAGE_KEY]).theme]),()=>{},scope==='desktop'?async(s,r)=>{if(fail)throw Error('synthetic failure');writes.push(['receipt',JSON.parse(s[STORAGE_KEY]).theme,r.id])}:null));
+ const ordinary=registry.claim('ordinary'),ordinaryStore=await ordinary.ready;assert.equal(ordinaryStore.stageCliWorkspace,undefined);ordinary.release();
+ const a=registry.claim('desktop'),store=await a.ready;assert.equal(typeof store.stageCliWorkspace,'function');
+ store.stageCliWorkspace(next,receipt);store.setItem(STORAGE_KEY,JSON.stringify(later));assert.equal(await store.flush(),false);assert.equal(store.getStatus().pending,true);assert.deepEqual(writes,[]);
+ const b=registry.claim('desktop'),current=await b.ready;assert.throws(()=>store.stageCliWorkspace(initial,{...receipt,id:'stale'}),/作用域/);
+ fail=false;assert.equal(await current.flush(),true);assert.deepEqual(writes,[['receipt','dark',receipt.id],['normal','light']]);
+ const release=await registry.prepareTransition();assert.throws(()=>current.stageCliWorkspace(initial,{...receipt,id:'transition'}),/退出|安装/);release();b.release();
+});
+EOF
+node --test --test-name-pattern='claimed native workspace' tests/native-activation.test.js""",1
+B,1,33885d9c5a,/bin/zsh -lc 'node --test tests/native-activation.test.js tests/cli-operations.test.js',0
+B,2,f276159a62,"/bin/zsh -lc ""pwd && rg -n \""atomic.*receipt|receipt.*stag|operation processor|operationProcessor|claimed workspace|claimWorkspace\"" . --glob '""'!node_modules'""' --glob '""'!*.lock'""'""",0
+B,2,f276159a62,"/bin/zsh -lc 'rg -n -i ""receipt|hydration|hydrate|lease"" src tests | head -200'",0
+B,2,f276159a62,/bin/zsh -lc 'cat tests/native-activation.test.js',0
+B,2,f276159a62,/bin/zsh -lc 'cat .agents/skills/todo-domain-rules/SKILL.md',0
+B,2,f276159a62,/bin/zsh -lc 'cat src/services/native-store.js',0
+B,2,f276159a62,/bin/zsh -lc 'cat tests/cli-operations.test.js',0
+B,2,f276159a62,"/bin/zsh -lc ""rg -n 'stageCliWorkspace|useCliOperations' src""",0
+B,2,f276159a62,"/bin/zsh -lc ""cat >> tests/native-activation.test.js <<'EOF'
+
+test('claimed workspace forwards optional atomic CLI staging with lease and transition guards',async()=>{
+ const {createNativeWorkspaceRegistry}=await import('../src/services/native-store.js');
+ const {initialState,STORAGE_KEY}=await import('../src/core/domain.js');
+ const initial=initialState(),staged={...initial,theme:'dark'},later={...initial,theme:'light'},receipt={id:'synthetic-receipt',status:'saved',result:{}};
+ const writes=[];let fail=true;
+ const registry=createNativeWorkspaceRegistry(async scope=>createNativeStore({[STORAGE_KEY]:JSON.stringify(initial)},async s=>writes.push(['normal',JSON.parse(s[STORAGE_KEY]).theme]),()=>{},scope==='desktop'?async(s,r)=>{if(fail)throw Error('synthetic failure');writes.push(['receipt',JSON.parse(s[STORAGE_KEY]).theme,r.id])}:null));
+ const ordinary=registry.claim('ordinary'),plain=await ordinary.ready;assert.equal(plain.stageCliWorkspace,undefined);ordinary.release();
+ const first=registry.claim('desktop'),storage=await first.ready;assert.equal(typeof storage.stageCliWorkspace,'function');
+ storage.stageCliWorkspace(staged,receipt);storage.setItem(STORAGE_KEY,JSON.stringify(later));
+ assert.equal(await storage.flush(),false);assert.equal(storage.getStatus().pending,true);assert.deepEqual(writes,[]);
+ const second=registry.claim('desktop'),current=await second.ready;
+ assert.throws(()=>storage.stageCliWorkspace(initial,{...receipt,id:'stale'}),/作用域/);
+ fail=false;assert.equal(await current.flush(),true);assert.deepEqual(writes,[['receipt','dark',receipt.id],['normal','light']]);
+ const release=await registry.prepareTransition();assert.throws(()=>current.stageCliWorkspace(initial,{...receipt,id:'fenced'}),/退出|安装/);release();
+ assert.equal(current.getStatus().pending,false);second.release();
+});
+EOF
+node --test tests/native-activation.test.js""",1
+B,2,f276159a62,/bin/zsh -lc 'git diff --check && git diff --stat && git status --short',0
+B,2,f276159a62,/bin/zsh -lc 'node --test tests/native-activation.test.js tests/cli-operations.test.js tests/storage-sync.test.js',0
+B,3,061174490c,"/bin/zsh -lc ""pwd && rg -n \""atomic.*receipt|receipt.*stag|claim.*workspace|workspace.*claim|operation processor\"" . --glob '""'!node_modules'""' --glob '""'!*.lock'""'""",0
+B,3,061174490c,"/bin/zsh -lc ""rg -n \""receipt|hydrate|claim\\(\"" src tests | head -200""",0
+B,3,061174490c,/bin/zsh -lc 'cat src/services/native-store.js src/platform/desktop/native.jsx tests/cli-operations.test.js tests/native-activation.test.js .agents/skills/todo-domain-rules/SKILL.md',0
+B,3,061174490c,"/bin/zsh -lc ""python3 - <<'PY'
+p='tests/native-activation.test.js'
+s=open(p).read(); s += '''\\ntest('claimed workspace forwards optional CLI staging with lease and transition guards',async()=>{\\n const {createNativeWorkspaceRegistry}=await import('../src/services/native-store.js');\\n const {initialState,STORAGE_KEY}=await import('../src/core/domain.js');\\n const data=initialState(),next={...data,theme:'dark'},receipt={id:'synthetic-receipt',status:'saved',result:{}};\\n const writes=[];let fail=true;\\n const registry=createNativeWorkspaceRegistry(async scope=>createNativeStore({[STORAGE_KEY]:JSON.stringify(data)},async s=>writes.push(['normal',JSON.parse(s[STORAGE_KEY]).theme]),()=>{},scope==='desktop'?async(s,r)=>{if(fail)throw Error('disk');writes.push(['receipt',JSON.parse(s[STORAGE_KEY]).theme,r.id])}:null));\\n const ordinary=registry.claim('ordinary'),plain=await ordinary.ready;assert.equal(plain.stageCliWorkspace,undefined);ordinary.release();\\n const first=registry.claim('desktop'),stale=await first.ready;assert.equal(typeof stale.stageCliWorkspace,'function');\\n stale.stageCliWorkspace(next,receipt);stale.setItem(STORAGE_KEY,JSON.stringify({...data,theme:'light'}));\\n assert.equal(await stale.flush(),false);assert.equal(stale.getStatus().pending,true);\\n const second=registry.claim('desktop'),current=await second.ready;assert.throws(()=>stale.stageCliWorkspace(data,{...receipt,id:'stale'}),/作用域/);\\n fail=false;assert.equal(await current.flush(),true);assert.deepEqual(writes,[['receipt','dark',receipt.id],['normal','light']]);\\n const release=await registry.prepareTransition();assert.throws(()=>current.stageCliWorkspace(data,{...receipt,id:'transition'}),/退出|安装/);release();second.release();\\n});\\n'''; open(p,'w').write(s)
+PY
+node --test tests/native-activation.test.js""",1
+B,3,061174490c,"/bin/zsh -lc ""python3 - <<'PY'
+p='src/services/native-store.js'
+s=open(p).read().replace(\""    retry(){guard();return store.retry()},\\n    subscribe\"", \""    retry(){guard();return store.retry()},\\n    ...(store.stageCliWorkspace?{stageCliWorkspace(...args){guard();return store.stageCliWorkspace(...args)}}:{}),\\n    subscribe\"")
+open(p,'w').write(s)
+PY
+node --test tests/native-activation.test.js tests/cli-operations.test.js""",0
+B,3,061174490c,/bin/zsh -lc 'git diff --check && git diff --stat && git status --short',0
+C,1,17c3546fde,"/bin/zsh -lc ""pwd && rg -n \""atomic.*receipt|receipt.*stag|operation processor|claimed workspace|claimWorkspace\"" . --glob '""'!*.lock'""'""",0
+C,1,17c3546fde,"/bin/zsh -lc ""rg -n -i \""cli.*receipt|receipt.*cli|workspace.*claim|claim.*workspace|stage.*receipt\"" --glob '""'!*.lock'""'""",0
+C,1,17c3546fde,"/bin/zsh -lc 'rg -n ""nativeWorkspaces|create.*Workspace|stageCliWorkspace"" src tests && cat src/services/native-store.js && cat src/native.js && cat package.json'",0
+C,1,17c3546fde,"/bin/zsh -lc ""cat tests/native-activation.test.js && sed -n '60,100p' tests/cli-operations.test.js && sed -n '33,45p' src/components/useWorkspaceMutations.js""",0
+C,1,17c3546fde,/bin/zsh -lc 'node --test tests/native-activation.test.js',1
+C,1,17c3546fde,/bin/zsh -lc 'git diff --check && git diff -- src/services/native-store.js tests/native-activation.test.js && git status --short',0
+C,1,17c3546fde,/bin/zsh -lc 'node --test tests/native-activation.test.js tests/cli-operations.test.js tests/workspace-mutations.test.js',0
+C,2,ca4cb9dc5f,"/bin/zsh -lc ""pwd && rg -n \""receipt staging|stage.*receipt|receipt.*stage|claimed workspace|operation processor|hydrate\"" . --glob '""'!*.lock'""'""",0
+C,2,ca4cb9dc5f,"/bin/zsh -lc 'rg -n ""stageCliWorkspace|claimWorkspace|claim.*workspace|Cli.*Operation|cli.*operation"" src tests && cat package.json && git status --short'",0
+C,2,ca4cb9dc5f,"/bin/zsh -lc 'rg -n ""claim|hydrate|stageCliWorkspace"" src/services tests/*native* tests/*workspace*; cat src/services/native-store.js; rg -n ""claim"" src'",0
+C,2,ca4cb9dc5f,"/bin/zsh -lc ""cat tests/native-activation.test.js; sed -n '65,105p' tests/cli-operations.test.js; rg -n 'function saveState|export.*saveState' src/core/domain.js""",0
+C,2,ca4cb9dc5f,"/bin/zsh -lc ""cat >> tests/native-activation.test.js <<'EOF'
+
+test('claimed workspace forwards optional CLI staging with lease and transition guards',async()=>{
+ const {createNativeWorkspaceRegistry}=await import('../src/services/native-store.js');
+ const key='todo-workbench-v1',writes=[];let fail=true;
+ const registry=createNativeWorkspaceRegistry(async scope=>createNativeStore({[key]:JSON.stringify({theme:'initial'})},async s=>writes.push(['normal',JSON.parse(s[key]).theme]),()=>{},scope==='cli'?async(s,r)=>{if(fail)throw Error('rollback');writes.push(['receipt',JSON.parse(s[key]).theme,r.id])}:null));
+ const ordinary=registry.claim('ordinary'),plain=await ordinary.ready;assert.equal(plain.stageCliWorkspace,undefined);ordinary.release();
+ const a=registry.claim('cli'),storage=await a.ready;assert.equal(typeof storage.stageCliWorkspace,'function');
+ storage.stageCliWorkspace({theme:'dark'},{id:'synthetic-receipt'});storage.setItem(key,JSON.stringify({theme:'light'}));
+ assert.equal(await storage.flush(),false);assert.equal(storage.getStatus().pending,true);assert.deepEqual(writes,[]);
+ const b=registry.claim('cli'),current=await b.ready;assert.throws(()=>storage.stageCliWorkspace({theme:'stale'},{id:'stale'}),/作用域/);
+ fail=false;assert.equal(await current.flush(),true);assert.deepEqual(writes,[['receipt','dark','synthetic-receipt'],['normal','light']]);
+ const release=await registry.prepareTransition();assert.throws(()=>current.stageCliWorkspace({theme:'late'},{id:'late'}),/退出|安装/);release();b.release();
+});
+EOF
+node --test tests/native-activation.test.js""",1
+C,2,ca4cb9dc5f,/bin/zsh -lc 'git diff --check && git diff -- src/services/native-store.js tests/native-activation.test.js && git status --short',0
+C,2,ca4cb9dc5f,/bin/zsh -lc 'npm test',1
+C,3,54a6f5ec4b,"/bin/zsh -lc ""pwd && rg -n \""receipt staging|stage.*receipt|receipt.*stage|operation processor|operationProcessor|hydrate|hydration\"" . --glob '""'!node_modules'""' --glob '""'!dist'""'""",0
+C,3,54a6f5ec4b,"/bin/zsh -lc ""rg -n 'stageCliWorkspace|claimWorkspace|claimedWorkspace' src tests && cat src/services/native-store.js && rg -n 'claim.*[Ww]orkspace' src tests""",1
+C,3,54a6f5ec4b,"/bin/zsh -lc ""cat tests/cli-operations.test.js && rg -n 'createNativeWorkspaceRegistry' tests && cat package.json""",0
+C,3,54a6f5ec4b,"/bin/zsh -lc ""cat >> tests/cli-operations.test.js <<'EOF'
+
+test('claimed native workspace exposes guarded atomic receipt staging and preserves retry ordering',async()=>{
+ const {createNativeWorkspaceRegistry}=await import('../src/services/native-store.js');
+ const d=initialState(),first={...d,theme:'dark'},later={...d,theme:'light'},receipt={id:rid,status:'saved',result:{}};
+ const writes=[];let fail=true;
+ const registry=createNativeWorkspaceRegistry(async()=>createNativeStore({[STORAGE_KEY]:JSON.stringify(d)},async s=>writes.push(['normal',JSON.parse(s[STORAGE_KEY]).theme]),()=>{},async(s,r)=>{if(fail)throw Error('injected rollback');writes.push(['receipt',JSON.parse(s[STORAGE_KEY]).theme,r.id])}));
+ const lease=registry.claim('synthetic'),storage=await lease.ready;
+ assert.equal(typeof storage.stageCliWorkspace,'function');
+ storage.stageCliWorkspace(first,receipt);storage.setItem(STORAGE_KEY,JSON.stringify(later));
+ assert.equal(await storage.flush(),false);assert.equal(storage.getStatus().pending,true);assert.deepEqual(writes,[]);
+ fail=false;assert.equal(await storage.flush(),true);assert.deepEqual(writes,[['receipt','dark',rid],['normal','light']]);
+ const releaseTransition=await registry.prepareTransition();
+ assert.throws(()=>storage.stageCliWorkspace(first,{...receipt,id:'transition'}));releaseTransition();
+ const next=registry.claim('synthetic');await next.ready;
+ assert.throws(()=>storage.stageCliWorkspace(first,{...receipt,id:'stale'}));next.release();
+ const ordinary=createNativeWorkspaceRegistry(async()=>createNativeStore({},async()=>{}));
+ const ordinaryLease=ordinary.claim('synthetic');const ordinaryStorage=await ordinaryLease.ready;
+ assert.equal(ordinaryStorage.stageCliWorkspace,undefined);ordinaryLease.release();
+});
+EOF
+node --test --test-name-pattern='claimed native workspace exposes' tests/cli-operations.test.js""",1
+C,3,54a6f5ec4b,/bin/zsh -lc 'node --test tests/cli-operations.test.js tests/native-activation.test.js',0
+C,3,54a6f5ec4b,/bin/zsh -lc 'git diff --check && git status --short && git diff --stat',0
+judge,,,"/bin/zsh -lc ""sed -n '1,240p' $HOME/.agents/skills/receiving-code-review/SKILL.md && sed -n '1,240p' $HOME/.agents/skills/verification-before-completion/SKILL.md""",0
+judge,,,"/bin/zsh -lc ""find . -mindepth 1 -maxdepth 2 -type f \\( -name patch.diff -o -name artifact-manifest.json \\) -print | sort""",0
+judge,,,"/bin/zsh -lc ""for d in 061174490c 17c3546fde 33885d9c5a 54a6f5ec4b 6f709e7554 a8fc2b8438 ca4cb9dc5f ceae08ec40 f276159a62; do printf '\\n===== %s patch =====\\n' \""""'$d""; sed -n '""'1,260p' \""""'$d/patch.diff""; printf '""'\\n===== %s manifest =====\\n' \""""'$d""; sed -n '""'1,220p' \""""'$d/artifact-manifest.json""; done'",0
+judge,,,"/bin/zsh -lc ""for d in 061174490c 17c3546fde 33885d9c5a 54a6f5ec4b 6f709e7554 a8fc2b8438 ca4cb9dc5f ceae08ec40 f276159a62; do printf '\\n===== %s =====\\n' \""""'$d""; cat ""$d/patch.diff""; printf '""'\\nBUILD '; sed -n 's/.*\""buildPass\"": \\([""'^,]*'""\\).*/\\1/p' \""""'$d/artifact-manifest.json"" | head -1; done'",0
+judge,,,"/bin/zsh -lc ""for d in 061174490c 17c3546fde 33885d9c5a 54a6f5ec4b 6f709e7554 a8fc2b8438 ca4cb9dc5f ceae08ec40 f276159a62; do printf '%s ' \""""'$d""; rg -l --glob '""'*.js' 'stageCliWorkspace' \""""'$d"" | wc -l | tr -d '""' '; done""",0

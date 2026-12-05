@@ -1,0 +1,11 @@
+classification,review_state,units
+irreducible-judgment,candidate,1169
+irreducible-judgment,reviewed,4
+irreducible-judgment,unreviewed,6082
+mechanically-enforceable,candidate,3565
+mechanically-enforceable,reviewed,7
+non-instruction,candidate,759
+non-instruction,reviewed,20
+non-instruction,structural,908
+restates-code-or-types,candidate,78
+restates-code-or-types,reviewed,1

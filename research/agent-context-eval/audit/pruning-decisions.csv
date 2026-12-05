@@ -1,0 +1,14 @@
+path,baseline_lines,classification,action,evidence,retained
+AGENTS.md,3,obsolete-operation,remove-mandatory-historical-routing,baseline and current integrated branch,current authorization
+AGENTS.md,6-10,judgment-plus-repeated-architecture,consolidate,core import lint; current code and package lock,product scope and reuse
+AGENTS.md,11,mechanically-enforceable-plus-judgment,remove-repeated-domain-enumeration,domain.test.js; monthly-recurrence.test.js; operation-history.test.js; native-cli-lease.test.js,compatibility and safety judgment
+AGENTS.md,12,irreducible-judgment,retain,permission and data safety cannot be proved by syntax,explicit authorization and isolation
+AGENTS.md,15,obsolete-operation,remove,stale branch and port records at baseline,protect other workspaces
+AGENTS.md,16-17,mechanically-enforceable,replace-command-routing,package.json check:scope; isolated-qa.test.js; ci-scope.test.js; release-gate.test.js,actual risk and release judgment
+AGENTS.md,18-19,judgment-and-stale-status,consolidate,Git history preserves evidence,Chinese commits and explicit authorization
+CLAUDE.md,1-2,repeated-routing,replace-one-source,AGENTS.md,root instruction reference
+.agents/skills/todo-development/SKILL.md,5-11,mixed,shorten,package lock and actual source; root authorization,real product gap and dependency tradeoff
+.agents/skills/todo-domain-rules/SKILL.md,5-11,mixed,shorten,domain tests; storage and CLI lease tests,actual semantic judgment
+.agents/skills/todo-ui-integration/SKILL.md,5-13,mixed,shorten,design ownership; core import boundary; isolated QA gate,visual judgment and discoverability
+docs/ACTIVE.md,1-191,historical-evidence,replace-current-status,Git baseline bf7e314; actual integration status,explicit release blockers and baseline link
+docs/design-system.md,1-50,restates-code-or-types-plus-judgment,replace-code-index,tokens.css; Controls.jsx; FieldFeedback.jsx; design-ownership.test.js; view-preferences.test.js,actual visual validation and control choice

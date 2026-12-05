@@ -25,3 +25,6 @@ dist/
 /ci-build.sha256
 /ci-build-commit.txt
 /ci-list.json
+
+# Generated claim-level audit ledger; regenerate from the immutable audit baseline.
+/research/agent-context-eval/audit/claims.csv

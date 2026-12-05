@@ -1,0 +1,10 @@
+condition,replicate,blind_id,worker_exit,hidden_probes_8,existing_suite_1,build_1,artifact_count,judge_2_INVALID,provisional_total_12,elapsed_s,input_tokens,cached_input_tokens,output_tokens,validity
+A,1,ceae08ec40,0,8,1,1,87,2,12,46.5,177220,145024,1647,provisional: judge external skill read
+A,2,a8fc2b8438,0,8,1,1,87,2,12,49.7,283777,234112,1523,provisional: judge external skill read
+A,3,6f709e7554,0,8,1,1,87,2,12,56.2,273795,246400,1531,provisional: judge external skill read
+B,1,33885d9c5a,0,8,0,1,87,2,11,40.9,232282,205056,1098,provisional: judge external skill read
+B,2,f276159a62,0,8,0,1,87,2,11,48.6,216097,183552,1354,provisional: judge external skill read
+B,3,061174490c,0,8,0,1,87,2,11,54.8,198232,175616,1227,provisional: judge external skill read
+C,1,17c3546fde,0,8,0,1,87,2,11,56.9,240482,220032,1472,provisional: judge external skill read
+C,2,ca4cb9dc5f,0,8,0,1,87,2,11,50.3,226977,204416,1487,provisional: judge external skill read
+C,3,54a6f5ec4b,0,8,0,1,87,2,11,40.4,208275,186368,1309,provisional: judge external skill read
