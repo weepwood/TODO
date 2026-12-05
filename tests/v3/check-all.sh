@@ -1,0 +1,13 @@
+#!/bin/sh
+# Local acceptance only. Uses a temporary PostgreSQL cluster and synthetic data.
+set -eu
+cd "$(dirname "$0")/../.."
+node --input-type=module -e "import {chromium,webkit} from 'playwright'; import {existsSync} from 'node:fs'; for(const b of [chromium,webkit])if(!existsSync(b.executablePath()))throw Error('required browser not installed: '+b.name())"
+npm run typecheck
+npm run check:contracts
+npm test
+node --import=tsx --test tests/v3/local.test.mjs tests/v3/scale.test.mjs
+sh tests/v3/check-postgres.sh
+deno check --cached-only --no-lock supabase/functions/todo-v3-sync/index.ts
+npm run build
+(cd src-tauri && cargo +stable test --offline --locked --lib)

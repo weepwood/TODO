@@ -20,6 +20,8 @@ fn main() {
     "native_list_backups",
     "native_read_backup",
     "native_create_backup",
+    "native_v3_read",
+    "native_v3_commit",
     "native_load",
     "native_load_store",
     "native_write_store",

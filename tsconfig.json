@@ -16,5 +16,5 @@
     "skipLibCheck": true,
     "types": ["vite/client", "node"]
   },
-  "include": ["src/**/*", "tests/types/**/*.ts"]
+  "include": ["src/**/*", "server/**/*.ts", "tests/types/**/*.ts"]
 }

@@ -10,6 +10,7 @@ use tauri::{Emitter, Manager};
 use tauri_plugin_notification::NotificationExt;
 
 mod storage;
+mod v3_storage;
 mod operation_history;
 pub mod cli;
 use storage::*;
@@ -240,6 +241,24 @@ fn native_load(scope:String,db:tauri::State<Database>)->Result<Option<String>,St
  if !valid_scope(&scope){return Err("invalid scope".into())}
  db.0.lock().map_err(|e|e.to_string())?.query_row("SELECT body FROM snapshots WHERE scope=?1",[scope],|r|r.get(0)).optional().map_err(|e|e.to_string())
 }
+// The main window must hold the current account lease; stale window calls
+// cannot cross the native account boundary.
+#[tauri::command]
+fn native_v3_read(window:tauri::WebviewWindow,owner:String,scope:String,expected:Option<String>,exact:Option<String>,prefix:Option<String>,after:Option<String>,limit:Option<u32>,active:tauri::State<ActiveScope>,db:tauri::State<Database>)->Result<v3_storage::Snapshot,String>{
+ let current=active.0.lock().map_err(|e|e.to_string())?;
+ if window.label()!="main"||current.as_deref()!=Some(owner.as_str()){return Err("V3 account lease expired".into())}
+ let mut conn=db.0.lock().map_err(|e|e.to_string())?;
+ v3_storage::schema(&conn)?;
+ v3_storage::read(&mut conn,&owner,&scope,expected.as_deref(),exact.as_deref(),prefix.as_deref(),after.as_deref(),limit)
+}
+#[tauri::command]
+fn native_v3_commit(window:tauri::WebviewWindow,owner:String,scope:String,expected:String,writes:Vec<v3_storage::Write>,active:tauri::State<ActiveScope>,db:tauri::State<Database>)->Result<String,String>{
+ let current=active.0.lock().map_err(|e|e.to_string())?;
+ if window.label()!="main"||current.as_deref()!=Some(owner.as_str()){return Err("V3 account lease expired".into())}
+ let mut conn=db.0.lock().map_err(|e|e.to_string())?;
+ v3_storage::schema(&conn)?;
+ v3_storage::commit(&mut conn,&owner,&scope,&expected,&writes)
+}
 #[tauri::command]
 fn native_load_store(scope:String,db:tauri::State<Database>)->Result<Option<String>,String>{
  if !valid_scope(&scope){return Err("invalid scope".into())}
@@ -349,7 +368,7 @@ pub fn run(){
  #[cfg(desktop)] let builder=if option_env!("TODO_SIGNED_RELEASE")==Some("1"){builder.plugin(tauri_plugin_updater::Builder::new().build()).plugin(tauri_plugin_process::init())}else{builder};
  #[cfg(target_os="android")] let builder=builder.plugin(tauri_plugin_todo_mobile::init());
  builder.plugin(tauri_plugin_deep_link::init()).plugin(tauri_plugin_opener::Builder::new().open_js_links_on_click(false).build()).plugin(tauri_plugin_notification::init())
- .invoke_handler(tauri::generate_handler![native_load,native_load_store,native_write_store,native_activate,native_search,native_list_backups,native_read_backup,native_create_backup,native_notify,native_exit,native_test_notification,native_take_quick_capture,native_shortcut_status,native_open_capture,native_capture_generation,native_capture_handoff,native_capture_cancel,native_capture_submit_direct,native_capture_direct_status,native_direct_pending,native_direct_ack,native_direct_cancel_pending,native_cli_binding,native_activitywatch_status,native_activitywatch_report,native_cli_next,native_cli_write_store,native_operation_history])
+ .invoke_handler(tauri::generate_handler![native_v3_read,native_v3_commit,native_load,native_load_store,native_write_store,native_activate,native_search,native_list_backups,native_read_backup,native_create_backup,native_notify,native_exit,native_test_notification,native_take_quick_capture,native_shortcut_status,native_open_capture,native_capture_generation,native_capture_handoff,native_capture_cancel,native_capture_submit_direct,native_capture_direct_status,native_direct_pending,native_direct_ack,native_direct_cancel_pending,native_cli_binding,native_activitywatch_status,native_activitywatch_report,native_cli_next,native_cli_write_store,native_operation_history])
  .setup(|app|{
   let path=app.path().app_data_dir()?;std::fs::create_dir_all(&path)?;let c=Connection::open(path.join("todo.sqlite3"))?;c.busy_timeout(std::time::Duration::from_secs(5))?;schema(&c)?;
   app.manage(Database(Mutex::new(c)));app.manage(ActiveScope(Mutex::new(None)));app.manage(QuickCapture(Mutex::new(CaptureState::default())));app.manage(ShortcutStatus(Mutex::new("not-registered".into())));

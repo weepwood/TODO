@@ -10,6 +10,8 @@
     "allow-native-list-backups",
     "allow-native-read-backup",
     "allow-native-create-backup",
+    "allow-native-v3-read",
+    "allow-native-v3-commit",
     "allow-native-load",
     "allow-native-load-store",
     "allow-native-write-store",
