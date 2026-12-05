@@ -57,3 +57,16 @@
 
 .anchored-popup-surface{position:absolute;box-sizing:border-box;pointer-events:none;z-index:0;transform-origin:0 0}
 [data-anchored-popup][data-popup-surface=true]{position:relative;background-color:transparent!important;border-color:transparent!important;box-shadow:none!important}
+
+/* Presence sees the CSS animation name, while WAAPI controls actual geometry.
+   No force-mounted or cloned interactive surface. */
+@media(prefers-reduced-motion:no-preference){
+ .dialog[data-dialog-motion=true][data-state=open],.overlay[data-dialog-motion=true][data-state=open]{animation:none!important}
+ .dialog[data-dialog-motion=true][data-state=closed],.overlay[data-dialog-motion=true][data-state=closed]{animation:todo-dialog-presence-out 220ms linear both!important;pointer-events:none!important}
+ .dialog[data-dialog-motion=true][data-sheet=true][data-state=closed],.overlay[data-dialog-motion=true][data-sheet-motion=true][data-state=closed]{animation-duration:280ms!important}
+ .overlay[data-dialog-motion=true][data-sheet-motion=true][data-state=open]{opacity:var(--sheet-veil-opacity,1);transition:opacity var(--sheet-veil-dragging,320ms) cubic-bezier(.2,.8,.2,1)}
+ @keyframes todo-dialog-presence-out{from{--dialog-presence:0}to{--dialog-presence:1}}
+}
+@media(prefers-reduced-motion:reduce){.dialog[data-dialog-motion=true],.overlay[data-dialog-motion=true]{animation:none!important;transition:none!important}}
+
+[data-dialog-motion=true][data-dialog-exit-settled=true][data-state=closed]{visibility:hidden;pointer-events:none!important}

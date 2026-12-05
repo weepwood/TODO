@@ -81,3 +81,5 @@
 @media(prefers-reduced-motion:reduce){
  .compact-mobile .details,.dialog[data-sheet=true],.compact-mobile .task-body,.compact-mobile .mobile-detail-actions>button{animation:none!important;transition:none!important}
 }
+
+@media(max-width:860px) and (prefers-reduced-motion:no-preference){.dialog[data-dialog-motion=true][data-sheet=true]:not([data-sheet-dragging=true])[data-state=open]{transition:translate 320ms var(--motion-spring)}}

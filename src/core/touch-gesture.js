@@ -20,6 +20,9 @@ export function resumeGestureOffset(base,dx,dy,axis,kind='row'){
  const expected=kind==='sheet'?'y':'x',sign=kind==='row'?-1:1;
  if(axis&&axis!==expected)return 0;
  const knee=kind==='row'?48:kind==='sheet'?100:120;
+ // A sheet may be grabbed before its full-height entrance finishes.
+ // Preserve that real position without turning entry distance into a dismiss threshold.
+ if(kind==='sheet'&&Number.isFinite(base)&&base>knee*1.64)return Math.max(0,Math.min(base+100,base+dy));
  const visible=Math.max(0,Math.min(knee*1.64,(Number.isFinite(base)?base:0)*sign));
  const extra=Math.max(0,visible-knee);
  const raw=Math.min(knee,visible)+extra/(.65-extra/knee);

@@ -81,3 +81,11 @@ export function disclosureFrames(from,to,chrome=0){
  return [{height:Math.max(0,from-chrome)+'px'},{height:Math.max(0,to-chrome)+'px'}];
 }
 export function disclosureDuration(open,compact){return open?(compact?disclosureMotion.openMobile:disclosureMotion.open):(compact?disclosureMotion.closeMobile:disclosureMotion.close)}
+
+// Dialog tokens are isolated from popovers, detail and disclosure motion.
+export const dialogMotion=Object.freeze({open:300,close:220,sheetOpen:380,sheetClose:280,overlay:180,sheetOverlay:220,return:260,sheetReturn:320,ease:'cubic-bezier(.2,.8,.2,1)'});
+export function dialogAnchorOffset(anchor,target){
+ if(!anchor||!target||![anchor.x,anchor.y,anchor.w,anchor.h,target.x,target.y,target.w,target.h].every(Number.isFinite)||Math.min(anchor.w,anchor.h,target.w,target.h)<=0)return null;
+ const bound=(n,max)=>Math.max(-max,Math.min(max,n));
+ return {x:bound(anchor.x+anchor.w/2-target.x-target.w/2,96),y:bound(anchor.y+anchor.h/2-target.y-target.h/2,96),scale:Math.max(.94,Math.min(.985,Math.max(anchor.w/target.w,anchor.h/target.h)))};
+}

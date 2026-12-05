@@ -17,7 +17,7 @@ export function useTouchGesture({enabled=true,kind='row',onAction,onHold,onTap,o
   let base=parseFloat(translate[kind==='sheet'?1:0])||0;
   // A detail panel can also be moving through its independent entry transform.
   // Read that visible offset before handing ownership to the touch gesture.
-  if(kind==='detail'&&target&&onStart){const transform=getComputedStyle(target).transform;if(transform!=='none'&&typeof DOMMatrixReadOnly==='function'){try{base+=new DOMMatrixReadOnly(transform).m41}catch{}}onStart(target)}
+  if((kind==='detail'||kind==='sheet')&&target&&onStart){const transform=getComputedStyle(target).transform;if(transform!=='none'&&typeof DOMMatrixReadOnly==='function'){try{const matrix=new DOMMatrixReadOnly(transform);base+=kind==='sheet'?matrix.m42:matrix.m41}catch{}}onStart(target)}
   reset();
   if(Math.abs(base)>.5)paint({offset:base,phase:'dragging',release:0},true);
   // A new valid touch owns its own click; only the preceding gesture's synthetic click is suppressed.
