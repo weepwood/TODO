@@ -6,7 +6,10 @@ import {readAttachmentBytes} from '../../../src/services/v3/attachment-binary.ts
 import {ATTACHMENT_LIMIT} from '../../../src/core/v3/contracts.ts';
 import type {Bootstrap,BootstrapPage,Receipt,AttachmentRow} from '../../../src/core/v3/contracts.ts';
 import type {Pull,Handshake,AccountHandshake,ScheduleResult} from '../../../src/services/v3/transport.ts';
-const url=Deno.env.get('SUPABASE_URL'),key=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+const url=Deno.env.get('SUPABASE_URL');
+// Prefer the platform-provided modern server key. Never send it to clients.
+const supplied=Deno.env.get('SUPABASE_SECRET_KEYS');
+const key=(supplied?JSON.parse(supplied).default:undefined)??Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
 if(!url||!key)throw Error('server credentials unavailable');
 const client=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
 async function rpc<T>(actor:string,action:string,payload:unknown):Promise<T>{
@@ -59,7 +62,10 @@ const attachmentHandler=enabled?createAttachmentHandler({
  finish:async(actor,scope,attachmentId,reservation)=>{await rpc(actor,'attachment-upload-finish',{...scope,attachmentId,reservation})}
 }):null;
 // Explicit origin allowlist for browser/WebView callers. No cookie credentials.
-const origins=new Set((Deno.env.get('TODO_V3_ALLOWED_ORIGINS')??'').split(',').map(x=>x.trim()).filter(Boolean));
+// Known release origins. Operators can override the complete allowlist;
+// local QA origins must be explicitly configured, not accepted by wildcard.
+const releaseOrigins='https://weepwood.github.io,tauri://localhost,http://tauri.localhost,https://tauri.localhost';
+const origins=new Set((Deno.env.get('TODO_V3_ALLOWED_ORIGINS')??releaseOrigins).split(',').map(x=>x.trim()).filter(Boolean));
 Deno.serve(async req=>{
  const origin=req.headers.get('origin'),allowed=origin!==null&&origins.has(origin);
  if(origin!==null&&!allowed)return new Response(null,{status:403});
