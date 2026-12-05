@@ -1,0 +1,10 @@
+import {execFileSync} from 'node:child_process';
+import {readFileSync,existsSync,readdirSync} from 'node:fs';
+import {resolve} from 'node:path';
+const root=resolve(process.argv[2]||'dist');
+const build=(path,flags)=>execFileSync(process.execPath,['node_modules/vite/bin/vite.js','build','--outDir',path,'--emptyOutDir'],{stdio:'inherit',env:{...process.env,...flags}});
+build(root,{VITE_TODO_UI_RECOVERY:'1',VITE_TODO_V3_HOST:'0',VITE_TODO_V3_PREVIEW:'0'});
+build(resolve(root,'v3'),{VITE_TODO_UI_RECOVERY:'0',VITE_TODO_V3_HOST:'1',VITE_TODO_V3_PREVIEW:'1'});
+const a=readFileSync(resolve(root,'sw.js'),'utf8'),b=readFileSync(resolve(root,'v3/sw.js'),'utf8');
+if(!a.includes('mode:"legacy",version:1')||!a.includes('CHILD_SCOPES=["v3/"]')||!b.includes('mode:"v3",version:3')||readdirSync(resolve(root,'assets')).some(n=>n.startsWith('AccountRoot-'))||!readdirSync(resolve(root,'v3/assets')).some(n=>n.startsWith('AccountRoot-'))||existsSync(resolve(root,'v3/capture.html')))throw Error('Web release protocol or entry mismatch');
+console.log('PAGES_RECOVERY_BUILD_OK legacy=/; v3=/v3/; separate workers; no V2 capture entry in V3 preview');

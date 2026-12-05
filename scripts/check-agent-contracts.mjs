@@ -7,7 +7,7 @@ const core=resolve(root,'src/core');
 const v3UI=resolve(root,'src/features/tasks/v3');
 const v3Core=resolve(core,'v3');
 const v3Services=resolve(root,'src/services/v3');
-const sharedV3UI=new Set(['src/ui.jsx','src/design-system/Controls.jsx'].map(p=>resolve(root,p)));
+const sharedV3UI=new Set(['src/ui.jsx','src/design-system/Controls.jsx','src/components/SidebarRow.jsx','src/components/TaskTitle.jsx','src/components/DetailSurface.jsx','src/components/useTaskListMotion.js','src/components/useCompactLayout.js','src/features/tasks/TaskRowParts.jsx'].map(p=>resolve(root,p)));
 const approvedPureServices=new Set(['src/services/cloud-core.js','src/services/sync-durability.js'].map(p=>resolve(root,p)));
 const inside=(dir,path)=>path.startsWith(dir+sep);
 function walk(node,fn){

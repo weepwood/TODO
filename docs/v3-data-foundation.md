@@ -248,3 +248,13 @@
 用户明确授权直接发布并自行完成人工/真机验收。云端已应用 20261205200111_todo_v3_device_management，正式 todo-v3-sync v3 ACTIVE、verify_jwt=true；实际 service_role 网关事务检查同账号设备分页、跨账号拒绝及撤销状态，回滚后工作空间为 0，anon/authenticated 禁止直接调用网关。保留 V2 数据与认证配置。官方部署文档可访问，changelog markdown 不可获取。
 
 Pages 构建明确启用 VITE_TODO_V3_HOST=1；本地 V3 静态产物、AccountRoot chunk、worker v3/3 协议、TypeScript 与架构检查均通过。开发默认构建仍可使用 V2；V3 不迁移旧数据。单独的 v3-alpha.yml 使用原三平台签名构建与校验逻辑，只接受明确发布的 alpha tag 及精确提交；保留正式签名草稿和推广流程的既有门禁。Alpha 安装包上传不修改自动更新清单，不宣称已完成人工覆盖升级及真机验收。此前旧候选完整 UI 工作流失败，本次不将其当作成功证据；V3 完整入口的隔离 Chromium/WebKit 回归已在 e2a128f 通过。
+
+## V3 Alpha 界面退化修复与原版 UI 集成第一批
+
+用户在 e918573 的 Pages 发布后报告界面退化。确认 4db8fca 创建的是 V3 功能验证工作台，a417260 加入独立账号宿主；e918573 将 VITE_TODO_V3_HOST=1 设为公开 Pages 构建，整个 ProductionRoot 被 AccountRoot 替代，而非把 V3 数据层接入原 UI。原 V2 正式组件、主题、富文本、动效、工作空间等代码仍保留。功能验收不能替代正式 UI 集成验收。
+
+- 紧急 Web 恢复：scripts/build-pages.mjs 在独立产物目录构建原版 V2 ProductionRoot（根路径）和 V3 独立预览（v3/）。根路径首次进入必须明确选择打开原版 V2 或继续 V3；不自动回落 V2，不读取/迁移 V3 业务数据。当前会话明确选择原版后，原有完整 UI 正常运行，并提供 V2/V3 预览入口。V3 预览不包含 V2 capture.html 入口，使用已有 V3 endpoint 与原账号设备存储命名空间，保留所有云端及本地 V3 数据。根 worker 明确排除子预览路径，两套 worker/cache/manifest 相对 scope 分离，离线不能用 V2 shell 代替 V3。原版 OAuth 回调维持原路径；V3 子路径 OAuth redirect 未经云端允许列表验收，暂仅支持已有邮箱账号登录或先在原版完成 OAuth 后返回预览。未改动 Supabase schema、Auth、Storage 或真实记录。
+- V3 正式 UI 集成首批：真实复用 SidebarRow、DetailSurface、TaskTitle、SearchField、Empty；从原 TaskRow 抽取共享完成按钮与标题展示，V2/V3 保留各自生命周期与写入命令；重新接入既有 useTaskListMotion，保留 reduced-motion 和稳定 DOM 行身份。V3 宿主接回 AppearanceSettings、useAppearance、Glisse runtime/backdrop，按原有账号级外观偏好键（只开放该单一键）复用经典/暖色原生/Glisse、强调色、密度、字体及焦点设置，新增独立 V3 明暗偏好。共享 UI 组件的允许依赖按具体文件登记，原禁止 V3 UI 直接写存储或 V2 数据路径的架构检查保持。未套用虚假的 V2 快照或双写兼容层。
+- 验收：sh tests/v3/check-all.sh 在本批 UI/构建代码上通过 537 常规、58 V3 本地及容量、1 PostgreSQL/HTTP 综合（双浏览器实际入口及旧功能、设备恢复等）、39 Rust（6 既有 ignored）、TS、架构门禁、Deno cached-only、默认构建。新增 tests/v3/pages-recovery.test.mjs 单独执行通过 Chromium/WebKit：实际双静态构建，首次进入未挂载业务应用，显式选择后显示原 app.v2 与桌面导航，V3 子路径显示独立登录，独立 worker 协议及离线重载/返回原版通过，阻止父 worker 替代子路径，所有外部请求拦截；已加入统一验收脚本。编译时先修正共享 JS 组件可选 props 类型与一个测试选择器（标题 input 改为原 TaskTitle textarea），未降低业务断言。10k/50k/100k 合成编辑仍为 6 get、6 put、0 scan、0 remove。未进行真人验收或逐像素视觉比较；上述恢复是实际原组件挂载，不是声称 V3 已具有全部 UI。
+- 发布处置：取消精确 e918573 的未完成 V3 Alpha 原生打包（47563242806 最终 cancelled），保留已经公开的 Alpha.3 Web ZIP、校验值及不可变 tag；新增预览打包显式确认输入，防止把验证界面误当正式 UI。只重新部署 Web 恢复版本，不修改旧自动更新清单，不覆盖已发布资产或重打原生包。
+- 后续集成门禁：逐模块将原 DesktopNav/WorkspaceSidebar、布局偏好与拖拽、TaskRow/TaskDetail 富文本及属性编辑、复杂视图（原日历、看板、四象限、时间线）、模板/习惯/专注/ActivityWatch/统计/设置/命令面板与 V3 查询及领域命令连接。对尚无领域契约的能力先建立明确数据语义，禁止把 V2 setData、全工作空间快照或假字段直接连接到 V3。通过完整功能对照和实际原版 UI 路径的浏览器回归后，才切换默认入口及重新打包 V3。当前只能称原版 V2 UI 恢复及 V3 首批共享组件接入。

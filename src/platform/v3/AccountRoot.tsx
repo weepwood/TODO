@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState,useCallback} from 'react';
+import {useEffect,useRef,useState,useCallback,useMemo} from 'react';
 import type {ReactNode} from 'react';
 import type {Session} from '@supabase/supabase-js';
 import {invoke} from '@tauri-apps/api/core';
@@ -15,16 +15,31 @@ import type {AccountHost} from '../../services/v3/account-host.ts';
 import {DeviceManager} from './DeviceManager.tsx';
 import {QuickCapture} from './QuickCapture.tsx';
 import {PlatformTools} from './PlatformTools.tsx';
+import {useAppearance} from '../../appearance.jsx';
+import {AppearanceSettings} from '../../components/AppearanceSettings.jsx';
+import {GlisseContext,useGlisseRuntime} from '../../design-system/glisse-runtime.jsx';
+import {GlisseBackdrop} from '../../design-system/GlisseBackdrop.jsx';
+import {useCompactLayout} from '../../components/useCompactLayout.js';
+import {Modal} from '../../ui.jsx';
 import {V3TaskWorkspace} from '../../features/tasks/v3/TaskWorkspace.tsx';
 
 // Explicit build opt-in only. No automatic fallback to V2 or conversion of
 // V2 data, even if auth, storage or the V3 server is unavailable.
+const preview=import.meta.env.VITE_TODO_V3_PREVIEW==='1';
 const base=()=>new URL(CLOUD_URL.replace(/\/$/,'')+'/functions/v1/todo-v3-sync');
 let transition:Promise<unknown>=Promise.resolve();
 function ordered<T>(fn:()=>Promise<T>):Promise<T>{
  const result=transition.then(fn);transition=result.catch(()=>{});return result;
 }
 function AuthenticatedHost({owner}:{owner:string}){
+ const appearancePort=useMemo(()=>({getItem:(key:string)=>{if(key!=='todo-appearance-v1')throw Error('invalid appearance preference');return window.localStorage.getItem('todo-account:'+owner+':'+key)},setItem:(key:string,value:string)=>{if(key!=='todo-appearance-v1')throw Error('invalid appearance preference');window.localStorage.setItem('todo-account:'+owner+':'+key,value)}}),[owner]);
+ const appearance=useAppearance(appearancePort),compact=useCompactLayout(),runtime=useGlisseRuntime(appearance.value.material,compact,appearance.value.density);
+ const [appearanceOpen,setAppearanceOpen]=useState(false);
+ // Theme is a V3-only presentation preference, not a V2 domain snapshot.
+ const themeKey='todo-v3-theme:'+owner;
+ const [theme,setTheme]=useState(()=>{try{return window.localStorage.getItem(themeKey)==='dark'?'dark':'light'}catch{return 'light'}});
+ useEffect(()=>{document.documentElement.dataset.theme=theme;try{window.localStorage.setItem(themeKey,theme)}catch{}},[theme,themeKey]);
+
  const [session,setSession]=useState<AccountHost|null>(null),[error,setError]=useState(''),[sync,setSync]=useState<AutoSyncState>({phase:'idle',message:''}),[attempt,setAttempt]=useState(0),[closing,setClosing]=useState(false),[devices,setDevices]=useState(false);
  const autoRef=useRef<ReturnType<typeof startV3AutoSync>|null>(null);
  const closeRef=useRef<(()=>Promise<void>)|null>(null),retryRef=useRef<(()=>void)|null>(null);
@@ -67,11 +82,11 @@ function AuthenticatedHost({owner}:{owner:string}){
   try{await stop();const {error}=await cloud.auth.signOut({scope:'local'});if(error)throw error}
   catch(e){setError(String(e));setClosing(false)}
  };
- return <div className="v3-account-host">
-  <header className="v3-account-toolbar"><span>V3 数据工作空间 · {native?'SQLite':'IndexedDB'}</span><span role="status">{({idle:'自动同步已检查',syncing:'同步中',offline:'离线',error:'同步暂不可用',blocked:'同步需处理'})[sync.phase]}{sync.message?' · '+sync.message:''}</span><button className="secondary" disabled={closing||!session} onClick={()=>retryRef.current?.()}>重试同步</button><button className="secondary" disabled={closing||!session} onClick={()=>setDevices(v=>!v)}>设备管理</button><button className="secondary" disabled={closing} onClick={()=>void logout()}>退出登录</button></header>
+ return <GlisseContext.Provider value={runtime}><div className="v3-account-host">{appearance.value.material==='glisse'&&<GlisseBackdrop theme={theme}/>}
+  <header className="v3-account-toolbar"><span>{preview?'V3 独立预览':'V3 数据工作空间'} · {native?'SQLite':'IndexedDB'}</span>{preview&&<a className="text-link" href="../">返回原版界面（V2）</a>}<span role="status">{({idle:'自动同步已检查',syncing:'同步中',offline:'离线',error:'同步暂不可用',blocked:'同步需处理'})[sync.phase]}{sync.message?' · '+sync.message:''}</span><button className="secondary" disabled={closing||!session} onClick={()=>retryRef.current?.()}>重试同步</button><button className="secondary" disabled={closing||!session} onClick={()=>setDevices(v=>!v)}>设备管理</button><button className="secondary" disabled={closing} onClick={()=>setAppearanceOpen(true)}>外观</button><button className="secondary" disabled={closing} onClick={()=>void logout()}>退出登录</button></header>
   {error&&<section className="account-gate"><p role="alert">{error}</p><button className="primary" disabled={closing} onClick={()=>setAttempt(n=>n+1)}>重新打开</button></section>}
   {closing?<div className="account-gate">正在结束工作空间会话…</div>:session?<><div className="v3-actions v3-host-tools"><QuickCapture host={session}/><PlatformTools host={session}/></div>{devices&&<DeviceManager host={session} onClose={()=>setDevices(false)} onRebind={rebind}/>}<V3TaskWorkspace app={session.app}/></>:!error?<div className="account-gate" role="status">正在打开 V3 工作空间…</div>:null}
- </div>;
+ <Modal description={undefined} onCloseAutoFocus={undefined} onExited={undefined} onPresented={undefined} open={appearanceOpen} onClose={()=>setAppearanceOpen(false)} title="工作台外观"><div className="button-grid"><button className="secondary" aria-pressed={theme==='light'} onClick={()=>setTheme('light')}>浅色</button><button className="secondary" aria-pressed={theme==='dark'} onClick={()=>setTheme('dark')}>深色</button></div><AppearanceSettings appearance={appearance}/></Modal></div></GlisseContext.Provider>;
 }
 const gateQuit=async()=>()=>{};
 const gateQuitError=(message:string)=>window.alert(message);
@@ -82,6 +97,6 @@ export default function AccountRoot(){
  const {session,ready,error}=useAccount() as {session:Session|null;ready:boolean;error:string};
  if(!ready)return <ExitGate>正在恢复账号会话…</ExitGate>;
  if(error&&!session)return <ExitGate><p role="alert">账号会话恢复失败：{error}</p><button className="primary" onClick={()=>location.reload()}>重试</button></ExitGate>;
- if(!session)return <ExitGate><h2>V3 数据工作空间</h2><p>此独立构建仅支持已登录账号，不会迁移或修改 V2 数据。</p><AccountPanel v3 session={null} sync={null} importGuest={undefined} exportConflict={undefined} storageError="" beforeSignOut={undefined} beforeAccountChange={undefined} localData={undefined}/></ExitGate>;
+ if(!session)return <ExitGate><h2>{preview?'V3 独立预览':'V3 数据工作空间'}</h2>{preview&&<a className="text-link" href="../">返回原版界面（V2）</a>}<p>此独立构建仅支持已登录账号，不会迁移或修改 V2 数据。</p><AccountPanel v3 preview={preview} session={null} sync={null} importGuest={undefined} exportConflict={undefined} storageError="" beforeSignOut={undefined} beforeAccountChange={undefined} localData={undefined}/></ExitGate>;
  return <AuthenticatedHost key={session.user.id} owner={session.user.id}/>;
 }

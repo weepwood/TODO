@@ -11,3 +11,5 @@ sh tests/v3/check-postgres.sh
 deno check --cached-only --no-lock supabase/functions/todo-v3-sync/index.ts
 npm run build
 (cd src-tauri && cargo +stable test --offline --locked --lib)
+
+node --test tests/v3/pages-recovery.test.mjs

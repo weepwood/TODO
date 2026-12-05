@@ -584,7 +584,7 @@ test('real PostgreSQL, HTTP transport and five persistent SQLite devices converg
     page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'保留冲突并恢复权威数据',exact:true}).click();
     await page.getByRole('region',{name:'冲突记录'}).waitFor();
     await page.locator('.task-body').filter({hasText:'Authority winner'}).waitFor();
-    await page.waitForFunction(()=>document.querySelector('input[aria-label="任务标题"]')?.value==='Authority winner');
+    await page.waitForFunction(()=>document.querySelector('[aria-label="任务标题"]')?.value==='Authority winner');
     // Movement preserves task identity and points. Move out and back using
     // real UI commands before the lifecycle test.
     const lists=await page.evaluate(()=>window.ui.app.listCatalog('list'));

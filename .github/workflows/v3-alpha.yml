@@ -1,6 +1,12 @@
-name: V3 Alpha 三平台签名试用包
+name: V3 独立验证界面签名预览包
 on:
   workflow_dispatch:
+    inputs:
+      acknowledge_preview_ui:
+        description: "确认仅分发 V3 验证界面（不是已恢复的原版正式 UI）"
+        type: boolean
+        required: true
+        default: false
 permissions:
   contents: read
   actions: read
@@ -11,6 +17,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   preflight:
+    if: inputs.acknowledge_preview_ui == true
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
