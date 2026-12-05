@@ -45,3 +45,19 @@ node scripts/ci-scope.mjs --level daily --suite pressure --run
 - 本机同一份隔离 dist、相同 17 项、单进程两 Worker 36.206s，双分片各两 Worker 的等待时间 24.511s（9+8 全部通过），累计进程耗时 42.073s；等待下降 32.3%，累计进程耗时增加 16.2%。这是一台机器上共享 CPU 的单次样本，并非两个独立 GitHub Runner 的计费/资源对照，不能外推全量稳定性。失败快照、清单、JSON、benchmark-summary.json 与日志均保留。
 - 与旧 CI 的 6.8/8.1 分钟比较仅说明执行范围收益，环境不同，不宣称同环境加速倍数。
 - 尚未推送独立治理分支，未在 GitHub 上执行新工作流或真实双 Runner 对照；待明确远程实验授权后在隔离分支固定 SHA，运行完整单/双分片对照、核对 Runner 全部 job 耗时与稳定性，验证制品传递、报告和签名门禁。正式 PR #39 不受本地治理影响，不合并、不发布、不修改生产数据。
+
+## GitHub Runner 真实对照与治理收口（2026-11-27）
+固定候选 18450487a437c37a836d0ba1a84d642c38daca93；顺序执行相同代码、锁定依赖、配置、329项 E2E 清单。
+| 指标 | 单 Runner 45936078071 | 双 Runner 45936878372 |
+|---|---:|---:|
+| 工作流实际耗时（run_started_at 至 updated_at） | 489s | 320s |
+| 非跳过 Job 累计起止时间 | 483s | 588s |
+| 浏览器关键路径 | 420.153229s | 241.881896s |
+| 浏览器累计执行 | 420.153229s | 476.482284s |
+| 通过/跳过/失败/flaky | 306/23/0/0 | 306/23/0/0 |
+| UI full gate | success | success |
+
+单组 browser 470s + gate 13s；双组 build 18s + shard1 288s + shard2 276s + gate 6s。分片 162（153通过+9跳过）与167（153通过+14跳过），浏览器耗时241.882/234.600s。完整等待减少34.6%，全部 Job 累计增加21.7%；仅实际运行时间，不是计费分钟。两组各一次，无长期稳定率推断。
+公共 dist 一次构建、两次独立下载校验均成功；下载两份 workflow/job 元数据及三份 metrics 原件，使用实际 ci-metrics 聚合脚本独立复算与 GitHub 日志一致。证据：/Volumes/data/AI-Development/artifacts/TODO/ci-efficiency-694117d/github-runner-comparison/comparison.json。
+实际 require-full-ui.mjs 只读调用 GitHub：接受 1845048（45936878372），拒绝缺少成功手动完整门禁的旧 694117d；不运行签名工作流。默认单 Runner；发布等需要缩短等待时可手动选择双分片。保留全部断言、23项原条件跳过及独立研究型验收。
+已核对正式 main 3ad8ee2、原草稿 PR #39 基线和工作树，快进认证分支到精确已验收的 1845048；无产品/依赖/生产数据库变动。PR 评论 https://github.com/weepwood/TODO/pull/39#issuecomment-7209549563 留存远程证据。为避免仅记录实验结果改变已验收 SHA，本段及 ACTIVE 收口记录仅保存在独立治理分支的本地后续文档提交，不推送、不加入当前冻结候选。PR 自身集成状态仍须独立核对，正式发布的真实认证/原生/升级门禁不变。无新的产品研发任务。
