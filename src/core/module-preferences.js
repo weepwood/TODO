@@ -1,6 +1,6 @@
 // Local presentation preferences, deliberately separate from synchronized business data.
 export const MODULE_PREFS_KEY='todo-module-preferences-v1';
-export const OPTIONAL_MODULES=['calendar','board','matrix','timeline','planner','focus','habits','stats','workflow','goals','report'];
+export const OPTIONAL_MODULES=['calendar','board','matrix','timeline','planner','focus','habits','stats','workflow','goals','report','activity'];
 export const LEGACY_DESKTOP=['calendar','board','matrix','timeline','planner','focus','habits','stats'];
 export const LEGACY_MOBILE=['calendar','planner','stats'];
 export const DEFAULT_DESKTOP=['calendar','focus','habits','stats'];

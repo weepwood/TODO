@@ -9,7 +9,7 @@ import {SettingsGroup} from './SettingsLayout.jsx';
 import {MODULE_PRESETS,moduleVisible,setModuleVisible,applyModulePreset,currentModulePreset,OPTIONAL_MODULES,setModulePin,recommendedPins,MOBILE_PIN_LIMIT} from '../core/module-preferences.js';
 const groups=[
  ['工作台',[['calendar','日历'],['board','看板'],['matrix','四象限'],['timeline','项目时间线'],['planner','每日规划'],['focus','专注'],['habits','习惯'],['stats','统计']]],
- ['高级工作台',[['workflow','自动化工作台'],['goals','目标管理'],['report','回顾报告']]]
+ ['高级工作台',[['workflow','自动化工作台'],['goals','目标管理'],['report','回顾报告'],['activity','活动分析']]]
 ];
 const presetDescriptions={minimal:'只保留基础任务',schedule:'日历与每日规划',study:'安排、专注、习惯与统计',professional:'全部工作台'};
 function PreferenceRow({label,switchLabel=label,description,checked,onChange}){
