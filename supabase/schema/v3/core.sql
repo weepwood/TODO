@@ -13,6 +13,7 @@ CREATE TABLE todo_v3.members(
  user_id uuid NOT NULL, role text NOT NULL CHECK(role IN('owner','editor','reader')),
  PRIMARY KEY(workspace_id,user_id)
 );
+CREATE TABLE todo_v3.personal_workspaces(user_id uuid PRIMARY KEY,workspace_id uuid NOT NULL UNIQUE,FOREIGN KEY(workspace_id,user_id) REFERENCES todo_v3.members(workspace_id,user_id));
 CREATE TABLE todo_v3.devices(
  workspace_id uuid NOT NULL,
  device_id uuid NOT NULL, user_id uuid NOT NULL,
@@ -256,6 +257,7 @@ CREATE TABLE todo_v3.commits(
 -- role gets narrow privileges through explicit deployment configuration.
 ALTER TABLE todo_v3.workspaces ENABLE ROW LEVEL SECURITY;
 ALTER TABLE todo_v3.members ENABLE ROW LEVEL SECURITY;
+ALTER TABLE todo_v3.personal_workspaces ENABLE ROW LEVEL SECURITY;
 ALTER TABLE todo_v3.devices ENABLE ROW LEVEL SECURITY;
 ALTER TABLE todo_v3.entity_ids ENABLE ROW LEVEL SECURITY;
 ALTER TABLE todo_v3.lists ENABLE ROW LEVEL SECURITY;
@@ -1140,6 +1142,20 @@ BEGIN
   INSERT INTO todo_v3.devices(workspace_id,device_id,user_id) VALUES(w,d,actor) RETURNING generation INTO g;
  END IF;
  RETURN jsonb_build_object('protocolVersion',1,'workspaceId',w,'deviceId',d,'generation',g::text);
+END $$;
+-- Resolve the same personal workspace on every installation. Serialize
+-- first registration for an actor; never trust a client-supplied owner ID.
+CREATE FUNCTION todo_v3.connect_account(actor uuid,d uuid) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
+DECLARE w uuid;reply jsonb;
+BEGIN
+ IF actor IS NULL OR d IS NULL THEN RAISE EXCEPTION 'invalid account connection' USING ERRCODE='22023';END IF;
+ PERFORM pg_advisory_xact_lock(hashtextextended('todo-v3-personal:'||actor::text,0));
+ SELECT workspace_id INTO w FROM todo_v3.personal_workspaces WHERE user_id=actor;
+ IF FOUND THEN RETURN todo_v3.handshake(actor,w,d,false)||jsonb_build_object('owner',actor);END IF;
+ w:=gen_random_uuid();
+ reply:=todo_v3.handshake(actor,w,d,true);
+ INSERT INTO todo_v3.personal_workspaces VALUES(actor,w);
+ RETURN reply||jsonb_build_object('owner',actor);
 END $$;
 CREATE FUNCTION todo_v3.ack(actor uuid,w uuid,d uuid,g bigint,confirmed bigint) RETURNS void LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
 DECLARE h bigint;

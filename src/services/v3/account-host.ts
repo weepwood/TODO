@@ -1,0 +1,82 @@
+import {canonical,exact,uuid} from '../../core/v3/contracts.ts';
+import type {DeviceId} from '../../core/v3/contracts.ts';
+import {checkScope,connectV3Account,createV3Transport} from './transport.ts';
+import type {Scope,Transport} from './transport.ts';
+import {openV3IndexedDB} from './indexeddb.ts';
+import {openV3WebSession} from './web-session.ts';
+import type {V3Session} from './web-session.ts';
+type StoragePort={getItem(key:string):string|null|Promise<string|null>;setItem(key:string,value:string):void|Promise<void>};
+type Credentials={owner:string;accessToken:string};
+type OpenSession=(owner:string,scope:Scope,transport:Transport)=>Promise<V3Session>;
+type Binding={owner:string;endpoint:string;deviceId:DeviceId;scope:Scope|null};
+export class AccountChanged extends Error{}
+export function accountToken(owner:string,credentials:()=>Promise<Credentials|null>,active:()=>boolean){
+ return async()=>{
+  if(!active())throw new AccountChanged('account session closed');
+  const c=await credentials();
+  if(!active()||c?.owner!==owner||!c.accessToken)throw new AccountChanged('account session changed');
+  return c.accessToken;
+ };
+}
+// Identity binding is installation metadata, not a source of authorization.
+// Never overwrite a cached device/scope after rejection or invalid data.
+export async function openAccountHost(options:{owner:string;base:URL;storage:StoragePort;credentials:()=>Promise<Credentials|null>;locks:LockManager|undefined;openSession?:OpenSession;fetcher?:typeof fetch;publishableKey?:string;active?:()=>boolean}):Promise<V3Session&{scope:Scope}>{
+ const {owner,base,storage,locks,credentials}=options;uuid(owner,'account');
+ if(!locks)throw Error('V3 account lock unavailable');
+ const endpoint=base.href.replace(/\/$/,'');
+ if(base.username||base.password||base.search||base.hash||base.protocol!=='https:'&&!(base.protocol==='http:'&&['localhost','127.0.0.1','[::1]'].includes(base.hostname)))throw Error('invalid sync endpoint');
+ const key='todo-v3-account:'+canonical([owner,endpoint]);
+ let active=true;const current=()=>active&&(options.active?.()??true);
+ const token=accountToken(owner,credentials,current);
+ let resolveReady!:(s:V3Session&{scope:Scope})=>void,rejectReady!:(e:unknown)=>void,release!:()=>void;
+ const ready=new Promise<V3Session&{scope:Scope}>((res,rej)=>{resolveReady=res;rejectReady=rej});
+ const held=new Promise<void>(res=>{release=res});
+ const lock=locks.request(key,{mode:'exclusive',ifAvailable:true},async lease=>{
+  if(!lease)throw Error('V3 account already open');
+  await token();
+  const raw=await storage.getItem(key);let binding:Binding;
+  if(raw===null){
+   binding={owner,endpoint,deviceId:uuid(crypto.randomUUID(),'device'),scope:null};
+   await storage.setItem(key,canonical(binding)); // reserve before any network call
+  }else{
+   const b:unknown=JSON.parse(raw);
+   if(!exact(b,['owner','endpoint','deviceId','scope'])||b.owner!==owner||b.endpoint!==endpoint)throw Error('invalid account binding');
+   const deviceId=uuid(b.deviceId,'device');
+   if(b.scope!==null){checkScope(b.scope);if(b.scope.deviceId!==deviceId)throw Error('account device mismatch')}
+   binding={owner,endpoint,deviceId,scope:b.scope};
+  }
+  const scope=binding.scope??await connectV3Account(base,owner,binding.deviceId,token,options.fetcher,options.publishableKey);
+  if(!current())throw new AccountChanged('account session changed');
+  if(binding.scope===null)await storage.setItem(key,canonical({...binding,scope}));
+  const transport=createV3Transport(base,scope,token,options.fetcher,options.publishableKey);
+  const session=await (options.openSession??openV3WebSession)(owner,scope,transport);
+  if(!current()){await session.close();throw new AccountChanged('account session changed')}
+  let closing:Promise<void>|undefined;
+  resolveReady({...session,scope,close:()=>closing??=(async()=>{active=false;try{await session.close()}finally{release()}await lock})()});
+  await held;
+ });
+ void lock.catch(rejectReady);
+ return ready;
+}
+
+// Browser identity belongs in the same durable database as its outbox,
+// rather than in localStorage, which may be cleared independently.
+export function webAccountBinding(owner:string):StoragePort{
+ uuid(owner,'account');
+ const store=()=>openV3IndexedDB(owner);
+ return {
+  async getItem(key){
+   const db=await store();try{return await db.transact('account-binding','readonly',t=>t.get(key))??null}finally{db.close()}
+  },
+  async setItem(key,value){
+   const db=await store();try{await db.transact('account-binding','readwrite',async t=>{
+    const raw=await t.get(key),next=JSON.parse(value) as Binding;
+    if(raw!==undefined){
+     const prior=JSON.parse(raw) as Binding;
+     if(prior.owner!==next.owner||prior.endpoint!==next.endpoint||prior.deviceId!==next.deviceId||prior.scope!==null&&canonical(prior.scope)!==canonical(next.scope))throw Error('V3 account binding already established');
+    }else if(next.scope!==null)throw Error('V3 device identity must be reserved first');
+    await t.put(key,value);
+   })}finally{db.close()}
+  }
+ };
+}

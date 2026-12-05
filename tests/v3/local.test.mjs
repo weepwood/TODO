@@ -294,7 +294,7 @@ test('native adapter splits large write sets and never publishes an incomplete b
   for(const {key,body} of writes){if(body===null)live.delete(key);else live.set(key,body)}
   stage=null;version=String(Number(version)+1);return version;
  };
- const store=createV3NativeStore('guest',invoke);
+ const store=createV3NativeStore('guest',invoke,'fixture-lease');
  const work=()=>store.transact(canonical([w,d,'1']),'readwrite',async tx=>{for(let i=0;i<2200;i++)await tx.put('view:'+i,'1')});
  fail=true;await assert.rejects(work(),/chunk failure/);assert.equal(live.size,0);assert.equal(stage,null);assert.deepEqual(calls,['append','append','abort']);
  fail=false;await work();assert.equal(live.size,2200);assert.deepEqual(calls.slice(-4),['append','append','append','finish']);
@@ -663,4 +663,45 @@ test('transaction rejects nesting, duplicate targets, special commands and overs
  assert.throws(()=>transactionCommand([a,{type:'task.undoEdit',id:task.id,baseRevision:'1',originalOperationId:op(1),patch:{title:'x'}}]),/unsupported transaction member/);
  assert.throws(()=>transactionCommand(Array.from({length:5},(_,i)=>({...b,id:id(i+20),notes:'x'.repeat(100000)}))),/budget/);
  assert.throws(()=>transactionCommand(Array.from({length:51},(_,i)=>({...a,id:id(i+20)}))),/invalid transaction/);
+});
+
+test('account token supplier never uses another owner or a closed session',async()=>{
+ const {accountToken,AccountChanged}=await import('../../src/services/v3/account-host.ts');
+ let active=true,release;let credentials={owner:w,accessToken:'token-a'};
+ const token=accountToken(w,async()=>credentials,()=>active);
+ assert.equal(await token(),'token-a');
+ credentials={owner:d,accessToken:'token-b'};await assert.rejects(token(),AccountChanged);
+ credentials={owner:w,accessToken:'renewed'};assert.equal(await token(),'renewed');
+ const delayed=accountToken(w,()=>new Promise(r=>release=r),()=>active);
+ const pending=delayed();active=false;release(credentials);await assert.rejects(pending,AccountChanged);
+ await assert.rejects(token(),AccountChanged);
+});
+test('native transaction scheduler serializes reads and writes without poisoning queue on failure',async()=>{
+ const {serializeRecordStore}=await import('../../src/services/v3/native-session.ts');
+ let release,started=[],inFlight=0,max=0;
+ const underlying={async transact(s,m,fn){started.push(m);inFlight++;max=Math.max(max,inFlight);try{return await fn({})}finally{inFlight--}}};
+ const store=serializeRecordStore(underlying);
+ const first=store.transact('fixture','readwrite',async()=>{await new Promise(r=>release=r);throw Error('first failed')});
+ const second=store.transact('fixture','readonly',async()=>42);
+ await Promise.resolve();assert.deepEqual(started,['readwrite']);release();
+ await assert.rejects(first,/first failed/);assert.equal(await second,42);assert.equal(max,1);
+});
+test('auto sync pauses offline and hidden, debounces local changes, and stops after terminal auth error',async()=>{
+ const {startV3AutoSync}=await import('../../src/services/v3/auto-sync.ts');
+ const {SyncTransportError}=await import('../../src/services/v3/transport.ts');
+ let online=false,visible=true,listener,wake,attempts=0,error=null,report=[],release;
+ const app={subscribe(fn){listener=fn;return()=>{listener=null}},async sync(){attempts++;if(error)throw error;if(release===false)await new Promise(r=>release=r)},async syncState(){return {first:null}}};
+ const auto=startV3AutoSync(app,{online:()=>online,visible:()=>visible,listen(fn){wake=fn;return()=>{wake=null}},report:s=>report.push(s.phase)},{debounce:5,poll:30,maxBackoff:60});
+ const wait=async predicate=>{for(let i=0;i<100;i++){if(predicate())return;await new Promise(r=>setTimeout(r,5))}throw Error('auto sync test timeout')};
+ try{
+  await wait(()=>report.includes('offline'));assert.equal(attempts,0);
+  visible=false;online=true;wake();await new Promise(r=>setTimeout(r,12));assert.equal(attempts,0);
+  visible=true;wake();await wait(()=>attempts===1);
+  error=new SyncTransportError('sync HTTP 403',false,403);listener();await wait(()=>report.at(-1)==='blocked');
+  const blockedAttempts=attempts;wake();listener();await new Promise(r=>setTimeout(r,45));assert.equal(attempts,blockedAttempts);
+  error=null;auto.retry();await wait(()=>attempts>blockedAttempts);await wait(()=>report.at(-1)==='idle');
+  release=false;listener();await wait(()=>typeof release==='function');
+  let closed=false;const closing=auto.close().then(()=>closed=true);await Promise.resolve();assert.equal(closed,false);release();await closing;assert.equal(closed,true);
+  assert.equal(listener,null);assert.equal(wake,null);const n=attempts;await new Promise(r=>setTimeout(r,40));assert.equal(attempts,n);
+ }finally{if(typeof release==='function')release();await auto.close()}
 });

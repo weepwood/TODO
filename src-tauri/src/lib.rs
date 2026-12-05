@@ -48,6 +48,47 @@ async fn native_activitywatch_report(window:tauri::WebviewWindow,start:i64,end:i
 }
 struct Database(Mutex<Connection>);
 struct ActiveScope(Mutex<Option<String>>);
+// Separate from V2 ActiveScope: never enable V2 reminders, CLI or capture
+// against a V3 account. A per-open nonce also fences same-account reopen.
+#[derive(Default)]
+struct V3Lease(Option<(String,String,String)>);
+impl V3Lease{
+ fn open(&mut self,owner:&str,scope:&str)->Result<String,String>{
+  if self.0.is_some(){return Err("V3 session already open".into())}
+  if uuid::Uuid::parse_str(owner).map(|u|u.to_string()!=owner).unwrap_or(true){return Err("invalid V3 account".into())}
+  v3_storage::validate_scope(scope)?;
+  let token=uuid::Uuid::new_v4().to_string();
+  self.0=Some((owner.into(),scope.into(),token.clone()));Ok(token)
+ }
+ fn check(&self,owner:&str,scope:&str,token:&str)->Result<(),String>{
+  if self.0.as_ref().is_some_and(|(o,s,t)|o==owner&&s==scope&&t==token){Ok(())}else{Err("V3 account lease expired".into())}
+ }
+ fn close(&mut self,token:&str)->Result<(),String>{
+  if !self.0.as_ref().is_some_and(|(_,_,t)|t==token){return Err("V3 account lease expired".into())}
+  self.0=None;Ok(())
+ }
+}
+struct V3Active(Mutex<V3Lease>);
+#[tauri::command]
+fn native_v3_binding(window:tauri::WebviewWindow,owner:String,endpoint:String,body:Option<String>,active:tauri::State<ActiveScope>,db:tauri::State<Database>)->Result<Option<String>,String>{
+ if window.label()!="main"{return Err("V3 main window required".into())}
+ let current=active.0.lock().map_err(|e|e.to_string())?;
+ if current.is_some(){return Err("V2 workspace is active".into())}
+ let mut conn=db.0.lock().map_err(|e|e.to_string())?;
+ v3_storage::schema(&conn)?;v3_storage::account_binding(&mut conn,&owner,&endpoint,body.as_deref())
+}
+#[tauri::command]
+fn native_v3_session_open(window:tauri::WebviewWindow,owner:String,scope:String,active:tauri::State<ActiveScope>,v3:tauri::State<V3Active>)->Result<String,String>{
+ if window.label()!="main"{return Err("V3 main window required".into())}
+ let current=active.0.lock().map_err(|e|e.to_string())?;
+ if current.is_some(){return Err("V2 workspace is active".into())}
+ v3.0.lock().map_err(|e|e.to_string())?.open(&owner,&scope)
+}
+#[tauri::command]
+fn native_v3_session_close(window:tauri::WebviewWindow,lease:String,v3:tauri::State<V3Active>)->Result<(),String>{
+ if window.label()!="main"{return Err("V3 main window required".into())}
+ v3.0.lock().map_err(|e|e.to_string())?.close(&lease)
+}
 // The secondary window owns no workspace. It can hand a bounded draft to the
 // main window only while the same active scope and capture generation remain valid.
 #[derive(Clone,serde::Serialize)]
@@ -244,17 +285,17 @@ fn native_load(scope:String,db:tauri::State<Database>)->Result<Option<String>,St
 // The main window must hold the current account lease; stale window calls
 // cannot cross the native account boundary.
 #[tauri::command]
-fn native_v3_read(window:tauri::WebviewWindow,owner:String,scope:String,expected:Option<String>,exact:Option<String>,prefix:Option<String>,after:Option<String>,limit:Option<u32>,active:tauri::State<ActiveScope>,db:tauri::State<Database>)->Result<v3_storage::Snapshot,String>{
- let current=active.0.lock().map_err(|e|e.to_string())?;
- if window.label()!="main"||current.as_deref()!=Some(owner.as_str()){return Err("V3 account lease expired".into())}
+fn native_v3_read(window:tauri::WebviewWindow,owner:String,scope:String,lease:String,expected:Option<String>,exact:Option<String>,prefix:Option<String>,after:Option<String>,limit:Option<u32>,v3:tauri::State<V3Active>,db:tauri::State<Database>)->Result<v3_storage::Snapshot,String>{
+ let current=v3.0.lock().map_err(|e|e.to_string())?;
+ if window.label()!="main"{return Err("V3 main window required".into())}current.check(&owner,&scope,&lease)?;
  let mut conn=db.0.lock().map_err(|e|e.to_string())?;
  v3_storage::schema(&conn)?;
  v3_storage::read(&mut conn,&owner,&scope,expected.as_deref(),exact.as_deref(),prefix.as_deref(),after.as_deref(),limit)
 }
 #[tauri::command]
-fn native_v3_commit(window:tauri::WebviewWindow,owner:String,scope:String,expected:String,writes:Vec<v3_storage::Write>,batch:Option<v3_storage::Bulk>,active:tauri::State<ActiveScope>,db:tauri::State<Database>)->Result<String,String>{
- let current=active.0.lock().map_err(|e|e.to_string())?;
- if window.label()!="main"||current.as_deref()!=Some(owner.as_str()){return Err("V3 account lease expired".into())}
+fn native_v3_commit(window:tauri::WebviewWindow,owner:String,scope:String,lease:String,expected:String,writes:Vec<v3_storage::Write>,batch:Option<v3_storage::Bulk>,v3:tauri::State<V3Active>,db:tauri::State<Database>)->Result<String,String>{
+ let current=v3.0.lock().map_err(|e|e.to_string())?;
+ if window.label()!="main"{return Err("V3 main window required".into())}current.check(&owner,&scope,&lease)?;
  let mut conn=db.0.lock().map_err(|e|e.to_string())?;
  v3_storage::schema(&conn)?;
  if let Some(action)=batch{v3_storage::bulk(&mut conn,&owner,&scope,&expected,&writes,action)}else{v3_storage::commit(&mut conn,&owner,&scope,&expected,&writes)}
@@ -270,9 +311,9 @@ fn native_write_store(scope:String,store:String,db:tauri::State<Database>)->Resu
  persist_store(&mut conn,&scope,&store)
 }
 #[tauri::command]
-fn native_activate(scope:Option<String>,active:tauri::State<ActiveScope>,pending:tauri::State<QuickCapture>,app:tauri::AppHandle)->Result<(),String>{
+fn native_activate(scope:Option<String>,active:tauri::State<ActiveScope>,v3:tauri::State<V3Active>,pending:tauri::State<QuickCapture>,app:tauri::AppHandle)->Result<(),String>{
  if scope.as_deref().is_some_and(|s|!valid_scope(s)){return Err("invalid scope".into())}
- let changed={let mut current=active.0.lock().map_err(|e|e.to_string())?;let changed=*current!=scope;if changed{let mut capture=pending.0.lock().map_err(|e|e.to_string())?;let startup=current.is_none()&&capture.open_main;capture.invalidate();capture.open_main=startup;}*current=scope;changed};if changed{reset_capture_window(&app)}Ok(())
+ let changed={let mut current=active.0.lock().map_err(|e|e.to_string())?;let lease=v3.0.lock().map_err(|e|e.to_string())?;if scope.is_some()&&lease.0.is_some(){return Err("V3 workspace is active".into())}let changed=*current!=scope;if changed{let mut capture=pending.0.lock().map_err(|e|e.to_string())?;let startup=current.is_none()&&capture.open_main;capture.invalidate();capture.open_main=startup;}*current=scope;changed};if changed{reset_capture_window(&app)}Ok(())
 }
 #[tauri::command]
 fn native_search(scope:String,query:String,db:tauri::State<Database>)->Result<Vec<String>,String>{
@@ -368,10 +409,10 @@ pub fn run(){
  #[cfg(desktop)] let builder=if option_env!("TODO_SIGNED_RELEASE")==Some("1"){builder.plugin(tauri_plugin_updater::Builder::new().build()).plugin(tauri_plugin_process::init())}else{builder};
  #[cfg(target_os="android")] let builder=builder.plugin(tauri_plugin_todo_mobile::init());
  builder.plugin(tauri_plugin_deep_link::init()).plugin(tauri_plugin_opener::Builder::new().open_js_links_on_click(false).build()).plugin(tauri_plugin_notification::init())
- .invoke_handler(tauri::generate_handler![native_v3_read,native_v3_commit,native_load,native_load_store,native_write_store,native_activate,native_search,native_list_backups,native_read_backup,native_create_backup,native_notify,native_exit,native_test_notification,native_take_quick_capture,native_shortcut_status,native_open_capture,native_capture_generation,native_capture_handoff,native_capture_cancel,native_capture_submit_direct,native_capture_direct_status,native_direct_pending,native_direct_ack,native_direct_cancel_pending,native_cli_binding,native_activitywatch_status,native_activitywatch_report,native_cli_next,native_cli_write_store,native_operation_history])
+ .invoke_handler(tauri::generate_handler![native_v3_binding,native_v3_session_open,native_v3_session_close,native_v3_read,native_v3_commit,native_load,native_load_store,native_write_store,native_activate,native_search,native_list_backups,native_read_backup,native_create_backup,native_notify,native_exit,native_test_notification,native_take_quick_capture,native_shortcut_status,native_open_capture,native_capture_generation,native_capture_handoff,native_capture_cancel,native_capture_submit_direct,native_capture_direct_status,native_direct_pending,native_direct_ack,native_direct_cancel_pending,native_cli_binding,native_activitywatch_status,native_activitywatch_report,native_cli_next,native_cli_write_store,native_operation_history])
  .setup(|app|{
   let path=app.path().app_data_dir()?;std::fs::create_dir_all(&path)?;let c=Connection::open(path.join("todo.sqlite3"))?;c.busy_timeout(std::time::Duration::from_secs(5))?;schema(&c)?;
-  app.manage(Database(Mutex::new(c)));app.manage(ActiveScope(Mutex::new(None)));app.manage(QuickCapture(Mutex::new(CaptureState::default())));app.manage(ShortcutStatus(Mutex::new("not-registered".into())));
+  app.manage(Database(Mutex::new(c)));app.manage(ActiveScope(Mutex::new(None)));app.manage(V3Active(Mutex::new(V3Lease::default())));app.manage(QuickCapture(Mutex::new(CaptureState::default())));app.manage(ShortcutStatus(Mutex::new("not-registered".into())));
   #[cfg(desktop)] {desktop::setup(app)?;schedule(app.handle().clone());}
   Ok(())
  })
@@ -380,6 +421,20 @@ pub fn run(){
 }
 #[cfg(test)]mod tests{
  use super::*;
+ #[test]fn v3_lease_fences_owner_scope_and_reopened_session(){
+  let owner="10000000-0000-4000-8000-000000000001";
+  let other="10000000-0000-4000-8000-000000000002";
+  let scope=r#"["10000000-0000-4000-8000-000000000001","20000000-0000-4000-8000-000000000001","1"]"#;
+  let newer=r#"["10000000-0000-4000-8000-000000000001","20000000-0000-4000-8000-000000000001","2"]"#;
+  let mut active=V3Lease::default();assert!(active.open("guest",scope).is_err());
+  let first=active.open(owner,scope).unwrap();
+  assert!(active.open(other,scope).is_err());assert!(active.check(other,scope,&first).is_err());assert!(active.check(owner,newer,&first).is_err());
+  assert!(active.check(owner,scope,&first).is_ok());active.close(&first).unwrap();
+  let second=active.open(owner,scope).unwrap();assert_ne!(first,second);
+  assert!(active.close(&first).is_err());assert!(active.check(owner,scope,&first).is_err());assert!(active.check(owner,scope,&second).is_ok());
+  active.close(&second).unwrap();
+ }
+
  #[test]fn capture_handoff_rejects_wrong_scope_stale_generation_and_overflow(){
  let mut c=CaptureState::default();let generation=c.begin("guest");
  assert!(c.handoff("other",generation,"hello").is_err());assert!(c.handoff("guest",generation,&"x".repeat(501)).is_err());

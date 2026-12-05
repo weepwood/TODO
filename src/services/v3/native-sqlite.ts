@@ -4,12 +4,12 @@ type Reply={version:string;rows:[string,string][]};
 // IPC reads use a version fence, and a single Rust transaction commits every
 // staged record or rejects all writes. No client callback can hold an open SQL
 // transaction across the bridge.
-export function createV3NativeStore(owner:string,invoke:Invoke):RecordStore{
+export function createV3NativeStore(owner:string,invoke:Invoke,lease:string):RecordStore{
  return {
   async transact<T>(scope:string,mode:'readonly'|'readwrite',fn:(tx:RecordTransaction)=>Promise<T>):Promise<T>{
-   const {version}=await invoke<Reply>('native_v3_read',{owner,scope,expected:null,exact:null,prefix:null,after:null,limit:null});
+   const {version}=await invoke<Reply>('native_v3_read',{owner,scope,lease,expected:null,exact:null,prefix:null,after:null,limit:null});
    const staged=new Map<string,string|null>(),cached=new Map<string,string|undefined>(),completePrefixes=new Set<string>();
-   const read=(exact:string|null,prefix:string|null,after:string|null=null,limit:number|null=null)=>invoke<Reply>('native_v3_read',{owner,scope,expected:version,exact,prefix,after,limit});
+   const read=(exact:string|null,prefix:string|null,after:string|null=null,limit:number|null=null)=>invoke<Reply>('native_v3_read',{owner,scope,lease,expected:version,exact,prefix,after,limit});
    const tx:RecordTransaction={
     async get(k){
      if(staged.has(k))return staged.get(k)??undefined;
@@ -40,7 +40,7 @@ export function createV3NativeStore(owner:string,invoke:Invoke):RecordStore{
     part.push(w);size+=bytes;
    }
    if(part.length)chunks.push(part);
-   const args={owner,scope,expected:version};
+   const args={owner,scope,lease,expected:version};
    if(chunks.length<=1)await invoke('native_v3_commit',{...args,writes,batch:null});
    else{
     const id=crypto.randomUUID();let offset=0;

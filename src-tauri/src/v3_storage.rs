@@ -16,7 +16,7 @@ const CHUNK_COUNT:usize=2000;
 const CHUNK_BYTES:usize=8_000_000;
 const BULK_BYTES:i64=512_000_000;
 
-fn validate_scope(scope:&str)->Result<()>{
+pub(super) fn validate_scope(scope:&str)->Result<()>{
  let v:Vec<String>=serde_json::from_str(scope).map_err(err)?;
  if v.len()!=3||v[..2].iter().any(|x|uuid::Uuid::parse_str(x).map(|u|u.to_string()!=*x).unwrap_or(true))||v[2].parse::<i64>().ok().filter(|x|*x>0).map(|x|x.to_string())!=Some(v[2].clone()){return Err("invalid V3 scope".into())} Ok(())
 }
@@ -24,8 +24,44 @@ fn key(k:&str)->bool{!k.is_empty()&&k.len()<=200&&k.bytes().all(|b|b.is_ascii_al
 pub fn schema(c:&Connection)->Result<()>{
  c.execute_batch("CREATE TABLE IF NOT EXISTS v3_local_heads(owner TEXT NOT NULL,scope TEXT NOT NULL,version INTEGER NOT NULL CHECK(version>=0),PRIMARY KEY(owner,scope)) STRICT;
  CREATE TABLE IF NOT EXISTS v3_local_records(owner TEXT NOT NULL,scope TEXT NOT NULL,key TEXT NOT NULL,body TEXT NOT NULL CHECK(json_valid(body)),PRIMARY KEY(owner,scope,key),FOREIGN KEY(owner,scope) REFERENCES v3_local_heads(owner,scope)) STRICT;
+ CREATE TABLE IF NOT EXISTS v3_account_bindings(owner TEXT NOT NULL,endpoint TEXT NOT NULL,body TEXT NOT NULL CHECK(json_valid(body)),PRIMARY KEY(owner,endpoint)) STRICT;
  CREATE TEMP TABLE IF NOT EXISTS v3_bulk_heads(owner TEXT NOT NULL,scope TEXT NOT NULL,id TEXT NOT NULL,expected TEXT NOT NULL,total INTEGER NOT NULL,staged INTEGER NOT NULL,bytes INTEGER NOT NULL,PRIMARY KEY(owner,scope)) STRICT;
  CREATE TEMP TABLE IF NOT EXISTS v3_bulk_records(owner TEXT NOT NULL,scope TEXT NOT NULL,key TEXT NOT NULL,body TEXT,PRIMARY KEY(owner,scope,key)) STRICT;").map_err(err)
+}
+// Bindings are durable outside the WebView storage; never replace an
+// installation identity merely because the WebView cache was cleared.
+#[derive(Deserialize,PartialEq,Debug)]
+#[serde(rename_all="camelCase",deny_unknown_fields)]
+struct AccountBinding{owner:String,endpoint:String,device_id:String,scope:Option<BindingScope>}
+#[derive(Deserialize,PartialEq,Debug)]
+#[serde(rename_all="camelCase",deny_unknown_fields)]
+struct BindingScope{workspace_id:String,device_id:String,generation:String}
+fn canonical_uuid(v:&str)->bool{uuid::Uuid::parse_str(v).map(|u|u.to_string()==v).unwrap_or(false)}
+fn parse_binding(body:&str,owner:&str,endpoint:&str)->Result<AccountBinding>{
+ if body.len()>4096{return Err("V3 binding too large".into())}
+ let json:serde_json::Value=serde_json::from_str(body).map_err(err)?;
+ if !json.as_object().is_some_and(|o|o.len()==4&&o.contains_key("scope")){return Err("invalid V3 binding fields".into())}
+ let v:AccountBinding=serde_json::from_value(json).map_err(err)?;
+ if v.owner!=owner||v.endpoint!=endpoint||!canonical_uuid(&v.device_id){return Err("invalid V3 binding".into())}
+ if let Some(s)=&v.scope{
+  if s.device_id!=v.device_id||!canonical_uuid(&s.workspace_id)||s.generation.parse::<i64>().ok().filter(|g|*g>0).map(|g|g.to_string())!=Some(s.generation.clone()){return Err("invalid V3 binding scope".into())}
+ }
+ Ok(v)
+}
+pub fn account_binding(c:&mut Connection,owner:&str,endpoint:&str,body:Option<&str>)->Result<Option<String>>{
+ if !canonical_uuid(owner)||endpoint.len()>2048||!endpoint.starts_with("https://")||endpoint.chars().any(|c|c=='\r'||c=='\n'||c=='\0'){return Err("invalid V3 binding address".into())}
+ let tx=c.transaction_with_behavior(TransactionBehavior::Immediate).map_err(err)?;
+ let old:Option<String>=tx.query_row("SELECT body FROM v3_account_bindings WHERE owner=?1 AND endpoint=?2",params![owner,endpoint],|r|r.get(0)).optional().map_err(err)?;
+ let prior=old.as_ref().map(|b|parse_binding(b,owner,endpoint)).transpose()?;
+ if let Some(body)=body{
+  let next=parse_binding(body,owner,endpoint)?;
+  if let Some(p)=prior{
+   if p.device_id!=next.device_id||p.scope.is_some()&&p.scope!=next.scope{return Err("V3 account binding already established".into())}
+  }else if next.scope.is_some(){return Err("V3 device identity must be reserved first".into())}
+  tx.execute("INSERT INTO v3_account_bindings VALUES(?1,?2,?3) ON CONFLICT(owner,endpoint) DO UPDATE SET body=excluded.body",params![owner,endpoint,body]).map_err(err)?;
+  tx.commit().map_err(err)?;return Ok(Some(body.into()))
+ }
+ tx.commit().map_err(err)?;Ok(old)
 }
 fn version(c:&Connection,owner:&str,scope:&str)->Result<i64>{
  c.query_row("SELECT version FROM v3_local_heads WHERE owner=?1 AND scope=?2",params![owner,scope],|r|r.get(0)).optional().map(|v|v.unwrap_or(0)).map_err(err)
@@ -131,6 +167,18 @@ pub fn bulk(c:&mut Connection,owner:&str,scope:&str,expected:&str,writes:&[Write
 #[cfg(test)]
 mod tests{
  use super::*;
+ #[test] fn account_binding_is_immutable_and_owner_scoped(){
+  let mut c=Connection::open_in_memory().unwrap();schema(&c).unwrap();
+  let owner="10000000-0000-4000-8000-000000000001";let other="10000000-0000-4000-8000-000000000002";
+  let endpoint="https://example.invalid/v3";let device="20000000-0000-4000-8000-000000000001";
+  let initial=serde_json::json!({"owner":owner,"endpoint":endpoint,"deviceId":device,"scope":null}).to_string();
+  let bound=serde_json::json!({"owner":owner,"endpoint":endpoint,"deviceId":device,"scope":{"workspaceId":other,"deviceId":device,"generation":"1"}}).to_string();
+  assert!(account_binding(&mut c,owner,endpoint,Some(&bound)).is_err());
+  account_binding(&mut c,owner,endpoint,Some(&initial)).unwrap();account_binding(&mut c,owner,endpoint,Some(&bound)).unwrap();
+  assert_eq!(account_binding(&mut c,owner,endpoint,None).unwrap(),Some(bound.clone()));
+  assert!(account_binding(&mut c,owner,endpoint,Some(&initial)).is_err());assert!(account_binding(&mut c,other,endpoint,None).unwrap().is_none());
+  assert!(account_binding(&mut c,other,endpoint,Some(&bound)).is_err());
+ }
  const S:&str=r#"["10000000-0000-4000-8000-000000000001","20000000-0000-4000-8000-000000000001","1"]"#;
  fn put(key:&str,body:&str)->Write{Write{key:key.into(),body:Some(body.into())}}
  #[test] fn atomic_cas_and_scope(){

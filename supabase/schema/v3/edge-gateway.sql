@@ -10,6 +10,7 @@ RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
 DECLARE w uuid;d uuid;g bigint;
 BEGIN
  IF p_actor IS NULL OR p_payload IS NULL THEN RAISE EXCEPTION 'invalid gateway request' USING ERRCODE='22023';END IF;
+ IF p_action='connect-account' THEN RETURN todo_v3.connect_account(p_actor,(p_payload->>'deviceId')::uuid);END IF;
  IF p_action='push' THEN RETURN todo_v3.push(p_actor,p_payload);END IF;
  w:=(p_payload->>'workspaceId')::uuid;d:=(p_payload->>'deviceId')::uuid;g:=(p_payload->>'generation')::bigint;
  CASE p_action

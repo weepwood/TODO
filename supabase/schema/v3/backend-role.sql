@@ -3,7 +3,7 @@
 BEGIN;
 GRANT USAGE ON SCHEMA todo_v3 TO todo_v3_backend;
 GRANT SELECT,INSERT,UPDATE ON todo_v3.workspaces TO todo_v3_backend;
-GRANT SELECT,INSERT ON todo_v3.members,todo_v3.devices TO todo_v3_backend;
+GRANT SELECT,INSERT ON todo_v3.members,todo_v3.devices,todo_v3.personal_workspaces TO todo_v3_backend;
 GRANT UPDATE(ack_cursor,revoked) ON todo_v3.devices TO todo_v3_backend;
 GRANT SELECT,INSERT,DELETE ON todo_v3.attachment_uploads TO todo_v3_backend;
 GRANT SELECT ON todo_v3.child_tombstones,todo_v3.attachment_gc,todo_v3.task_tombstones TO todo_v3_backend;
@@ -15,6 +15,7 @@ GRANT SELECT,INSERT,UPDATE ON todo_v3.series,todo_v3.habits,todo_v3.checkins,tod
 GRANT SELECT,INSERT,UPDATE ON todo_v3.calendar_events,todo_v3.templates,todo_v3.field_definitions,todo_v3.field_values,todo_v3.attachment_manifests TO todo_v3_backend;
 GRANT SELECT,INSERT,UPDATE ON todo_v3.tasks TO todo_v3_backend;
 CREATE POLICY backend_workspaces ON todo_v3.workspaces TO todo_v3_backend USING(true) WITH CHECK(true);
+CREATE POLICY backend_personal ON todo_v3.personal_workspaces TO todo_v3_backend USING(true) WITH CHECK(true);
 CREATE POLICY backend_members ON todo_v3.members TO todo_v3_backend USING(true) WITH CHECK(true);
 CREATE POLICY backend_devices ON todo_v3.devices TO todo_v3_backend USING(true) WITH CHECK(true);
 CREATE POLICY backend_ids ON todo_v3.entity_ids TO todo_v3_backend USING(true) WITH CHECK(true);

@@ -3,8 +3,9 @@
 import {exact,uuid,counter,validateOperation} from '../../src/core/v3/contracts.ts';
 import type {Bootstrap,BootstrapPage,Cursor,EntityId,Operation,Receipt} from '../../src/core/v3/contracts.ts';
 import {checkScope} from '../../src/services/v3/transport.ts';
-import type {Scope,Pull,HandshakeRequest,Handshake} from '../../src/services/v3/transport.ts';
+import type {Scope,Pull,HandshakeRequest,Handshake,AccountHandshake} from '../../src/services/v3/transport.ts';
 export interface SyncDatabase{
+ connectAccount(actor:string,deviceId:string):Promise<AccountHandshake>;
  handshake(actor:string,input:HandshakeRequest):Promise<Handshake>;
  revoke(actor:string,scope:Scope,targetDeviceId:string):Promise<void>;
  bootstrap(actor:string,scope:Scope):Promise<Bootstrap>;
@@ -36,7 +37,10 @@ export function createSyncHandler(db:SyncDatabase,verify:(token:string)=>Promise
   const route=new URL(req.url).pathname.split('/').at(-1);
   let call:()=>Promise<unknown>;
   try{
-   if(route==='handshake'){
+   if(route==='connect-account'){
+    if(!exact(input,['protocolVersion','deviceId'])||input.protocolVersion!==1)throw Error('invalid account connection');
+    const deviceId=uuid(input.deviceId,'device');call=()=>db.connectAccount(actor,deviceId);
+   }else if(route==='handshake'){
     if(!exact(input,['protocolVersion','workspaceId','deviceId','createWorkspace'])||input.protocolVersion!==1||typeof input.createWorkspace!=='boolean')throw Error('invalid handshake');
     const body:HandshakeRequest={protocolVersion:1,workspaceId:uuid(input.workspaceId,'workspace'),deviceId:uuid(input.deviceId,'device'),createWorkspace:input.createWorkspace};
     call=()=>db.handshake(actor,body);

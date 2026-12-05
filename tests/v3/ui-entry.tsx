@@ -15,3 +15,15 @@ export async function mount(owner:string,scope:Scope,token:string){
  root.render(<V3TaskWorkspace app={session.app}/>);
  return {app:session.app,async close(){root.unmount();await session.close()}};
 }
+
+import {openAccountHost,webAccountBinding} from '../../src/services/v3/account-host.ts';
+import {startV3AutoSync} from '../../src/services/v3/auto-sync.ts';
+export async function mountAccount(owner:string,token:string,online=true){
+ if(location.hostname!=='127.0.0.1')throw Error('isolated account fixture required');
+ let credentials={owner,accessToken:token},wake=()=>{};
+ const host=await openAccountHost({owner,base:new URL(location.origin+'/v3/sync'),storage:webAccountBinding(owner),credentials:async()=>credentials,locks:navigator.locks});
+ const node=document.getElementById('root');if(!node){await host.close();throw Error('missing root')}
+ const root=createRoot(node);root.render(<V3TaskWorkspace app={host.app}/>);
+ let state='idle';const auto=startV3AutoSync(host.app,{online:()=>online,visible:()=>true,listen(fn){wake=fn;return()=>{wake=()=>{}}},report:s=>{state=s.phase}},{debounce:20,poll:1000,maxBackoff:4000});
+ return {app:host.app,scope:host.scope,setOnline(value:boolean){online=value;wake()},setCredentials(owner:string,token:string){credentials={owner,accessToken:token}},state:()=>state,retry:()=>auto.retry(),async close(){root.unmount();await auto.close();await host.close()}};
+}

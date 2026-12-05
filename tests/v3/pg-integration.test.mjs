@@ -8,7 +8,7 @@ import {chromium,webkit} from 'playwright';
 import {build} from 'esbuild';
 import {fileURLToPath} from 'node:url';
 import {createV3Repository} from '../../src/services/v3/repository.ts';
-import {createV3Transport,handshakeV3} from '../../src/services/v3/transport.ts';
+import {createV3Transport,handshakeV3,connectV3Account} from '../../src/services/v3/transport.ts';
 import {createSyncEngine} from '../../src/services/v3/sync-engine.ts';
 import {collectRetiredAttachments} from '../../server/v3/attachment-gc.ts';
 import {createAttachmentHandler} from '../../server/v3/attachment-handler.ts';
@@ -29,6 +29,7 @@ function sql(statement,backend=false){
 }
 const pgJson=(statement)=>JSON.parse(sql(statement,true));
 const db={
+ async connectAccount(actor,d){return pgJson('SELECT todo_v3.connect_account('+[actor,d].map(q).join(',')+')')},
  async handshake(actor,input){return pgJson('SELECT todo_v3.handshake('+[actor,input.workspaceId,input.deviceId].map(q).join(',')+','+(input.createWorkspace?'true':'false')+')')},
  async revoke(actor,s,target){sql('SELECT todo_v3.revoke_device('+[actor,s.workspaceId,s.deviceId].map(q).join(',')+','+q(s.generation)+'::bigint,'+q(target)+')',true)},
  async bootstrapPage(actor,s,expected,afterId,limit){return pgJson('SELECT todo_v3.bootstrap_page('+[actor,s.workspaceId,s.deviceId].map(q).join(',')+','+q(s.generation)+'::bigint,'+(expected===null?'NULL':q(expected)+'::bigint')+','+(afterId===null?'NULL':q(afterId)+'::uuid')+','+limit+')')},
@@ -1157,6 +1158,80 @@ test('real PostgreSQL, HTTP transport and five persistent SQLite devices converg
     await assert.rejects(unauthorized.push(request(13006,command)),/403/);
     console.log('V3_MIXED_TRANSACTION_OK');
    }finally{store.destroy()}
+  }
+  // Default personal workspace provisioning is serialized even when
+  // two independent SQL connections register simultaneously.
+  {
+   const provision=async device=>{
+    const statement='BEGIN; SET ROLE todo_v3_backend; SELECT todo_v3.connect_account('+[user(1),device].map(q).join(',')+'); SELECT pg_sleep(0.1); COMMIT';
+    const {stdout}=await promisify(execFile)('psql',['-X','-qAt','-v','ON_ERROR_STOP=1','-c',statement],{encoding:'utf8',timeout:10000});
+    return JSON.parse(stdout.split('\n').find(line=>line.startsWith('{')));
+   };
+   const [a,b]=await Promise.all([provision(dev(108)),provision(dev(109))]);
+   assert.equal(a.workspaceId,b.workspaceId);assert.notEqual(a.deviceId,b.deviceId);assert.equal(a.owner,user(1));assert.equal(b.owner,user(1));
+   const otherAccount=await connectV3Account(url,user(2),dev(110),async()=>'two');
+   assert.notEqual(otherAccount.workspaceId,a.workspaceId);
+   assert.equal(sql('SELECT count(*) FROM todo_v3.personal_workspaces'),'2');
+   const scope={workspaceId:a.workspaceId,deviceId:a.deviceId,generation:a.generation},remote=createV3Transport(url,scope,async()=>'one');
+   assert.equal((await remote.bootstrap()).rows.length,1);
+   assert.deepEqual(await connectV3Account(url,user(1),dev(108),async()=>'one'),scope);
+   await remote.revoke(b.deviceId);
+   await assert.rejects(connectV3Account(url,user(1),b.deviceId,async()=>'one'),/403/);
+   assert.throws(()=>sql('SET ROLE authenticated; SELECT * FROM todo_v3.personal_workspaces'),/permission denied|forbidden/);
+   await assert.rejects(connectV3Account(url,user(1),dev(111),async()=>'two'),/invalid account connection/);
+   console.log('V3_ACCOUNT_DISCOVERY_OK');
+   for(const [i,engine] of [[0,chromium],[1,webkit]]){
+    const browser=await engine.launch({headless:true});
+    try{
+     const context=await browser.newContext({serviceWorkers:'block',viewport:{width:1280,height:800}});let offline=false,networkCalls=0;
+     await context.route('**/*',route=>{
+      const u=new URL(route.request().url());if(u.origin!==url.origin)return route.abort();
+      if(u.pathname.startsWith('/v3/sync/')){networkCalls++;if(offline)return route.abort()}
+      return route.continue();
+     });
+     const init=async page=>{await page.goto(url.origin+'/');await page.evaluate(()=>{const node=document.createElement('div');node.id='root';document.body.append(node)});await page.addStyleTag({content:uiCss});await page.addScriptTag({content:uiJs})};
+     const page=await context.newPage();page.setDefaultTimeout(10000);await init(page);
+     const mount=(page,owner,token,online)=>page.evaluate(async ({owner,token,online})=>{window.account=await TodoV3UI.mountAccount(owner,token,online);return window.account.scope},{owner,token,online});
+     const first=await mount(page,user(1),'one',true);
+     assert.equal(first.workspaceId,scope.workspaceId);assert.notEqual(first.deviceId,scope.deviceId);
+     await page.getByRole('button',{name:'Inbox',exact:true}).waitFor();
+     await page.waitForFunction(()=>window.account.state()==='idle');
+     const second=await context.newPage();await init(second);
+     await assert.rejects(mount(second,user(1),'one',true),/account already open/);await second.close();
+     // Persist offline task and reopen without any server call, after
+     // independently clearing localStorage. Device identity lives in IDB.
+     offline=true;await page.evaluate(()=>window.account.setOnline(false));await page.waitForFunction(()=>window.account.state()==='offline');
+     const title='Account host offline '+i;
+     await page.getByLabel('新任务名称').fill(title);await page.getByRole('button',{name:'创建任务',exact:true}).click();
+     await page.locator('.task-body').filter({hasText:title}).waitFor();
+     await page.waitForFunction(()=>document.querySelector('footer')?.textContent.includes('待同步 1 项'));
+     assert.equal(await page.evaluate(async()=> (await window.account.app.syncState()).pendingCount),1);
+     await page.evaluate(async()=>{await window.account.close();localStorage.clear()});
+     const before=networkCalls;await init(page);assert.deepEqual(await mount(page,user(1),'one',false),first);assert.equal(networkCalls,before);
+     await page.locator('.task-body').filter({hasText:title}).waitFor();
+     offline=false;await page.evaluate(()=>window.account.setOnline(true));
+     await page.waitForFunction(()=>document.querySelector('footer')?.textContent.includes('待同步 0 项'));
+     assert.equal(await page.evaluate(async()=> (await window.account.app.syncState()).pendingCount),0);
+     assert.ok((await remote.bootstrap()).rows.some(r=>r.kind==='task'&&r.title===title));
+     // A different account token must not reach the network or change the
+     // old local session. Automatic sync stops on the scope fence.
+     await page.evaluate(async ({owner})=>{window.account.setCredentials(owner,'two');window.account.retry()},{owner:user(2)});
+     await page.waitForFunction(()=>window.account.state()==='blocked');
+     await assert.rejects(page.evaluate(()=>window.account.app.sync()),/account session changed/);
+     await page.evaluate(()=>window.account.close());
+     await init(page);const secondScope=await mount(page,user(2),'two',true);
+     assert.equal(secondScope.workspaceId,otherAccount.workspaceId);
+     await page.getByRole('button',{name:'Inbox',exact:true}).waitFor();assert.equal(await page.locator('.task-body').filter({hasText:title}).count(),0);
+     await page.evaluate(()=>window.account.close());await init(page);
+     assert.deepEqual(await mount(page,user(1),'one',true),first);await page.locator('.task-body').filter({hasText:title}).waitFor();
+     // Revocation never silently creates a new device or clears local records.
+     await remote.revoke(first.deviceId);await page.evaluate(()=>window.account.retry());
+     await page.waitForFunction(()=>window.account.state()==='blocked');
+     assert.equal(await page.locator('.task-body').filter({hasText:title}).count(),1);
+     await page.evaluate(()=>window.account.close());await context.close();
+     console.log('V3_ACCOUNT_HOST_OK '+engine.name()+' offline-auto-sync-account-fence-revocation');
+    }finally{await browser.close()}
+   }
   }
   console.log('V3_PG_FIVE_DEVICE_OK cursor='+final.cursor+' rows='+final.rows.length);
  }finally{for(const b of browsers)await b.browser.close();for(const s of stores)s.destroy();await new Promise(r=>http.close(r))}

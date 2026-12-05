@@ -3,6 +3,7 @@ import type {Bootstrap,BootstrapPage,EntityId,EntityRow,Commit,Cursor,DeviceId,O
 export type Scope={workspaceId:WorkspaceId;deviceId:DeviceId;generation:string};
 export type HandshakeRequest={protocolVersion:1;workspaceId:WorkspaceId;deviceId:DeviceId;createWorkspace:boolean};
 export type Handshake=Scope&{protocolVersion:1};
+export type AccountHandshake=Handshake&{owner:string};
 export type Pull={status:'ok';head:Cursor;commits:Commit[]}|{status:'reset-required';head:Cursor};
 export interface Transport{
  bootstrap():Promise<Bootstrap>;
@@ -36,6 +37,12 @@ function requester(base:URL,token:()=>Promise<string>,fetcher:typeof fetch,publi
   return await r.json() as T;
  };
  return call;
+}
+export async function connectV3Account(base:URL,owner:string,deviceId:DeviceId,token:()=>Promise<string>,fetcher:typeof fetch=fetch,publishableKey?:string):Promise<Scope>{
+ uuid(owner,'account');uuid(deviceId,'device');
+ const response=await requester(base,token,fetcher,publishableKey)<AccountHandshake>('connect-account',{protocolVersion:1,deviceId});
+ if(!exact(response,['protocolVersion','workspaceId','deviceId','generation','owner'])||response.protocolVersion!==1||response.deviceId!==deviceId||response.owner!==owner)throw Error('invalid account connection');
+ const scope={workspaceId:response.workspaceId,deviceId:response.deviceId,generation:response.generation};checkScope(scope);return scope;
 }
 export async function handshakeV3(base:URL,request:HandshakeRequest,token:()=>Promise<string>,fetcher:typeof fetch=fetch,publishableKey?:string):Promise<Handshake>{
  const response=await requester(base,token,fetcher,publishableKey)<Handshake>('handshake',request);

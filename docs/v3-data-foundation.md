@@ -170,3 +170,16 @@
 - 仍需完成：同实体多步骤命令、专用多目标命令与混合批次的组合、批次成员级诊断/补偿、通用业务事务更多调用方接入、原生/跨平台实际长批次性能。当前不宣称任意命令组合均支持。此前附件清理、保留策略、正式宿主/认证、后台任务与数据层正式切换的门禁仍保留。Supabase changelog 与数据库函数文档本轮不可读取，因此仅在隔离 PostgreSQL 和缓存 Edge 依赖环境验证，未修改真实云环境。
 
 最终统一验收 `sh tests/v3/check-all.sh`：537/537 常规测试、47/47 V3 本地及容量（44+3）、真实 PostgreSQL/HTTP 综合 1/1，Chromium/WebKit 混合事务及原有界面/缓存场景通过；原五 SQLite 模拟设备与两浏览器收敛至 cursor=89、40 条实体。Rust 34 通过/6 既有忽略，TypeScript、架构约束、缓存 Edge 类型检查、Web 构建通过。10k/50k/100k SQLite 合成单次初始化 535.46/2486.56/5423.88ms，普通编辑 1.54/0.45/0.53ms，普通 100 条分页 1.05/0.87/1.00ms；普通编辑 6 get、6 put、0 scan、0 remove。未测真实设备大批次时延。首次综合测试及随后重跑暴露非法请求的同步异常断言错误（客户端验证同步抛出而非 Promise 拒绝），最终使用 assert.throws 并另以原始 HTTP 测试验证 400，未放松校验。未推送、部署、发布、操作真实数据。
+
+## V3 账号宿主、原生 SQLite 与前台自动同步
+
+基于 60db1ba。本轮从独立验收工作台推进到真实应用的可选构建入口，保持原 V2 默认入口、数据及运行工作区不变。
+
+- 账号发现：新增私有 personal_workspaces 表与 connect_account 函数，在账号级 PostgreSQL 事务 advisory lock 下只创建一次个人工作空间和默认 Inbox；之后同账号新设备注册到该空间。HTTP connect-account 请求只含协议及设备 ID，账号由服务端验证令牌得出；响应携带服务端确认的 owner，客户端核对后才写入 scope。表启用 RLS，只授予既有可信后端角色。原握手接口仍供隔离测试及显式工作空间使用，未引入实际协作功能。没有部署或创建真实工作空间。
+- 设备绑定：按 owner + endpoint 保存安装身份，先持久化新 device ID，再请求注册，最后固定 workspace/device/generation；既有绑定不因失败、撤销或未知格式而自动替换。Web 绑定存入与记录/Outbox 相同的 IndexedDB 数据库（独立账号绑定命名空间，不依赖 localStorage）；原生绑定存入 SQLite v3_account_bindings，事务校验身份不可变，未绑定到已绑定只允许单向推进。两个宿主在打开账号时使用 Web Locks；不支持时失败关闭，无静默无锁降级。账号缓存仅在已有本地 auth session 恢复成功时可离线打开，过期会话需要刷新时可能无法离线恢复；不声称本地缓存已做加密或远程撤销能擦除已保存副本。
+- 原生宿主：新增主窗口限定的独立 V3 lease（owner + scope + 随机会话 token），每次 IPC 读/写校验，不启用 V2 ActiveScope/提醒/CLI/快捷录入。相同账号重开后旧 token 无效，晚到的旧 close 不能解除新会话；V2 与 V3 activation 互斥。Native RecordStore 在同一会话内串行执行事务以减少 UI 与 sync 的 CAS 竞争，底层 SQLite 原子 CAS 和大批次暂存不变。桌面继续复用原 single-instance 插件；未验证跨独立进程或不同设备的原生 UI 租约，也未验证 Android WebView 是否在实际部署中具备所需 Web Locks。异常 WebView 重启遗留进程内 lease 需完整重启应用，暂不自动抢占。
+- 宿主组合：src/platform/v3/AccountRoot.tsx 复用现有 Auth 会话恢复、未登录 AccountPanel、Android 原有安全凭据存储、桌面退出事件，向业务组件注入同一 V3 应用接口。每个网络请求重新读取当前账号令牌并核对 owner 与生命周期，旧账号不会使用新账号凭据；退出等待已启动操作结束，保留已提交本地数据和待同步操作，未提交表单草稿提示不保证保留。宿主放在平台层，原业务组件的静态依赖检查不放宽。VITE_TODO_V3_HOST=1 明确编译启用；默认构建验证不包含 AccountRoot chunk，不自动尝试 V3、不迁移 V2、不启用访客模式或降级到旧写入路径。真实 Supabase 登录/OAuth 流程未执行。
+- 前台自动同步：本地应用通知经 800ms debounce 唤醒，初次打开、网络恢复、窗口聚焦/可见性变化及 15 秒轮询触发；隐藏或离线不发起新同步，已在途请求允许结束。失败轮询退避最高 120 秒；HTTP 非可重试错误及账号变化停止自动网络请求并支持显式重试；领域队列阻塞有单独状态提示，保留原始冲突。不是 Android WorkManager、iOS 后台任务或 Realtime push；浏览器/系统挂起、退出后不保证运行。
+- 验收：新增 3 项本地测试（令牌作用域、native 事务串行、前台调度与关闭）和 2 项 Rust 测试（不可变账号绑定、同账号重开租约）；真实 PostgreSQL 并行首次账号连接、跨账号响应拒绝及设备撤销；真实 Chromium/WebKit 通过独立 account host harness 实际创建任务、断网、清除 localStorage、重载复用 IndexedDB 绑定、自动同步至权威库、账号切换与撤销后的本地数据保留。使用合成认证令牌，不启动真实生产 Auth、Tauri GUI 或正式云部署。首次回归的权限异常封装断言及随后浏览器异步等待断言不准确，最终改为验证实际拒绝、同步状态 DOM 与已等待的仓库读取及权威记录，未削弱安全规则。
+- 最终统一验收 `sh tests/v3/check-all.sh` 通过：537/537 常规；50/50 V3 本地及容量（47+3）；PostgreSQL/HTTP 综合 1/1，原五 SQLite 模拟设备与两浏览器仍收敛至 cursor=89、40 条实体，两个真实浏览器账号宿主场景通过；Rust 36 通过/6 既有忽略；TS、架构检查、Deno cached-only Edge 检查、默认 Web build 通过。另单独构建 V3 opt-in 和默认 V2，确认 V3 chunk 仅存在于 opt-in 构建。最终普通编辑 6 get、6 put、0 scan、0 remove；合成 10k/50k/100k SQLite 初始化 544.80/2497.76/5277.79ms，普通编辑 1.66/0.53/0.74ms，分页 100 条 1.11/1.06/1.57ms。未测原生真机 IPC 时延。
+- 剩余正式门禁：实际账号与云端 schema 部署、macOS/Windows/Android 真机与 Web/PWA 完整入口验收、设备列表/主动撤销与安全恢复旧绑定、原生后台同步和系统通知、V2 业务功能完整迁移、CLI/快捷录入及其他平台能力、附属数据治理和停止 V2 写入。Supabase changelog markdown 本轮不可读取，getSession 参考文档可访问；未声称验证真实项目的部署兼容性。未新增依赖、未生成正式 migration、未推送、部署、发布或操作真实数据。

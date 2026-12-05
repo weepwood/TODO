@@ -1,0 +1,78 @@
+import {useEffect,useRef,useState,useCallback} from 'react';
+import type {ReactNode} from 'react';
+import type {Session} from '@supabase/supabase-js';
+import {invoke} from '@tauri-apps/api/core';
+import {cloud,useAccount} from '../../cloud.jsx';
+import {CLOUD_URL,CLOUD_KEY} from '../../cloud-config.js';
+import {native} from '../runtime.js';
+import {useNativeQuit} from '../desktop/native.jsx';
+import {AccountPanel} from '../../components/AccountPanel.jsx';
+import {openAccountHost,webAccountBinding} from '../../services/v3/account-host.ts';
+import {openV3NativeSession} from '../../services/v3/native-session.ts';
+import {startV3AutoSync} from '../../services/v3/auto-sync.ts';
+import type {AutoSyncState} from '../../services/v3/auto-sync.ts';
+import type {V3Session} from '../../services/v3/web-session.ts';
+import {V3TaskWorkspace} from '../../features/tasks/v3/TaskWorkspace.tsx';
+
+// Explicit build opt-in only. No automatic fallback to V2 or conversion of
+// V2 data, even if auth, storage or the V3 server is unavailable.
+const base=()=>new URL(CLOUD_URL.replace(/\/$/,'')+'/functions/v1/todo-v3-sync');
+let transition:Promise<unknown>=Promise.resolve();
+function ordered<T>(fn:()=>Promise<T>):Promise<T>{
+ const result=transition.then(fn);transition=result.catch(()=>{});return result;
+}
+function AuthenticatedHost({owner}:{owner:string}){
+ const [session,setSession]=useState<V3Session|null>(null),[error,setError]=useState(''),[sync,setSync]=useState<AutoSyncState>({phase:'idle',message:''}),[attempt,setAttempt]=useState(0),[closing,setClosing]=useState(false);
+ const closeRef=useRef<(()=>Promise<void>)|null>(null),retryRef=useRef<(()=>void)|null>(null);
+ useEffect(()=>{
+  let active=true,opened:V3Session|null=null,auto:ReturnType<typeof startV3AutoSync>|null=null;
+  setSession(null);setError('');setClosing(false);
+  const open=ordered(async()=>{
+   if(!active)return;
+   opened=await openAccountHost({owner,base:base(),storage:native?{getItem:()=>invoke<string|null>('native_v3_binding',{owner,endpoint:base().href,body:null}),setItem:async(_key,body)=>{await invoke('native_v3_binding',{owner,endpoint:base().href,body})}}:webAccountBinding(owner),locks:navigator.locks,publishableKey:CLOUD_KEY,
+    active:()=>active,
+    credentials:async()=>{const {data,error}=await cloud.auth.getSession();if(error)throw error;const s=data.session;return s?{owner:s.user.id,accessToken:s.access_token}:null},
+    ...(native?{openSession:(owner,scope,transport)=>openV3NativeSession(owner,scope,transport,invoke)}:{})
+   });
+   if(!active){await opened.close();opened=null;return}
+   auto=startV3AutoSync(opened.app,{online:()=>navigator.onLine,visible:()=>document.visibilityState==='visible',report:s=>{if(active)setSync(s)},listen:wake=>{
+    window.addEventListener('online',wake);window.addEventListener('offline',wake);window.addEventListener('focus',wake);document.addEventListener('visibilitychange',wake);
+    return()=>{window.removeEventListener('online',wake);window.removeEventListener('offline',wake);window.removeEventListener('focus',wake);document.removeEventListener('visibilitychange',wake)};
+   }});
+   retryRef.current=()=>auto?.retry();setSession(opened);
+  });
+  let closed:Promise<void>|null=null;
+  const close=()=>{
+   active=false;
+   return closed??=ordered(async()=>{await open.catch(()=>{});await auto?.close();await opened?.close();opened=null});
+  };
+  closeRef.current=close;
+  void open.catch(e=>{if(active)setError(e instanceof Error?e.message:String(e))});
+  return()=>{closeRef.current=null;retryRef.current=null;void close().catch(()=>{})};
+ },[owner,attempt]);
+ const stop=useCallback(async()=>{setClosing(true);await closeRef.current?.();setSession(null);return()=>{}},[]);
+ const quitError=useCallback((message:string)=>{setError(message);setClosing(false)},[]);
+ useNativeQuit(stop,quitError);
+ const logout=async()=>{
+  if(!window.confirm('退出账号？已保存的本地数据及待同步操作将保留；未提交的表单草稿不会保存。'))return;
+  try{await stop();const {error}=await cloud.auth.signOut({scope:'local'});if(error)throw error}
+  catch(e){setError(String(e));setClosing(false)}
+ };
+ return <div className="v3-account-host">
+  <header className="v3-account-toolbar"><span>V3 数据工作空间 · {native?'SQLite':'IndexedDB'}</span><span role="status">{({idle:'自动同步已检查',syncing:'同步中',offline:'离线',error:'同步暂不可用',blocked:'同步需处理'})[sync.phase]}{sync.message?' · '+sync.message:''}</span><button className="secondary" disabled={closing||!session} onClick={()=>retryRef.current?.()}>重试同步</button><button className="secondary" disabled={closing} onClick={()=>void logout()}>退出登录</button></header>
+  {error&&<section className="account-gate"><p role="alert">{error}</p><button className="primary" disabled={closing} onClick={()=>setAttempt(n=>n+1)}>重新打开</button></section>}
+  {closing?<div className="account-gate">正在结束工作空间会话…</div>:session?<V3TaskWorkspace app={session.app}/>:!error?<div className="account-gate" role="status">正在打开 V3 工作空间…</div>:null}
+ </div>;
+}
+const gateQuit=async()=>()=>{};
+const gateQuitError=(message:string)=>window.alert(message);
+function ExitGate({children}:{children:ReactNode}){
+ useNativeQuit(gateQuit,gateQuitError);return <div className="account-gate">{children}</div>;
+}
+export default function AccountRoot(){
+ const {session,ready,error}=useAccount() as {session:Session|null;ready:boolean;error:string};
+ if(!ready)return <ExitGate>正在恢复账号会话…</ExitGate>;
+ if(error&&!session)return <ExitGate><p role="alert">账号会话恢复失败：{error}</p><button className="primary" onClick={()=>location.reload()}>重试</button></ExitGate>;
+ if(!session)return <ExitGate><h2>V3 数据工作空间</h2><p>此独立构建仅支持已登录账号，不会迁移或修改 V2 数据。</p><AccountPanel session={null} sync={null} importGuest={undefined} exportConflict={undefined} storageError="" beforeSignOut={undefined} beforeAccountChange={undefined} localData={undefined}/></ExitGate>;
+ return <AuthenticatedHost key={session.user.id} owner={session.user.id}/>;
+}
