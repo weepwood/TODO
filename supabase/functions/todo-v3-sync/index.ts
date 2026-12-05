@@ -33,8 +33,9 @@ const handler=createSyncHandler({
  pull:(actor,scope,cursor,limit)=>rpc<Pull>(actor,'pull',{...scope,cursor,limit}),
  ack:async(actor,scope,cursor)=>{await rpc(actor,'ack',{...scope,cursor})}
 },verify);
-// Disabled unless explicitly provisioned. Never create buckets automatically.
-const bucket='todo-v3-attachments',enabled=Deno.env.get('TODO_V3_ATTACHMENTS_ENABLED')==='true';
+// The cloud bucket has been provisioned and verified. The operator can disable
+// transfers explicitly; every transfer still requires a private bounded bucket.
+const bucket='todo-v3-attachments',enabled=(Deno.env.get('TODO_V3_ATTACHMENTS_ENABLED')??'true')==='true';
 async function privateBucket(){
  const {data,error}=await client.storage.getBucket(bucket);
  if(error||data?.public!==false||typeof data.file_size_limit!=='number'||data.file_size_limit<1||data.file_size_limit>ATTACHMENT_LIMIT)throw Error('private bounded attachment bucket required');

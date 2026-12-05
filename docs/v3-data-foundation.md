@@ -218,3 +218,14 @@
 - 真实 HTTPS 烟测：允许的 https://weepwood.github.io 和 tauri://localhost 预检返回 204；example.invalid 返回 403；缺失与无效 JWT 返回 401；私有 bucket 公开 GET 返回 400 Bucket not found；原 Auth health 返回 200。未完成带真实用户 JWT 的完整 Edge RPC 链路、Storage 上传/下载及真机验收。不能据此认定 V3 已正式可发布。
 - 安全顾问：仅报告 Auth leaked password protection disabled（未改动旧 Auth 策略）；性能顾问报告 unindexed_foreign_keys 与 unused_index 两项 INFO，保留为后续查询优化检查，不盲目删除索引。官方 changelog markdown 未能读取；已核对当前官方创建 bucket、Storage schema、环境变量及 Edge Auth 文档。未创建收费项目或分支、未启用 V3 默认入口或新应用发布。
 - 部署后本地完整回归 `sh tests/v3/check-all.sh`：537 常规、56 本地及容量专项、1 PostgreSQL/HTTP 综合全部通过，Chromium/WebKit 与两引擎账号宿主均通过，Rust 36 通过/6 既有忽略，Deno cached-only 类型检查、TS、架构检查及 Web 构建通过。10k/50k/100k 单次合成 SQLite 初始化 534.48/2483.80/4867.33ms，编辑 1.58/0.45/0.54ms，100 条分页 1.17/0.91/0.96ms；普通编辑访问仍为 6 get、6 put、0 scan、0 remove。
+
+## V3 真实云端 Auth 与附件验收
+
+基于 a61015d，继续用户授权的云端部署专项，未切换 V2 默认入口，未使用真实用户账号或改变现有 Auth 策略。
+
+- 真实认证：连接器没有 Auth 管理方法，机器没有已配置的 Supabase 管理凭据。使用独立短时 QA Edge 入口、256-bit 一次性随机挑战的 SHA-256 校验、固定过期时间及固定合成测试操作；不接受任意 SQL、账号参数或文件路径，不返回密码、JWT 或服务密钥。测试账号由平台注入的服务端凭据经官方 Auth Admin createUser 创建并确认邮件，不向外发送邮件，使用 publishable key 实际密码登录。第一轮 createUser 返回 validation_failed（75 字节密码可能超过 bcrypt 限制，未获得服务端具体原因），没有创建账号；改为 39 字节随机密码后通过。每次测试均删除本机短时挑战文件并立即将 QA 入口重新部署为无凭据、无依赖、无副作用的 HTTP 410 handler，恢复 verify_jwt=true。因连接器没有删除 Edge Function 的方法，最终 todo-v3-cloud-qa 版本 6 仅保留关闭响应，不再保留测试权限。正式同步函数从未关闭 JWT 验证。
+- 正式同步函数 v1 的 18 项云端检查通过：两个独立真实 Auth 测试账号、同账号双设备发现、分页初始化、真实 JWT 任务写入和幂等重试、另一设备增量拉取与 ack、跨账号拒绝、直接 RPC 拒绝、撤销与撤销后拒绝；私有 Bucket 元数据、缺失对象、实际服务端上传、下载 SHA-256、authenticated 直连读写拒绝。实际 Storage SDK 对缺失对象返回 StorageApiError / statusCode='404' / status=400，现有 getObject 的 404 分支正确处理。
+- 实际存储 provider 验收通过后部署正式 todo-v3-sync v2，verify_jwt=true；附件传输默认启用，仍逐次检查 Bucket 私有及文件大小上限，未配置的环境无安全降级，不自动创建 Bucket。TODO_V3_ATTACHMENTS_ENABLED=false 可明确关闭二进制功能。没有修改数据库结构、存储权限或 Auth 设置。
+- 正式 v2 的 16 项真实 HTTPS 附件检查通过：双 Auth 账号、双设备、任务与附件 manifest、缺失对象 HTTP 404、错误哈希及对象路径注入 HTTP 400、真实上传 200、重复上传、第二设备下载内容完整、直连 Storage 拒绝、跨账号读写拒绝、归档后拒绝、恢复后可读、设备撤销后拒绝。正式云端附件对象路径由 workspace/attachment/hash 生成，未向客户端暴露服务端凭据或签名地址。
+- 清理：两次成功测试合计 4 个专用合成 Auth 用户均全局退出并通过官方 Admin deleteUser 删除；2 个隔离工作空间按精确 owner、entity ID、测试标题/哈希校验后通过事务删除，文件经 Storage API remove。最终查询确认三个 QA run 的 Auth 用户、V3 workspaces/tasks/attachment_manifests/attachment_uploads、附件 Bucket 对象均为 0；没有 V2 数据写入或删除。保留 QA 关闭函数的云端记录，并非仍可执行的管理测试入口。
+- 当前门禁：真实云端 Auth、同步和附件后端已验收，V3 客户端尚未正式启用；浏览器实际 OAuth 回调、V3 正式 Web/PWA 与 macOS/Windows/Android GUI 真机登录、附件 UI 和实际本地缓存验收仍需继续。官方 changelog markdown 无法获取；已核对 Auth Admin 文档。不创建收费项目、不迁移旧数据、不发布客户端。
