@@ -1,0 +1,120 @@
+import {canonical,counter,nextCounter,emptyOrganization,emptyTiming,focusDurationValid} from './contracts.ts';
+import type {Command,EntityRow,EntityId,WorkspaceId,DeviceId,SeriesRow,TaskRow} from './contracts.ts';
+import type {Decision,Lookup} from './task-domain.ts';
+import {occursOn,nextCompletionDay} from './recurrence.ts';
+export type BusinessLookup=(key:string)=>EntityRow|undefined;
+export const businessKey=(r:EntityRow):string|null=>r.kind==='checkin'?'checkin:'+r.habitId+':'+r.day:r.kind==='focus'&&r.status==='running'?'focus:running':r.kind==='task'&&r.occurrence?(r.occurrence.mode==='completion'?'series-chain:'+r.occurrence.seriesId+':'+(r.occurrence.previousId??'initial'):'series:'+r.occurrence.seriesId+':'+r.occurrence.day):null;
+export function requestedBusinessKey(c:Command,get:Lookup):string|null{
+ if(c.type==='habit.checkin')return 'checkin:'+c.habitId+':'+c.day;
+ if(c.type==='focus.start')return 'focus:running';
+ if(c.type==='series.materialize'){const s=get(c.seriesId);return s?.kind==='series'&&s.frequency==='completion'?'series-chain:'+c.seriesId+':initial':'series:'+c.seriesId+':'+c.day}
+ if(c.type==='series.advance'&&c.nextId){const t=get(c.id);if(t?.kind==='task'&&t.occurrence)return 'series-chain:'+t.occurrence.seriesId+':'+t.id}
+ return null;
+}
+export const walletContribution=(r:EntityRow)=>r.kind==='task'&&r.status==='completed'?r.points:r.kind==='redemption'&&r.refundedAt===null?-r.cost:0;
+export function lifeDecision(c:Command,space:WorkspaceId,get:Lookup,at:string,device:DeviceId,business:BusinessLookup,balance:number):Decision|null{
+ const row=get(c.id),base={id:c.id,workspaceId:space,revision:counter('1','revision')};
+ const ok=(...rows:EntityRow[]):Decision=>({status:'accepted',rows});
+ const reject=(reason:string):Decision=>({status:'rejected',reason});
+ const conflict=(reason:string):Decision=>({status:'conflict',reason});
+ const duplicate=()=>{const k=requestedBusinessKey(c,get);return k!==null&&business(k)!==undefined};
+ const version=(r:EntityRow)=>nextCounter(r.revision,'revision');
+ switch(c.type){
+ case 'habit.create':
+  return row?conflict('identity-reserved'):ok({...base,kind:'habit',name:c.name,mode:c.mode,target:c.target,unit:c.unit,archived:false});
+ case 'habit.edit':
+  if(row?.kind!=='habit')return reject('habit-not-found');
+  if(row.revision!==c.baseRevision)return conflict('revision-conflict');
+  if(row.mode==='binary'&&c.target!==1)return reject('binary-target');
+  return row.name===c.name&&row.target===c.target&&row.archived===c.archived?ok():ok({...row,name:c.name,target:c.target,archived:c.archived,revision:version(row)});
+ case 'habit.checkin':{
+  if(row||duplicate())return conflict('checkin-exists');
+  const habit=get(c.habitId);
+  if(habit?.kind!=='habit'||habit.archived)return reject('habit-not-active');
+  if(habit.mode==='binary'&&c.amount>1)return reject('binary-amount');
+  return ok({...base,kind:'checkin',habitId:c.habitId,day:c.day,amount:c.amount});
+ }
+ case 'habit.correct':{
+  if(row?.kind!=='checkin')return reject('checkin-not-found');
+  if(row.revision!==c.baseRevision)return conflict('revision-conflict');
+  const habit=get(row.habitId);if(habit?.kind!=='habit')return reject('habit-not-found');
+  if(habit.mode==='binary'&&c.amount>1)return reject('binary-amount');
+  return row.amount===c.amount?ok():ok({...row,amount:c.amount,revision:version(row)});
+ }
+ case 'focus.start':{
+  if(row)return conflict('identity-reserved');
+  if(duplicate())return conflict('timer-already-running');
+  if(c.taskId){const t=get(c.taskId);if(t?.kind!=='task'||t.status==='deleted')return reject('task-not-active')}
+  return ok({...base,kind:'focus',taskId:c.taskId,ownerDeviceId:device,startedAt:c.startedAt,endedAt:null,status:'running'});
+ }
+ case 'focus.finish':case 'focus.cancel':case 'focus.takeover':{
+  if(row?.kind!=='focus')return reject('focus-not-found');
+  if(row.revision!==c.baseRevision||row.status!=='running')return conflict('timer-conflict');
+  if(c.type==='focus.takeover')return row.ownerDeviceId===device?ok():ok({...row,ownerDeviceId:device,revision:version(row)});
+  if(row.ownerDeviceId!==device)return conflict('timer-owner-conflict');
+  if(c.endedAt<row.startedAt||c.type==='focus.finish'&&!focusDurationValid(row.startedAt,c.endedAt))return reject('invalid-focus-duration');
+  return ok({...row,status:c.type==='focus.finish'?'finished':'cancelled',endedAt:c.endedAt,revision:version(row)});
+ }
+ case 'series.create':case 'series.edit':{
+  const {listId,frequency,interval,startsOn,endsOn,title,notes,priority}=c;
+  if(get(listId)?.kind!=='list')return reject('list-not-found');
+  const fields={listId,frequency,interval,startsOn,endsOn,title,notes,priority};
+  if(c.type==='series.create')return row?conflict('identity-reserved'):ok({...base,kind:'series',...fields,archived:false});
+  if(row?.kind!=='series')return reject('series-not-found');
+  if(row.revision!==c.baseRevision)return conflict('revision-conflict');
+  if((row.frequency==='completion')!==(c.frequency==='completion'))return reject('series-mode-immutable');
+  const next:SeriesRow={...row,...fields,archived:c.archived};
+  return canonical(row)===canonical(next)?ok():ok({...next,revision:version(row)});
+ }
+ case 'series.materialize':{
+  if(row||duplicate())return conflict('occurrence-exists');
+  const series=get(c.seriesId);
+  if(series?.kind!=='series'||series.archived)return reject('series-not-active');
+  if(series.revision!==c.seriesRevision)return conflict('series-revision-conflict');
+  if(!occursOn(series,c.day))return reject('invalid-occurrence-date');
+  if(get(series.listId)?.kind!=='list')return reject('list-not-found');
+  const task:TaskRow={...base,kind:'task',...emptyOrganization(series.listId),...emptyTiming,start:{kind:'date',date:c.day},title:series.title,notes:series.notes,priority:series.priority,points:0,occurrence:{seriesId:series.id,day:c.day,ruleRevision:series.revision,mode:series.frequency==='completion'?'completion':'fixed',previousId:null,completedOn:null},status:'pending',createdAt:at,updatedAt:at,completedAt:null,deletedAt:null};
+  return ok(task);
+ }
+ case 'series.advance':{
+  if(row?.kind!=='task'||row.occurrence?.mode!=='completion')return reject('completion-occurrence-required');
+  if(row.revision!==c.baseRevision||row.status!=='pending')return conflict('revision-conflict');
+  const series=get(row.occurrence.seriesId);
+  if(series?.kind!=='series'||series.frequency!=='completion')return reject('series-not-found');
+  if(series.revision!==c.seriesRevision)return conflict('series-revision-conflict');
+  if(row.dependsOn.some(id=>{const d=get(id);return d?.kind!=='task'||d.status!=='completed'}))return reject('dependency-blocked');
+  const day=series.archived?null:nextCompletionDay(series,c.completedOn);
+  if((day===null)!==(c.nextId===null))return reject('successor-required');
+  if(c.nextId&&(get(c.nextId)||duplicate()))return conflict('occurrence-exists');
+  const completedAt=at<row.updatedAt?row.updatedAt:at;
+  const finished:TaskRow={...row,revision:version(row),updatedAt:completedAt,status:'completed',completedAt,occurrence:{...row.occurrence,completedOn:c.completedOn}};
+  if(!c.nextId||!day)return ok(finished);
+  if(get(series.listId)?.kind!=='list')return reject('list-not-found');
+  const successor:TaskRow={id:c.nextId,workspaceId:space,revision:counter('1','revision'),kind:'task',...emptyOrganization(series.listId),...emptyTiming,start:{kind:'date',date:day},title:series.title,notes:series.notes,priority:series.priority,points:0,occurrence:{seriesId:series.id,day,ruleRevision:series.revision,mode:'completion',previousId:row.id,completedOn:null},status:'pending',createdAt:at,updatedAt:at,completedAt:null,deletedAt:null};
+  return ok(finished,successor);
+ }
+ case 'task.points':
+  if(row?.kind!=='task')return reject('task-not-found');
+  if(row.revision!==c.baseRevision||row.status==='deleted')return conflict('revision-conflict');
+  return row.points===c.points?ok():ok({...row,points:c.points,revision:version(row),updatedAt:at<row.updatedAt?row.updatedAt:at});
+ case 'reward.create':
+  return row?conflict('identity-reserved'):ok({...base,kind:'reward',name:c.name,cost:c.cost,archived:false});
+ case 'reward.edit':
+  if(row?.kind!=='reward')return reject('reward-not-found');
+  if(row.revision!==c.baseRevision)return conflict('revision-conflict');
+  return row.name===c.name&&row.cost===c.cost&&row.archived===c.archived?ok():ok({...row,name:c.name,cost:c.cost,archived:c.archived,revision:version(row)});
+ case 'reward.redeem':{
+  if(row)return conflict('identity-reserved');
+  const reward=get(c.rewardId);
+  if(reward?.kind!=='reward'||reward.archived)return reject('reward-not-active');
+  if(reward.revision!==c.rewardRevision)return conflict('reward-revision-conflict');
+  if(balance<reward.cost)return reject('insufficient-points');
+  return ok({...base,kind:'redemption',rewardId:reward.id,name:reward.name,cost:reward.cost,createdAt:at,refundedAt:null});
+ }
+ case 'reward.refund':
+  if(row?.kind!=='redemption')return reject('redemption-not-found');
+  if(row.revision!==c.baseRevision)return conflict('revision-conflict');
+  return row.refundedAt!==null?ok():ok({...row,refundedAt:at<row.createdAt?row.createdAt:at,revision:version(row)});
+ default:return null;
+ }
+}

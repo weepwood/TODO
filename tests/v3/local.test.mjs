@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {counter,nextCounter,validateCommand,validateRow,canonical} from '../../src/core/v3/contracts.ts';
+import {occursOn} from '../../src/core/v3/recurrence.ts';
 import {validateTemporal} from '../../src/core/v3/temporal.ts';
 import {createV3Repository} from '../../src/services/v3/repository.ts';
 import {openV3Application} from '../../src/services/v3/application.ts';
@@ -9,7 +10,7 @@ const w='10000000-0000-4000-8000-000000000001',d='20000000-0000-4000-8000-000000
 const id=n=>'30000000-0000-4000-8000-'+String(n).padStart(12,'0'),op=n=>'40000000-0000-4000-8000-'+String(n).padStart(12,'0'),at='2026-12-05T00:00:00.000Z';
 const scope={workspaceId:w,deviceId:d,generation:'1'};
 const list={kind:'list',id:id(1),workspaceId:w,revision:'1',name:'Inbox',folderId:null};
-const task={kind:'task',id:id(2),workspaceId:w,listId:id(1),revision:'1',sectionId:null,parentId:null,tagIds:[],dependsOn:[],sortKey:'7fffffffffffffff',start:null,deadline:null,durationMinutes:30,title:'Task',notes:'',priority:0,status:'pending',completedAt:null,deletedAt:null,createdAt:at,updatedAt:at};
+const task={kind:'task',id:id(2),workspaceId:w,listId:id(1),revision:'1',sectionId:null,parentId:null,tagIds:[],dependsOn:[],sortKey:'7fffffffffffffff',start:null,deadline:null,durationMinutes:30,points:0,occurrence:null,title:'Task',notes:'',priority:0,status:'pending',completedAt:null,deletedAt:null,createdAt:at,updatedAt:at};
 const initial={workspaceId:w,cursor:'0',rows:[list,task]};
 const ack=(request,cursor,entityRevision)=>({workspaceId:w,deviceId:d,generation:'1',operationId:request.operationId,status:'accepted',cursor,reason:null,entityRevision});
 const use=async fn=>{const store=sqliteFixture();try{const repo=createV3Repository(store,scope);await repo.bootstrap(initial);await fn(repo,store)}finally{store.destroy()}};
@@ -116,3 +117,38 @@ test('atomic batch locks all participants, persists after reopen, and rejects pa
   assert.equal((await repo.find(id(3))).status,'pending');
  }finally{store.destroy()}
 });
+
+test('fixed monthly recurrence keeps original month-end anchor and leap-year behavior',()=>{
+ const rule={frequency:'monthly',interval:1,startsOn:'2024-01-31',endsOn:'2024-04-30'};
+ assert.ok(occursOn(rule,'2024-02-29'));assert.ok(occursOn(rule,'2024-03-31'));
+ assert.ok(!occursOn(rule,'2024-03-29'));assert.ok(!occursOn(rule,'2024-05-31'));
+ assert.ok(occursOn({frequency:'weekly',interval:2,startsOn:'2026-12-05',endsOn:null},'2026-12-19'));
+ assert.ok(!occursOn({frequency:'weekly',interval:2,startsOn:'2026-12-05',endsOn:null},'2026-12-12'));
+});
+test('pull before receipt removes duplicate optimistic business identity without losing intent',async()=>{
+ const store=sqliteFixture();try{
+  const repo=createV3Repository(store,scope),habit={kind:'habit',id:id(7),workspaceId:w,revision:'1',name:'Read',mode:'binary',target:1,unit:'',archived:false};
+  await repo.bootstrap({...initial,rows:[...initial.rows,habit]});
+  const request=await repo.execute(op(1),{type:'habit.checkin',id:id(8),habitId:habit.id,day:'2026-12-05',amount:1},at);
+  await repo.receiveCommit({workspaceId:w,from:'0',to:'1',changes:[{kind:'checkin',id:id(9),workspaceId:w,revision:'1',habitId:habit.id,day:'2026-12-05',amount:1}]});
+  assert.deepEqual((await repo.listCheckins(habit.id)).map(r=>r.id),[id(9)]);
+  assert.deepEqual(await repo.nextPush(),request);
+  await repo.receiveReceipt({workspaceId:w,deviceId:d,generation:'1',operationId:op(1),status:'conflict',cursor:'1',reason:'checkin-exists',entityRevision:null});
+  await repo.discardRejected();assert.equal((await repo.conflicts())[0].operation.command.id,id(8));
+ }finally{store.destroy()}
+});
+test('wallet projection commits and rolls back with task and redemption facts',()=>use(async(repo,store)=>{
+ const complete={type:'task.complete',id:id(2),baseRevision:'2'};
+ await repo.execute(op(1),{type:'task.points',id:id(2),baseRevision:'1',points:100},at);
+ assert.equal(await repo.pointsBalance(),0);
+ store.failNext();await assert.rejects(repo.execute(op(2),complete,at),/injected/);assert.equal(await repo.pointsBalance(),0);
+ await repo.execute(op(2),complete,at);assert.equal(await repo.pointsBalance(),100);
+ await repo.execute(op(3),{type:'reward.create',id:id(3),name:'Reward',cost:70},at);
+ await repo.execute(op(4),{type:'reward.redeem',id:id(4),rewardId:id(3),rewardRevision:'1'},at);
+ assert.equal(await repo.pointsBalance(),30);
+ await assert.rejects(repo.execute(op(5),{type:'reward.redeem',id:id(5),rewardId:id(3),rewardRevision:'1'},at),/insufficient-points/);
+ store.close();store.reopen();assert.equal(await repo.pointsBalance(),30);
+ await repo.execute(op(6),{type:'reward.refund',id:id(4),baseRevision:'1'},at);assert.equal(await repo.pointsBalance(),100);
+ await store.transact(canonical([w,d,'1']),'readwrite',tx=>tx.remove('wallet:balance'));
+ await assert.rejects(repo.isInitialized(),/invalid wallet balance/);
+}));

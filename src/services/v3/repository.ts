@@ -1,6 +1,7 @@
 import {canonical,counter,exact,nextCounter,uuid,validateCommand,validateCommit,validateOperation,validateRow,instant} from '../../core/v3/contracts.ts';
 import type {Bootstrap,Command,Commit,Cursor,DeviceId,EntityId,EntityRow,Operation,OperationId,Receipt,WorkspaceId} from '../../core/v3/contracts.ts';
-import {decide,relationshipError,commandTargets} from '../../core/v3/task-domain.ts';
+import {businessKey,requestedBusinessKey,walletContribution} from '../../core/v3/life-domain.ts';
+import {decide,relationshipError,commandTargets,multiEntityCommand} from '../../core/v3/task-domain.ts';
 import type {RecordStore,RecordTransaction} from './record-store.ts';
 type Meta={cursor:Cursor;sequence:Cursor};
 type Pending={operation:Operation;at:string;receipt:Receipt|null;blocked:string|null;predicted:EntityRow[]};
@@ -11,16 +12,42 @@ const get=async<T>(t:RecordTransaction,k:string):Promise<T|undefined>=>{const ra
 const put=(t:RecordTransaction,k:string,value:unknown)=>t.put(k,canonical(value));
 const listIndex=(row:EntityRow)=>row.kind==='task'?'view-list:'+row.listId+':'+row.sortKey+':'+row.id:null;
 const childIndex=(row:EntityRow)=>row.kind==='checklist'?'view-child:'+row.taskId+':checklist:'+row.sortKey+':'+row.id:row.kind==='reminder'?'view-child:'+row.taskId+':reminder:'+row.id:null;
-const catalogIndex=(row:EntityRow)=>['list','folder','tag','section'].includes(row.kind)?'view-kind:'+row.kind+':'+row.id:null;
+const catalogIndex=(row:EntityRow)=>['list','folder','tag','section','habit','focus','series','reward','redemption'].includes(row.kind)?'view-kind:'+row.kind+':'+row.id:row.kind==='checkin'?'view-checkin:'+row.habitId+':'+row.day+':'+row.id:null;
 const viewIndex=(row:EntityRow)=>listIndex(row)??childIndex(row)??catalogIndex(row);
+function checkImmutable(old:EntityRow,row:EntityRow){
+ if(old.kind!==row.kind||businessKey(old)!==businessKey(row)&&!(old.kind==='focus'&&row.kind==='focus'&&old.status==='running'&&row.status!=='running'))throw Error('immutable business identity changed');
+ if(old.kind==='task'&&row.kind==='task'){
+  const a=old.occurrence,b=row.occurrence;
+  if((a===null)!==(b===null)||a&&b&&(a.seriesId!==b.seriesId||a.day!==b.day||a.ruleRevision!==b.ruleRevision||a.mode!==b.mode||a.previousId!==b.previousId||a.completedOn!==null&&a.completedOn!==b.completedOn))throw Error('immutable occurrence changed');
+ }
+ if(old.kind==='checkin'&&row.kind==='checkin'&&(old.habitId!==row.habitId||old.day!==row.day))throw Error('immutable checkin changed');
+ if(old.kind==='series'&&row.kind==='series'&&(old.frequency==='completion')!==(row.frequency==='completion'))throw Error('immutable series mode changed');
+ if(old.kind==='focus'&&row.kind==='focus'&&(old.taskId!==row.taskId||old.startedAt!==row.startedAt||old.status!=='running'&&canonical(old)!==canonical(row)))throw Error('immutable session changed');
+ if(old.kind==='redemption'&&row.kind==='redemption'&&(old.rewardId!==row.rewardId||old.name!==row.name||old.cost!==row.cost||old.createdAt!==row.createdAt||old.refundedAt!==null&&old.refundedAt!==row.refundedAt))throw Error('immutable redemption changed');
+}
+async function updateBusiness(t:RecordTransaction,prefix:string,old:EntityRow|undefined,row:EntityRow|undefined){
+ const a=old?businessKey(old):null,b=row?businessKey(row):null;
+ if(a){const owner=await get<string>(t,prefix+a);if(owner!==old!.id)throw Error('invalid business index');if(a!==b)await t.remove(prefix+a)}
+ if(b&&a!==b){const existing=await get<string>(t,prefix+b);if(existing!==undefined&&existing!==row!.id)throw Error('duplicate business identity');await put(t,prefix+b,row!.id)}
+}
+async function wallet(t:RecordTransaction){
+ const n=await get<number>(t,'wallet:balance');if(typeof n!=='number'||!Number.isSafeInteger(n))throw Error('invalid wallet balance');return n;
+}
+async function updateWallet(t:RecordTransaction,old:EntityRow|undefined,row:EntityRow|undefined){
+ const delta=(row?walletContribution(row):0)-(old?walletContribution(old):0);
+ if(delta!==0){const n=await wallet(t)+delta;if(!Number.isSafeInteger(n))throw Error('wallet overflow');await put(t,'wallet:balance',n)}
+}
 async function writeView(t:RecordTransaction,row:EntityRow){
  const old=await get<EntityRow>(t,key('view:',row.id)),oldIndex=old?viewIndex(old):null,index=viewIndex(row);
+ await updateBusiness(t,'view-business:',old,row);await updateWallet(t,old,row);
  if(oldIndex&&oldIndex!==index)await t.remove(oldIndex);
  if(index&&oldIndex!==index)await put(t,index,row.id);
  await put(t,key('view:',row.id),row);
 }
 async function removeView(t:RecordTransaction,id:EntityId){
  const old=await get<EntityRow>(t,key('view:',id)),index=old?viewIndex(old):null;
+ if(!old)return;
+ await updateBusiness(t,'view-business:',old,undefined);await updateWallet(t,old,undefined);
  if(index)await t.remove(index);
  await t.remove(key('view:',id));
 }
@@ -29,12 +56,12 @@ const meta=async(t:RecordTransaction):Promise<Meta>=>{
 };
 const entries=async<T>(t:RecordTransaction,prefix:string)=> (await t.scan(prefix)).map(([k,v])=>[k,JSON.parse(v) as T] as const);
 function checkReceipt(r:unknown,op:Operation):asserts r is Receipt{
- if(!exact(r,['workspaceId','deviceId','generation','operationId','status','cursor','reason','entityRevision'])||r.workspaceId!==op.workspaceId||r.deviceId!==op.deviceId||r.generation!==op.generation||r.operationId!==op.operationId||!['accepted','conflict','rejected'].includes(String(r.status))||(r.status==='accepted'?r.reason!==null:typeof r.reason!=='string'||!r.reason))throw Error('invalid receipt');
+ if(!exact(r,['workspaceId','deviceId','generation','operationId','status','cursor','reason','entityRevision'])||r.workspaceId!==op.workspaceId||r.deviceId!==op.deviceId||r.generation!==op.generation||r.operationId!==op.operationId||typeof r.status!=='string'||!['accepted','conflict','rejected'].includes(r.status)||(r.status==='accepted'?r.reason!==null:typeof r.reason!=='string'||!r.reason))throw Error('invalid receipt');
  counter(r.cursor,'cursor');
  if(r.status==='accepted')counter(r.entityRevision,'revision');else if(r.entityRevision!==null)throw Error('invalid rejection revision');
 }
 async function requireEmpty(t:RecordTransaction){
- for(const prefix of ['confirmed:','view:','view-list:','view-child:','view-kind:','outbox:','identity:','tail:','finished:','conflict:','batch-lock:']){
+ for(const prefix of ['confirmed:','view:','view-list:','view-child:','view-kind:','view-checkin:','view-business:','confirmed-business:','wallet:','outbox:','identity:','tail:','finished:','conflict:','batch-lock:']){
   if((await t.scan(prefix,1)).length)throw Error('incomplete local workspace');
  }
 }
@@ -53,7 +80,13 @@ async function commandContext(t:RecordTransaction,c:Command,space:WorkspaceId){
  const found=new Map<EntityId,EntityRow>();
  const load=async(id:EntityId)=>{if(found.has(id))return found.get(id);const r=await get<EntityRow>(t,key('view:',id));if(r){validateRow(r,space);found.set(id,r)}return r};
  for(const id of commandTargets(c))await load(id);
- if(c.type==='task.create'||c.type==='section.create')await load(c.listId);
+ if(c.type==='task.create'||c.type==='section.create'||c.type==='series.create'||c.type==='series.edit')await load(c.listId);
+ if(c.type==='habit.checkin')await load(c.habitId);
+ if(c.type==='habit.correct'){const r=found.get(c.id);if(r?.kind==='checkin')await load(r.habitId)}
+ if(c.type==='focus.start'&&c.taskId)await load(c.taskId);
+ if(c.type==='series.materialize'){const r=await load(c.seriesId);if(r?.kind==='series')await load(r.listId)}
+ if(c.type==='series.advance'){const task=found.get(c.id);if(task?.kind==='task'&&task.occurrence){const r=await load(task.occurrence.seriesId);if(r?.kind==='series')await load(r.listId);for(const id of task.dependsOn)await load(id)}}
+ if(c.type==='reward.redeem')await load(c.rewardId);
  if(c.type==='list.organize'&&c.folderId)await load(c.folderId);
  if(c.type==='checklist.create'||c.type==='reminder.create')await load(c.taskId);
  if(c.type==='checklist.edit'||c.type==='reminder.edit'){const r=found.get(c.id);if(r?.kind==='checklist'||r?.kind==='reminder')await load(r.taskId)}
@@ -65,21 +98,24 @@ async function commandContext(t:RecordTransaction,c:Command,space:WorkspaceId){
   const queue=[...(c.parentId?[c.parentId]:[]),...c.dependsOn],seen=new Set<EntityId>([c.id]);
   for(let i=0;i<queue.length;i++){const id=queue[i];if(seen.has(id))continue;seen.add(id);const r=await load(id);if(r?.kind==='task')queue.push(...(r.parentId?[r.parentId]:[]),...r.dependsOn)}
  }
- return found;
+ const business=new Map<string,EntityRow>(),k=requestedBusinessKey(c,id=>found.get(id));
+ if(k){const id=await get<EntityId>(t,'view-business:'+k);if(id){const r=await load(id);if(!r||businessKey(r)!==k)throw Error('invalid business index');business.set(k,r)}}
+ return {found,business,balance:c.type==='reward.redeem'?await wallet(t):0};
 }
-async function rebuild(t:RecordTransaction,identity:Identity,m:Meta){
+async function rebuild(t:RecordTransaction,identity:Identity,m:Meta,changed:EntityId[]=[]){
  const pending=await checkedPending(t,identity);
  // Only the affected entities are reconstructed, not the entire workspace.
- const affected=new Set<EntityId>();
+ const affected=new Set<EntityId>(changed);
  for(const [,p] of pending)for(const row of p.predicted)affected.add(row.id);
- for(const id of affected){const confirmed=await get<EntityRow>(t,key('confirmed:',id));if(confirmed)await writeView(t,confirmed);else await removeView(t,id)}
+ for(const id of affected)await removeView(t,id);
+ for(const id of affected){const confirmed=await get<EntityRow>(t,key('confirmed:',id));if(confirmed)await writeView(t,confirmed)}
  const blocked=new Set<EntityId>(),unavailable=new Set<EntityId>();
  for(const [k,p] of pending){
   const o=p.operation,c=o.command;
   if(p.receipt?.status==='accepted'&&BigInt(p.receipt.cursor)<=BigInt(m.cursor)){
    const row=await get<EntityRow>(t,key('confirmed:',c.id));
    if(!row||p.receipt.entityRevision===null||BigInt(row.revision)<BigInt(p.receipt.entityRevision))throw Error('receipt not represented in confirmed state');
-   if(c.type==='task.completeBatch'){
+   if(multiEntityCommand(c)){
     for(const r of p.predicted){const actual=await get<EntityRow>(t,key('confirmed:',r.id));if(!actual||actual.kind!==r.kind||BigInt(actual.revision)<BigInt(r.revision))throw Error('incomplete batch confirmation');await t.remove(key('batch-lock:',r.id))}
    }
    const tail=await get<Tail>(t,key('tail:',c.id));if(tail?.operationId===o.operationId)await t.remove(key('tail:',c.id));
@@ -90,8 +126,8 @@ async function rebuild(t:RecordTransaction,identity:Identity,m:Meta){
   }
   if(commandTargets(c).some(id=>unavailable.has(id))||c.type==='task.create'&&unavailable.has(c.listId)){for(const id of commandTargets(c))unavailable.add(id);continue}
   // Already committed but not yet confirmed: keep the original optimistic intent.
-  const found=await commandContext(t,c,identity.workspaceId);
-  const d=decide(c,identity.workspaceId,id=>found.get(id),p.at);
+  const {found,business,balance}=await commandContext(t,c,identity.workspaceId);
+  const d=decide(c,identity.workspaceId,id=>found.get(id),p.at,identity.deviceId,k=>business.get(k),balance);
   // Do not block a sent request merely because its corresponding frame arrived
   // before its receipt. Keep immutable operation available for idempotent retry.
   if(d.status!=='accepted'){for(const id of commandTargets(c))unavailable.add(id);continue}
@@ -112,17 +148,30 @@ export function createV3Repository(store:RecordStore,identity:Identity){
    if(old&&BigInt(cursor)<BigInt(old.cursor))throw Error('stale bootstrap');
    const rows=new Map<EntityId,EntityRow>();
    for(const r of b.rows){validateRow(r,space);if(rows.has(r.id))throw Error('duplicate bootstrap row');rows.set(r.id,r)}
+   const chainDone=new Set<EntityId>();
+   for(const r of rows.values()){
+    if(r.kind!=='task'||r.occurrence?.mode!=='completion')continue;
+    const path=new Set<EntityId>();let current:EntityRow|undefined=r;
+    while(current?.kind==='task'&&current.occurrence?.mode==='completion'&&!chainDone.has(current.id)){
+     if(path.has(current.id))throw Error('occurrence chain cycle');
+     path.add(current.id);current=current.occurrence.previousId?rows.get(current.occurrence.previousId):undefined;
+    }
+    for(const id of path)chainDone.add(id);
+   }
+   const unique=new Set<string>();for(const r of rows.values()){const k=businessKey(r);if(k){if(unique.has(k))throw Error('duplicate business identity');unique.add(k)}}
    const visited=new Set<EntityId>();for(const r of rows.values()){const issue=relationshipError(r,id=>rows.get(id),visited);if(issue)throw Error(issue)}
    const prior=await entries<EntityRow>(t,'confirmed:');
    if(old&&cursor===old.cursor&&(rows.size!==prior.length||prior.some(([,r])=>canonical(rows.get(r.id)??null)!==canonical(r))))throw Error('divergent bootstrap');
    for(const [,r] of prior){
     const n=rows.get(r.id);
     if(!n||n.kind!==r.kind||BigInt(n.revision)<BigInt(r.revision)||n.revision===r.revision&&canonical(n)!==canonical(r))throw Error('bootstrap loses confirmed data');
+    checkImmutable(r,n);
    }
    for(const [k] of await t.scan('confirmed:'))await t.remove(k);
    for(const [k] of await t.scan('view:'))await t.remove(k);
-   for(const prefix of ['view-list:','view-child:','view-kind:'])for(const [k] of await t.scan(prefix))await t.remove(k);
-   for(const r of rows.values()){await put(t,key('confirmed:',r.id),r);await writeView(t,r)}
+   for(const prefix of ['view-list:','view-child:','view-kind:','view-checkin:','view-business:','confirmed-business:'])for(const [k] of await t.scan(prefix))await t.remove(k);
+   await put(t,'wallet:balance',0);
+   for(const r of rows.values()){await put(t,key('confirmed:',r.id),r);await updateBusiness(t,'confirmed-business:',undefined,r);await writeView(t,r)}
    const m={cursor,sequence:old?.sequence??counter('0','cursor')};await rebuild(t,identity,m);await put(t,'meta',m);
   });
  }
@@ -132,13 +181,13 @@ export function createV3Repository(store:RecordStore,identity:Identity){
    if(await t.get(key('identity:',operationId))!==undefined)throw Error('operation identity already used');
    for(const id of commandTargets(command)){
     if(await t.get(key('batch-lock:',id))!==undefined)throw Error('batch participant locked');
-    if(command.type==='task.completeBatch'&&await t.get(key('tail:',id))!==undefined)throw Error('batch requires confirmed inputs');
+    if(multiEntityCommand(command)&&await t.get(key('tail:',id))!==undefined)throw Error('batch requires confirmed inputs');
    }
    const predecessor=await get<Tail>(t,key('tail:',command.id))??null;
    const operation:Operation={protocolVersion:1,...identity,operationId,predecessor,command:structuredClone(command)};
    validateOperation(operation);
-   const found=await commandContext(t,command,space);
-   const d=decide(command,space,id=>found.get(id),at);
+   const {found,business,balance}=await commandContext(t,command,space);
+   const d=decide(command,space,id=>found.get(id),at,device,k=>business.get(k),balance);
    if(d.status!=='accepted')throw Error(d.reason);
    m.sequence=nextCounter(m.sequence,'cursor');
    const p:Pending={operation,at,receipt:null,blocked:null,predicted:d.rows};
@@ -146,7 +195,7 @@ export function createV3Repository(store:RecordStore,identity:Identity){
    const projected=d.rows.find(r=>r.id===command.id)??found.get(command.id);
    if(!projected)throw Error('missing projected entity');
    await put(t,key('tail:',command.id),{operationId,entityRevision:projected.revision});
-   if(command.type==='task.completeBatch')for(const id of commandTargets(command))await put(t,key('batch-lock:',id),operationId);
+   if(multiEntityCommand(command))for(const id of commandTargets(command))await put(t,key('batch-lock:',id),operationId);
    await put(t,key('identity:',operationId),true);
    for(const r of d.rows)await writeView(t,r);
    await put(t,'meta',m);
@@ -183,8 +232,9 @@ export function createV3Repository(store:RecordStore,identity:Identity){
    for(const row of commit.changes){
     const old=await get<EntityRow>(t,key('confirmed:',row.id));
     if(old&&(old.kind!==row.kind||row.revision!==nextCounter(old.revision,'revision'))||!old&&row.revision!=='1')throw Error('invalid entity revision');
+    if(old)checkImmutable(old,row);
     const context=new Map<EntityId,EntityRow>(rows);
-    const refs=(r:EntityRow):EntityId[]=>r.kind==='task'?[r.listId,...(r.sectionId?[r.sectionId]:[]),...(r.parentId?[r.parentId]:[]),...r.tagIds,...r.dependsOn]:r.kind==='list'?(r.folderId?[r.folderId]:[]):r.kind==='section'?[r.listId]:r.kind==='checklist'||r.kind==='reminder'?[r.taskId]:[];
+    const refs=(r:EntityRow):EntityId[]=>r.kind==='task'?[r.listId,...(r.sectionId?[r.sectionId]:[]),...(r.parentId?[r.parentId]:[]),...r.tagIds,...r.dependsOn,...(r.occurrence?[r.occurrence.seriesId,...(r.occurrence.previousId?[r.occurrence.previousId]:[])]:[])]:r.kind==='list'?(r.folderId?[r.folderId]:[]):r.kind==='section'||r.kind==='series'?[r.listId]:r.kind==='checklist'||r.kind==='reminder'?[r.taskId]:r.kind==='checkin'?[r.habitId]:r.kind==='focus'?(r.taskId?[r.taskId]:[]):r.kind==='redemption'?[r.rewardId]:[];
     const queue=refs(row),seen=new Set<EntityId>([row.id]);
     for(let i=0;i<queue.length;i++){
      const id=queue[i];if(seen.has(id))continue;seen.add(id);
@@ -193,11 +243,11 @@ export function createV3Repository(store:RecordStore,identity:Identity){
     }
     const issue=relationshipError(row,id=>context.get(id));if(issue)throw Error(issue);
    }
-   for(const row of commit.changes){await put(t,key('confirmed:',row.id),row);await writeView(t,row)}
-   m.cursor=commit.to;await rebuild(t,identity,m);await put(t,'meta',m);
+   for(const row of commit.changes){const old=await get<EntityRow>(t,key('confirmed:',row.id));await updateBusiness(t,'confirmed-business:',old,row);await put(t,key('confirmed:',row.id),row)}
+   m.cursor=commit.to;await rebuild(t,identity,m,commit.changes.map(r=>r.id));await put(t,'meta',m);
   });
  }
- const isInitialized=()=>read(async t=>{const raw=await t.get('meta');if(raw!==undefined){await meta(t);return true}await requireEmpty(t);return false});
+ const isInitialized=()=>read(async t=>{const raw=await t.get('meta');if(raw!==undefined){await meta(t);await wallet(t);return true}await requireEmpty(t);return false});
  const find=(id:EntityId)=>read(async t=>{uuid(id,'entity');const r=await get<EntityRow>(t,key('view:',id));if(r)validateRow(r,space);return r});
  const list=()=>read(async t=>(await entries<EntityRow>(t,'view:')).map(([,r])=>{validateRow(r,space);return r}));
  const listTasks=(listId:EntityId,limit=100,afterId?:EntityId)=>read(async t=>{
@@ -226,14 +276,16 @@ export function createV3Repository(store:RecordStore,identity:Identity){
   }
   return result;
  };
- const listCatalog=(kind:'list'|'folder'|'tag'|'section',limit=100,afterId?:EntityId)=>read(t=>{
-  if(!['list','folder','tag','section'].includes(kind))throw Error('invalid catalog kind');
+ const listCatalog=(kind:'list'|'folder'|'tag'|'section'|'habit'|'focus'|'series'|'reward'|'redemption',limit=100,afterId?:EntityId)=>read(t=>{
+  if(!['list','folder','tag','section','habit','focus','series','reward','redemption'].includes(kind))throw Error('invalid catalog kind');
   return queryIndex(t,'view-kind:'+kind+':',limit,afterId);
  });
  const listChildren=(taskId:EntityId,kind:'checklist'|'reminder',limit=100,afterId?:EntityId)=>read(t=>{
   uuid(taskId,'entity');if(kind!=='checklist'&&kind!=='reminder')throw Error('invalid child kind');
   return queryIndex(t,'view-child:'+taskId+':'+kind+':',limit,afterId);
  });
+ const listCheckins=(habitId:EntityId,limit=100,afterId?:EntityId)=>read(t=>{uuid(habitId,'entity');return queryIndex(t,'view-checkin:'+habitId+':',limit,afterId)});
+ const pointsBalance=()=>read(t=>wallet(t));
  const status=()=>read(async t=>({cursor:(await meta(t)).cursor,pending:(await checkedPending(t,identity)).map(([,p])=>p)}));
  async function discardRejected(){
   return write(async t=>{
@@ -245,13 +297,14 @@ export function createV3Repository(store:RecordStore,identity:Identity){
    for(const [k,p] of pending){
     for(const r of p.predicted)affected.add(r.id);
     await put(t,key('conflict:',p.operation.operationId),p);await t.remove(k);await t.remove(key('tail:',p.operation.command.id));
-    if(p.operation.command.type==='task.completeBatch')for(const id of commandTargets(p.operation.command))await t.remove(key('batch-lock:',id));
+    if(multiEntityCommand(p.operation.command))for(const id of commandTargets(p.operation.command))await t.remove(key('batch-lock:',id));
     if(p.receipt)await put(t,key('finished:',p.operation.operationId),p.receipt);
    }
-   for(const id of affected){const r=await get<EntityRow>(t,key('confirmed:',id));if(r)await writeView(t,r);else await removeView(t,id)}
+   for(const id of affected)await removeView(t,id);
+   for(const id of affected){const r=await get<EntityRow>(t,key('confirmed:',id));if(r)await writeView(t,r)}
    await put(t,'meta',m);
   });
  }
  const conflicts=()=>read(async t=>(await entries<Pending>(t,'conflict:')).map(([,p])=>p));
- return {isInitialized,bootstrap,execute,nextPush,receiveReceipt,receiveCommit,find,list,listTasks,listCatalog,listChildren,status,discardRejected,conflicts};
+ return {isInitialized,bootstrap,execute,nextPush,receiveReceipt,receiveCommit,find,list,listTasks,listCatalog,listChildren,listCheckins,pointsBalance,status,discardRejected,conflicts};
 }

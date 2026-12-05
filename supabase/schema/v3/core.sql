@@ -22,7 +22,7 @@ CREATE TABLE todo_v3.devices(
 );
 CREATE TABLE todo_v3.entity_ids(
  workspace_id uuid NOT NULL REFERENCES todo_v3.workspaces(id),
- id uuid NOT NULL, kind text NOT NULL CHECK(kind IN('list','task','folder','tag','section','checklist','reminder')),
+ id uuid NOT NULL, kind text NOT NULL CHECK(kind IN('list','task','folder','tag','section','checklist','reminder','habit','checkin','focus','series','reward','redemption')),
  PRIMARY KEY(workspace_id,id), UNIQUE(workspace_id,id,kind)
 );
 CREATE TABLE todo_v3.folders(
@@ -54,6 +54,17 @@ CREATE TABLE todo_v3.sections(
  FOREIGN KEY(workspace_id,id,kind) REFERENCES todo_v3.entity_ids(workspace_id,id,kind),
  FOREIGN KEY(workspace_id,list_id) REFERENCES todo_v3.lists(workspace_id,id)
 );
+CREATE TABLE todo_v3.series(
+ workspace_id uuid NOT NULL,id uuid NOT NULL,kind text GENERATED ALWAYS AS ('series'::text) STORED,list_id uuid NOT NULL,
+ frequency text NOT NULL CHECK(frequency IN('daily','weekly','monthly','completion')),interval_days integer NOT NULL CHECK(interval_days BETWEEN 1 AND 365),
+ starts_on date NOT NULL,ends_on date,archived boolean NOT NULL DEFAULT false,
+ title text NOT NULL CHECK(char_length(title) BETWEEN 1 AND 1000 AND title ~ '[^[:space:]]'),
+ notes text NOT NULL CHECK(char_length(notes)<=100000),priority smallint NOT NULL CHECK(priority BETWEEN 0 AND 3),
+ revision bigint NOT NULL DEFAULT 1 CHECK(revision>0),PRIMARY KEY(workspace_id,id),
+ CHECK(starts_on BETWEEN DATE '1900-01-01' AND DATE '9998-12-31' AND (ends_on IS NULL OR ends_on BETWEEN starts_on AND DATE '9998-12-31')),
+ FOREIGN KEY(workspace_id,id,kind) REFERENCES todo_v3.entity_ids(workspace_id,id,kind),
+ FOREIGN KEY(workspace_id,list_id) REFERENCES todo_v3.lists(workspace_id,id)
+);
 CREATE TABLE todo_v3.tasks(
  workspace_id uuid NOT NULL,id uuid NOT NULL,
  kind text GENERATED ALWAYS AS ('task'::text) STORED,
@@ -61,6 +72,13 @@ CREATE TABLE todo_v3.tasks(
  sort_key text COLLATE "C" NOT NULL DEFAULT '7fffffffffffffff' CHECK(sort_key ~ '^[0-9a-f]{16}$' AND sort_key NOT IN('0000000000000000','ffffffffffffffff')),
  start_value jsonb NOT NULL DEFAULT 'null'::jsonb,deadline_value jsonb NOT NULL DEFAULT 'null'::jsonb,
  duration_minutes integer NOT NULL DEFAULT 30 CHECK(duration_minutes BETWEEN 1 AND 10080),
+ points integer NOT NULL DEFAULT 0 CHECK(points BETWEEN -99999 AND 99999),
+ series_id uuid,occurrence_day date,rule_revision bigint,occurrence_mode text,previous_id uuid,occurrence_completed_on date,
+ CHECK((series_id IS NULL AND occurrence_day IS NULL AND rule_revision IS NULL AND occurrence_mode IS NULL AND previous_id IS NULL AND occurrence_completed_on IS NULL) OR
+  (series_id IS NOT NULL AND occurrence_day IS NOT NULL AND rule_revision IS NOT NULL AND rule_revision>0 AND occurrence_day BETWEEN DATE '1900-01-01' AND DATE '9998-12-31' AND occurrence_mode IS NOT NULL AND occurrence_mode IN('fixed','completion') AND
+   (occurrence_mode='completion' OR previous_id IS NULL AND occurrence_completed_on IS NULL) AND (occurrence_completed_on IS NULL OR occurrence_completed_on BETWEEN DATE '1900-01-01' AND DATE '9998-12-31') AND previous_id IS DISTINCT FROM id)),
+ FOREIGN KEY(workspace_id,previous_id) REFERENCES todo_v3.tasks(workspace_id,id),
+ FOREIGN KEY(workspace_id,series_id) REFERENCES todo_v3.series(workspace_id,id),
  title text NOT NULL CHECK(char_length(title) BETWEEN 1 AND 1000 AND title ~ '[^[:space:]]'),
  notes text NOT NULL CHECK(char_length(notes)<=100000),
  priority smallint NOT NULL CHECK(priority BETWEEN 0 AND 3),
@@ -74,9 +92,13 @@ CREATE TABLE todo_v3.tasks(
  FOREIGN KEY(workspace_id,list_id,section_id) REFERENCES todo_v3.sections(workspace_id,list_id,id),
  FOREIGN KEY(workspace_id,parent_id) REFERENCES todo_v3.tasks(workspace_id,id),
  CHECK(parent_id IS DISTINCT FROM id),
+ CHECK(occurrence_mode IS DISTINCT FROM 'completion' OR status='deleted' OR (status='completed')=(occurrence_completed_on IS NOT NULL)),
  CHECK(updated_at>=created_at AND (completed_at IS NULL OR completed_at BETWEEN created_at AND updated_at) AND (deleted_at IS NULL OR deleted_at BETWEEN created_at AND updated_at)),
  CHECK((status='pending' AND completed_at IS NULL AND deleted_at IS NULL) OR (status='completed' AND completed_at IS NOT NULL AND deleted_at IS NULL) OR (status='deleted' AND deleted_at IS NOT NULL))
 );
+CREATE UNIQUE INDEX fixed_occurrence_identity ON todo_v3.tasks(workspace_id,series_id,occurrence_day) WHERE occurrence_mode='fixed';
+CREATE UNIQUE INDEX completion_initial_identity ON todo_v3.tasks(workspace_id,series_id) WHERE occurrence_mode='completion' AND previous_id IS NULL;
+CREATE UNIQUE INDEX completion_successor_identity ON todo_v3.tasks(workspace_id,series_id,previous_id) WHERE occurrence_mode='completion' AND previous_id IS NOT NULL;
 CREATE INDEX tasks_by_list ON todo_v3.tasks(workspace_id,list_id,sort_key,id);
 CREATE INDEX tasks_by_parent ON todo_v3.tasks(workspace_id,parent_id);
 CREATE TABLE todo_v3.task_tags(
@@ -109,6 +131,51 @@ CREATE TABLE todo_v3.reminders(
  FOREIGN KEY(workspace_id,task_id) REFERENCES todo_v3.tasks(workspace_id,id)
 );
 CREATE INDEX reminders_by_task ON todo_v3.reminders(workspace_id,task_id,id);
+CREATE TABLE todo_v3.habits(
+ workspace_id uuid NOT NULL,id uuid NOT NULL,kind text GENERATED ALWAYS AS ('habit'::text) STORED,
+ name text NOT NULL CHECK(char_length(name) BETWEEN 1 AND 200 AND name ~ '[^[:space:]]'),
+ mode text NOT NULL CHECK(mode IN('binary','quantity')),target integer NOT NULL CHECK(target BETWEEN 1 AND 1000000000),
+ unit text NOT NULL CHECK(char_length(unit)<=32),archived boolean NOT NULL DEFAULT false,
+ revision bigint NOT NULL DEFAULT 1 CHECK(revision>0),PRIMARY KEY(workspace_id,id),
+ CHECK((mode='binary' AND target=1 AND unit='') OR (mode='quantity' AND unit ~ '[^[:space:]]')),
+ UNIQUE(workspace_id,id,mode),FOREIGN KEY(workspace_id,id,kind) REFERENCES todo_v3.entity_ids(workspace_id,id,kind)
+);
+CREATE TABLE todo_v3.checkins(
+ workspace_id uuid NOT NULL,id uuid NOT NULL,kind text GENERATED ALWAYS AS ('checkin'::text) STORED,
+ habit_id uuid NOT NULL,mode text NOT NULL,day date NOT NULL CHECK(day BETWEEN DATE '1900-01-01' AND DATE '9998-12-31'),
+ amount integer NOT NULL CHECK(amount BETWEEN 0 AND 1000000000),revision bigint NOT NULL DEFAULT 1 CHECK(revision>0),
+ PRIMARY KEY(workspace_id,id),UNIQUE(workspace_id,habit_id,day),
+ CHECK(mode='quantity' OR mode='binary' AND amount<=1),
+ FOREIGN KEY(workspace_id,id,kind) REFERENCES todo_v3.entity_ids(workspace_id,id,kind),
+ FOREIGN KEY(workspace_id,habit_id,mode) REFERENCES todo_v3.habits(workspace_id,id,mode)
+);
+CREATE TABLE todo_v3.focus_sessions(
+ workspace_id uuid NOT NULL,id uuid NOT NULL,kind text GENERATED ALWAYS AS ('focus'::text) STORED,task_id uuid,
+ owner_device_id uuid NOT NULL,started_at timestamptz NOT NULL,ended_at timestamptz,
+ status text NOT NULL CHECK(status IN('running','finished','cancelled')),revision bigint NOT NULL DEFAULT 1 CHECK(revision>0),
+ PRIMARY KEY(workspace_id,id),
+ CHECK((status='running' AND ended_at IS NULL) OR (status='finished' AND ended_at IS NOT NULL AND ended_at-started_at BETWEEN INTERVAL '1 minute' AND INTERVAL '24 hours') OR (status='cancelled' AND ended_at IS NOT NULL AND ended_at>=started_at)),
+ FOREIGN KEY(workspace_id,id,kind) REFERENCES todo_v3.entity_ids(workspace_id,id,kind),
+ FOREIGN KEY(workspace_id,task_id) REFERENCES todo_v3.tasks(workspace_id,id),
+ FOREIGN KEY(workspace_id,owner_device_id) REFERENCES todo_v3.devices(workspace_id,device_id)
+);
+CREATE UNIQUE INDEX one_running_focus ON todo_v3.focus_sessions(workspace_id) WHERE status='running';
+CREATE TABLE todo_v3.rewards(
+ workspace_id uuid NOT NULL,id uuid NOT NULL,kind text GENERATED ALWAYS AS ('reward'::text) STORED,
+ name text NOT NULL CHECK(char_length(name) BETWEEN 1 AND 100 AND name ~ '[^[:space:]]'),cost integer NOT NULL CHECK(cost BETWEEN 1 AND 99999),
+ archived boolean NOT NULL DEFAULT false,revision bigint NOT NULL DEFAULT 1 CHECK(revision>0),PRIMARY KEY(workspace_id,id),
+ FOREIGN KEY(workspace_id,id,kind) REFERENCES todo_v3.entity_ids(workspace_id,id,kind)
+);
+CREATE TABLE todo_v3.redemptions(
+ workspace_id uuid NOT NULL,id uuid NOT NULL,kind text GENERATED ALWAYS AS ('redemption'::text) STORED,reward_id uuid NOT NULL,
+ name text NOT NULL CHECK(char_length(name) BETWEEN 1 AND 100 AND name ~ '[^[:space:]]'),cost integer NOT NULL CHECK(cost BETWEEN 1 AND 99999),
+ created_at timestamptz NOT NULL,refunded_at timestamptz,revision bigint NOT NULL DEFAULT 1 CHECK(revision>0),PRIMARY KEY(workspace_id,id),
+ CHECK(refunded_at IS NULL OR refunded_at>=created_at),
+ FOREIGN KEY(workspace_id,id,kind) REFERENCES todo_v3.entity_ids(workspace_id,id,kind),
+ FOREIGN KEY(workspace_id,reward_id) REFERENCES todo_v3.rewards(workspace_id,id)
+);
+CREATE INDEX completed_task_points ON todo_v3.tasks(workspace_id) INCLUDE(points) WHERE status='completed' AND points<>0;
+CREATE INDEX active_redemption_points ON todo_v3.redemptions(workspace_id) INCLUDE(cost) WHERE refunded_at IS NULL;
 CREATE TABLE todo_v3.receipts(
  workspace_id uuid NOT NULL,operation_id uuid NOT NULL,device_id uuid NOT NULL,
  generation bigint NOT NULL CHECK(generation>0),request jsonb NOT NULL,receipt jsonb NOT NULL,
@@ -135,6 +202,12 @@ ALTER TABLE todo_v3.task_tags ENABLE ROW LEVEL SECURITY;
 ALTER TABLE todo_v3.task_dependencies ENABLE ROW LEVEL SECURITY;
 ALTER TABLE todo_v3.checklist_items ENABLE ROW LEVEL SECURITY;
 ALTER TABLE todo_v3.reminders ENABLE ROW LEVEL SECURITY;
+ALTER TABLE todo_v3.series ENABLE ROW LEVEL SECURITY;
+ALTER TABLE todo_v3.habits ENABLE ROW LEVEL SECURITY;
+ALTER TABLE todo_v3.checkins ENABLE ROW LEVEL SECURITY;
+ALTER TABLE todo_v3.focus_sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE todo_v3.rewards ENABLE ROW LEVEL SECURITY;
+ALTER TABLE todo_v3.redemptions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE todo_v3.receipts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE todo_v3.commits ENABLE ROW LEVEL SECURITY;
 
@@ -212,7 +285,7 @@ CREATE FUNCTION todo_v3.valid_rank(v jsonb) RETURNS boolean LANGUAGE sql IMMUTAB
  SELECT jsonb_typeof(v)='string' AND (v#>>'{}') ~ '^[0-9a-f]{16}$' AND (v#>>'{}') NOT IN('0000000000000000','ffffffffffffffff')
 $$;
 CREATE FUNCTION todo_v3.task_json(r todo_v3.tasks) RETURNS jsonb LANGUAGE sql STABLE STRICT SET search_path='' AS $$
- SELECT jsonb_build_object('kind','task','id',r.id,'workspaceId',r.workspace_id,'listId',r.list_id,'sectionId',r.section_id,'parentId',r.parent_id,'sortKey',r.sort_key,'start',r.start_value,'deadline',r.deadline_value,'durationMinutes',r.duration_minutes,
+ SELECT jsonb_build_object('kind','task','id',r.id,'workspaceId',r.workspace_id,'listId',r.list_id,'sectionId',r.section_id,'parentId',r.parent_id,'sortKey',r.sort_key,'start',r.start_value,'deadline',r.deadline_value,'durationMinutes',r.duration_minutes,'points',r.points,'occurrence',CASE WHEN r.series_id IS NULL THEN NULL ELSE jsonb_build_object('seriesId',r.series_id,'day',r.occurrence_day,'ruleRevision',r.rule_revision::text,'mode',r.occurrence_mode,'previousId',r.previous_id,'completedOn',r.occurrence_completed_on) END,
  'tagIds',coalesce((SELECT jsonb_agg(tag_id ORDER BY tag_id) FROM todo_v3.task_tags WHERE workspace_id=r.workspace_id AND task_id=r.id),'[]'::jsonb),
  'dependsOn',coalesce((SELECT jsonb_agg(dependency_id ORDER BY dependency_id) FROM todo_v3.task_dependencies WHERE workspace_id=r.workspace_id AND task_id=r.id),'[]'::jsonb),'revision',r.revision::text,'title',r.title,'notes',r.notes,'priority',r.priority,'status',r.status,'createdAt',todo_v3.iso(r.created_at),'updatedAt',todo_v3.iso(r.updated_at),'completedAt',todo_v3.iso(r.completed_at),'deletedAt',todo_v3.iso(r.deleted_at))
 $$;
@@ -225,8 +298,231 @@ BEGIN
 END $$;
 -- All command endpoints require a verified actor supplied by a trusted backend.
 -- Never expose these functions directly to an untrusted client with actor input.
+CREATE FUNCTION todo_v3.life_json(w uuid,target uuid) RETURNS jsonb LANGUAGE sql STABLE STRICT SET search_path='' AS $$
+ SELECT body FROM (
+ SELECT id,jsonb_build_object('kind','habit','workspaceId',workspace_id,'id',id,'revision',revision::text,'name',name,'mode',mode,'target',h.target,'unit',unit,'archived',archived) body FROM todo_v3.habits h WHERE workspace_id=w
+ UNION ALL SELECT id,jsonb_build_object('kind','checkin','workspaceId',workspace_id,'id',id,'revision',revision::text,'habitId',habit_id,'day',day,'amount',amount) FROM todo_v3.checkins WHERE workspace_id=w
+ UNION ALL SELECT id,jsonb_build_object('kind','focus','workspaceId',workspace_id,'id',id,'revision',revision::text,'taskId',task_id,'ownerDeviceId',owner_device_id,'startedAt',todo_v3.iso(started_at),'endedAt',todo_v3.iso(ended_at),'status',status) FROM todo_v3.focus_sessions WHERE workspace_id=w
+ UNION ALL SELECT id,jsonb_build_object('kind','series','workspaceId',workspace_id,'id',id,'revision',revision::text,'listId',list_id,'frequency',frequency,'interval',interval_days,'startsOn',starts_on,'endsOn',ends_on,'title',title,'notes',notes,'priority',priority,'archived',archived) FROM todo_v3.series WHERE workspace_id=w
+ UNION ALL SELECT id,jsonb_build_object('kind','reward','workspaceId',workspace_id,'id',id,'revision',revision::text,'name',name,'cost',cost,'archived',archived) FROM todo_v3.rewards WHERE workspace_id=w
+ UNION ALL SELECT id,jsonb_build_object('kind','redemption','workspaceId',workspace_id,'id',id,'revision',revision::text,'rewardId',reward_id,'name',name,'cost',cost,'createdAt',todo_v3.iso(created_at),'refundedAt',todo_v3.iso(refunded_at)) FROM todo_v3.redemptions WHERE workspace_id=w
+ ) x WHERE x.id=target
+$$;
+CREATE FUNCTION todo_v3.life_result(status text,reason text,change jsonb,revision bigint) RETURNS jsonb LANGUAGE sql IMMUTABLE SET search_path='' AS $$
+ SELECT jsonb_build_object('status',status,'reason',reason,'change',change,'revision',revision::text)
+$$;
+CREATE FUNCTION todo_v3.wire_id(v jsonb) RETURNS uuid LANGUAGE plpgsql IMMUTABLE SET search_path='' AS $$
+DECLARE x uuid;
+BEGIN
+ IF jsonb_typeof(v) IS DISTINCT FROM 'string' THEN RAISE EXCEPTION 'invalid identity';END IF;
+ x:=(v#>>'{}')::uuid;IF v#>>'{}' IS DISTINCT FROM x::text THEN RAISE EXCEPTION 'invalid identity';END IF;RETURN x;
+END $$;
+CREATE FUNCTION todo_v3.wire_revision(v jsonb) RETURNS bigint LANGUAGE plpgsql IMMUTABLE SET search_path='' AS $$
+BEGIN
+ IF jsonb_typeof(v) IS DISTINCT FROM 'string' OR v#>>'{}' !~ '^[1-9][0-9]{0,18}$' THEN RAISE EXCEPTION 'invalid revision';END IF;
+ RETURN (v#>>'{}')::bigint;
+END $$;
+CREATE FUNCTION todo_v3.wire_int(v jsonb,lo integer,hi integer) RETURNS integer LANGUAGE plpgsql IMMUTABLE SET search_path='' AS $$
+DECLARE n integer;
+BEGIN
+ IF jsonb_typeof(v) IS DISTINCT FROM 'number' OR v#>>'{}' !~ '^-?(0|[1-9][0-9]{0,9})$' THEN RAISE EXCEPTION 'invalid integer';END IF;
+ n:=(v#>>'{}')::integer;IF n NOT BETWEEN lo AND hi THEN RAISE EXCEPTION 'integer out of range';END IF;RETURN n;
+END $$;
+CREATE FUNCTION todo_v3.wire_text(v jsonb,max_chars integer,nonblank boolean) RETURNS text LANGUAGE plpgsql IMMUTABLE SET search_path='' AS $$
+DECLARE x text;
+BEGIN
+ IF jsonb_typeof(v) IS DISTINCT FROM 'string' THEN RAISE EXCEPTION 'invalid text';END IF;
+ x:=v#>>'{}';IF char_length(x)>max_chars OR nonblank AND x !~ '[^[:space:]]' THEN RAISE EXCEPTION 'invalid text';END IF;RETURN x;
+END $$;
+CREATE FUNCTION todo_v3.wire_day(v jsonb) RETURNS date LANGUAGE plpgsql STABLE SET search_path='' AS $$
+BEGIN
+ IF NOT coalesce(todo_v3.valid_temporal(jsonb_build_object('kind','date','date',v)),false) THEN RAISE EXCEPTION 'invalid day';END IF;RETURN (v#>>'{}')::date;
+END $$;
+CREATE FUNCTION todo_v3.wire_instant(v jsonb) RETURNS timestamptz LANGUAGE plpgsql STABLE SET search_path='' AS $$
+BEGIN
+ IF NOT coalesce(todo_v3.valid_temporal(jsonb_build_object('kind','instant','timestamp',v)),false) THEN RAISE EXCEPTION 'invalid instant';END IF;RETURN (v#>>'{}')::timestamptz;
+END $$;
+CREATE FUNCTION todo_v3.occurs_on(freq text,n integer,start_day date,end_day date,day date) RETURNS boolean LANGUAGE sql IMMUTABLE SET search_path='' AS $$
+ SELECT day>=start_day AND (end_day IS NULL OR day<=end_day) AND CASE freq
+ WHEN 'completion' THEN day=start_day
+ WHEN 'daily' THEN (day-start_day)%n=0
+ WHEN 'weekly' THEN (day-start_day)%(7*n)=0
+ WHEN 'monthly' THEN ((extract(year FROM day)::int-extract(year FROM start_day)::int)*12+extract(month FROM day)::int-extract(month FROM start_day)::int)%n=0 AND extract(day FROM day)=least(extract(day FROM start_day),extract(day FROM (date_trunc('month',day::timestamp)+interval '1 month - 1 day')))
+ ELSE false END
+$$;
+-- This is an internal command executor, called only by push after the
+-- workspace lock, verified actor/device, receipt lookup and causal check.
+CREATE FUNCTION todo_v3.life_apply(w uuid,d uuid,c jsonb,now_at timestamptz) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
+DECLARE typ text:=c->>'type'; command_id uuid:=todo_v3.wire_id(c->'id'); br bigint; rev bigint; parent uuid; day_value date;
+ name_value text; mode_value text; amount_value integer; unit_value text; flag boolean; body jsonb; old jsonb;
+ focus_start timestamptz; focus_end timestamptz; freq text; interval_value integer; first_day date; last_day date; title_value text; notes_value text; priority_value integer;
+ h todo_v3.habits%ROWTYPE; ck todo_v3.checkins%ROWTYPE; f todo_v3.focus_sessions%ROWTYPE; sr todo_v3.series%ROWTYPE; rw todo_v3.rewards%ROWTYPE; rd todo_v3.redemptions%ROWTYPE; t todo_v3.tasks%ROWTYPE; successor todo_v3.tasks%ROWTYPE; next_id uuid; next_day date; completed_day date;
+BEGIN
+ IF typ IN('habit.create','habit.edit') THEN
+  IF NOT todo_v3.exact(c,CASE WHEN typ='habit.create' THEN ARRAY['type','id','name','mode','target','unit'] ELSE ARRAY['type','id','baseRevision','name','target','archived'] END) THEN RAISE EXCEPTION 'invalid habit';END IF;
+  name_value:=todo_v3.wire_text(c->'name',200,true);amount_value:=todo_v3.wire_int(c->'target',1,1000000000);
+  IF typ='habit.create' THEN
+   mode_value:=todo_v3.wire_text(c->'mode',8,true);unit_value:=todo_v3.wire_text(c->'unit',32,false);
+   IF mode_value NOT IN('binary','quantity') OR mode_value='binary' AND (amount_value<>1 OR unit_value<>'') OR mode_value='quantity' AND unit_value !~ '[^[:space:]]' THEN RAISE EXCEPTION 'invalid habit mode';END IF;
+   IF EXISTS(SELECT 1 FROM todo_v3.entity_ids e WHERE e.workspace_id=w AND e.id=command_id) THEN RETURN todo_v3.life_result('conflict','identity-reserved',NULL,NULL);END IF;
+   INSERT INTO todo_v3.entity_ids VALUES(w,command_id,'habit');
+   INSERT INTO todo_v3.habits(workspace_id,id,name,mode,target,unit) VALUES(w,command_id,name_value,mode_value,amount_value,unit_value) RETURNING * INTO h;
+   rev:=h.revision;body:=todo_v3.life_json(w,command_id);
+  ELSE
+   br:=todo_v3.wire_revision(c->'baseRevision');IF jsonb_typeof(c->'archived') IS DISTINCT FROM 'boolean' THEN RAISE EXCEPTION 'invalid archived';END IF;flag:=(c->>'archived')::boolean;
+   SELECT * INTO h FROM todo_v3.habits x WHERE x.workspace_id=w AND x.id=command_id;
+   IF NOT FOUND THEN RETURN todo_v3.life_result('rejected','habit-not-found',NULL,NULL);END IF;
+   IF h.revision<>br THEN RETURN todo_v3.life_result('conflict','revision-conflict',NULL,NULL);END IF;
+   IF h.mode='binary' AND amount_value<>1 THEN RETURN todo_v3.life_result('rejected','binary-target',NULL,NULL);END IF;
+   rev:=h.revision;
+   IF (h.name,h.target,h.archived) IS DISTINCT FROM (name_value,amount_value,flag) THEN
+    UPDATE todo_v3.habits SET name=name_value,target=amount_value,archived=flag,revision=revision+1 WHERE workspace_id=w AND id=command_id RETURNING revision INTO rev;body:=todo_v3.life_json(w,command_id);
+   END IF;
+  END IF;
+ ELSIF typ IN('habit.checkin','habit.correct') THEN
+  IF NOT todo_v3.exact(c,CASE WHEN typ='habit.checkin' THEN ARRAY['type','id','habitId','day','amount'] ELSE ARRAY['type','id','baseRevision','amount'] END) THEN RAISE EXCEPTION 'invalid checkin';END IF;
+  amount_value:=todo_v3.wire_int(c->'amount',0,1000000000);
+  IF typ='habit.checkin' THEN
+   parent:=todo_v3.wire_id(c->'habitId');day_value:=todo_v3.wire_day(c->'day');
+   IF EXISTS(SELECT 1 FROM todo_v3.entity_ids WHERE workspace_id=w AND id=command_id) OR EXISTS(SELECT 1 FROM todo_v3.checkins WHERE workspace_id=w AND habit_id=parent AND day=day_value) THEN RETURN todo_v3.life_result('conflict','checkin-exists',NULL,NULL);END IF;
+   SELECT * INTO h FROM todo_v3.habits WHERE workspace_id=w AND id=parent;
+   IF NOT FOUND OR h.archived THEN RETURN todo_v3.life_result('rejected','habit-not-active',NULL,NULL);END IF;
+   IF h.mode='binary' AND amount_value>1 THEN RETURN todo_v3.life_result('rejected','binary-amount',NULL,NULL);END IF;
+   INSERT INTO todo_v3.entity_ids VALUES(w,command_id,'checkin');
+   INSERT INTO todo_v3.checkins(workspace_id,id,habit_id,mode,day,amount) VALUES(w,command_id,parent,h.mode,day_value,amount_value) RETURNING revision INTO rev;body:=todo_v3.life_json(w,command_id);
+  ELSE
+   br:=todo_v3.wire_revision(c->'baseRevision');SELECT * INTO ck FROM todo_v3.checkins WHERE workspace_id=w AND id=command_id;
+   IF NOT FOUND THEN RETURN todo_v3.life_result('rejected','checkin-not-found',NULL,NULL);END IF;
+   IF ck.revision<>br THEN RETURN todo_v3.life_result('conflict','revision-conflict',NULL,NULL);END IF;
+   IF ck.mode='binary' AND amount_value>1 THEN RETURN todo_v3.life_result('rejected','binary-amount',NULL,NULL);END IF;
+   rev:=ck.revision;
+   IF ck.amount<>amount_value THEN UPDATE todo_v3.checkins SET amount=amount_value,revision=revision+1 WHERE workspace_id=w AND id=command_id RETURNING revision INTO rev;body:=todo_v3.life_json(w,command_id);END IF;
+  END IF;
+ ELSIF typ='focus.start' THEN
+  IF NOT todo_v3.exact(c,ARRAY['type','id','taskId','startedAt']) THEN RAISE EXCEPTION 'invalid focus start';END IF;
+  parent:=CASE WHEN c->'taskId'='null'::jsonb THEN NULL ELSE todo_v3.wire_id(c->'taskId') END;focus_start:=todo_v3.wire_instant(c->'startedAt');
+  IF EXISTS(SELECT 1 FROM todo_v3.entity_ids WHERE workspace_id=w AND id=command_id) THEN RETURN todo_v3.life_result('conflict','identity-reserved',NULL,NULL);END IF;
+  IF EXISTS(SELECT 1 FROM todo_v3.focus_sessions WHERE workspace_id=w AND status='running') THEN RETURN todo_v3.life_result('conflict','timer-already-running',NULL,NULL);END IF;
+  IF parent IS NOT NULL AND NOT EXISTS(SELECT 1 FROM todo_v3.tasks WHERE workspace_id=w AND id=parent AND status<>'deleted') THEN RETURN todo_v3.life_result('rejected','task-not-active',NULL,NULL);END IF;
+  INSERT INTO todo_v3.entity_ids VALUES(w,command_id,'focus');
+  INSERT INTO todo_v3.focus_sessions(workspace_id,id,task_id,owner_device_id,started_at,status) VALUES(w,command_id,parent,d,focus_start,'running') RETURNING revision INTO rev;body:=todo_v3.life_json(w,command_id);
+ ELSIF typ IN('focus.finish','focus.cancel','focus.takeover') THEN
+  IF NOT todo_v3.exact(c,CASE WHEN typ='focus.takeover' THEN ARRAY['type','id','baseRevision'] ELSE ARRAY['type','id','baseRevision','endedAt'] END) THEN RAISE EXCEPTION 'invalid focus command';END IF;
+  br:=todo_v3.wire_revision(c->'baseRevision');SELECT * INTO f FROM todo_v3.focus_sessions WHERE workspace_id=w AND id=command_id;
+  IF NOT FOUND THEN RETURN todo_v3.life_result('rejected','focus-not-found',NULL,NULL);END IF;
+  IF f.revision<>br OR f.status<>'running' THEN RETURN todo_v3.life_result('conflict','timer-conflict',NULL,NULL);END IF;
+  rev:=f.revision;
+  IF typ='focus.takeover' THEN
+   IF f.owner_device_id<>d THEN UPDATE todo_v3.focus_sessions SET owner_device_id=d,revision=revision+1 WHERE workspace_id=w AND id=command_id RETURNING revision INTO rev;body:=todo_v3.life_json(w,command_id);END IF;
+  ELSE
+   focus_end:=todo_v3.wire_instant(c->'endedAt');
+   IF f.owner_device_id<>d THEN RETURN todo_v3.life_result('conflict','timer-owner-conflict',NULL,NULL);END IF;
+   IF focus_end<f.started_at OR typ='focus.finish' AND focus_end-f.started_at NOT BETWEEN INTERVAL '1 minute' AND INTERVAL '24 hours' THEN RETURN todo_v3.life_result('rejected','invalid-focus-duration',NULL,NULL);END IF;
+   UPDATE todo_v3.focus_sessions SET ended_at=focus_end,status=CASE WHEN typ='focus.finish' THEN 'finished' ELSE 'cancelled' END,revision=revision+1 WHERE workspace_id=w AND id=command_id RETURNING revision INTO rev;body:=todo_v3.life_json(w,command_id);
+  END IF;
+ ELSIF typ IN('series.create','series.edit') THEN
+  IF NOT todo_v3.exact(c,CASE WHEN typ='series.create' THEN ARRAY['type','id','listId','frequency','interval','startsOn','endsOn','title','notes','priority'] ELSE ARRAY['type','id','baseRevision','listId','frequency','interval','startsOn','endsOn','title','notes','priority','archived'] END) THEN RAISE EXCEPTION 'invalid series';END IF;
+  parent:=todo_v3.wire_id(c->'listId');freq:=todo_v3.wire_text(c->'frequency',10,true);interval_value:=todo_v3.wire_int(c->'interval',1,365);
+  first_day:=todo_v3.wire_day(c->'startsOn');last_day:=CASE WHEN c->'endsOn'='null'::jsonb THEN NULL ELSE todo_v3.wire_day(c->'endsOn') END;
+  title_value:=todo_v3.wire_text(c->'title',1000,true);notes_value:=todo_v3.wire_text(c->'notes',100000,false);priority_value:=todo_v3.wire_int(c->'priority',0,3);
+  IF freq NOT IN('daily','weekly','monthly','completion') OR last_day<first_day THEN RAISE EXCEPTION 'invalid series rule';END IF;
+  IF NOT EXISTS(SELECT 1 FROM todo_v3.lists WHERE workspace_id=w AND id=parent) THEN RETURN todo_v3.life_result('rejected','list-not-found',NULL,NULL);END IF;
+  IF typ='series.create' THEN
+   IF EXISTS(SELECT 1 FROM todo_v3.entity_ids WHERE workspace_id=w AND id=command_id) THEN RETURN todo_v3.life_result('conflict','identity-reserved',NULL,NULL);END IF;
+   INSERT INTO todo_v3.entity_ids VALUES(w,command_id,'series');
+   INSERT INTO todo_v3.series(workspace_id,id,list_id,frequency,interval_days,starts_on,ends_on,title,notes,priority) VALUES(w,command_id,parent,freq,interval_value,first_day,last_day,title_value,notes_value,priority_value) RETURNING revision INTO rev;body:=todo_v3.life_json(w,command_id);
+  ELSE
+   br:=todo_v3.wire_revision(c->'baseRevision');IF jsonb_typeof(c->'archived') IS DISTINCT FROM 'boolean' THEN RAISE EXCEPTION 'invalid archive';END IF;flag:=(c->>'archived')::boolean;
+   SELECT * INTO sr FROM todo_v3.series WHERE workspace_id=w AND id=command_id;
+   IF NOT FOUND THEN RETURN todo_v3.life_result('rejected','series-not-found',NULL,NULL);END IF;
+   IF sr.revision<>br THEN RETURN todo_v3.life_result('conflict','revision-conflict',NULL,NULL);END IF;
+   IF (sr.frequency='completion') IS DISTINCT FROM (freq='completion') THEN RETURN todo_v3.life_result('rejected','series-mode-immutable',NULL,NULL);END IF;
+   rev:=sr.revision;
+   IF (sr.list_id,sr.frequency,sr.interval_days,sr.starts_on,sr.ends_on,sr.title,sr.notes,sr.priority,sr.archived) IS DISTINCT FROM (parent,freq,interval_value,first_day,last_day,title_value,notes_value,priority_value,flag) THEN
+    UPDATE todo_v3.series SET list_id=parent,frequency=freq,interval_days=interval_value,starts_on=first_day,ends_on=last_day,title=title_value,notes=notes_value,priority=priority_value,archived=flag,revision=revision+1 WHERE workspace_id=w AND id=command_id RETURNING revision INTO rev;body:=todo_v3.life_json(w,command_id);
+   END IF;
+  END IF;
+ ELSIF typ='series.materialize' THEN
+  IF NOT todo_v3.exact(c,ARRAY['type','id','seriesId','seriesRevision','day']) THEN RAISE EXCEPTION 'invalid occurrence';END IF;
+  parent:=todo_v3.wire_id(c->'seriesId');br:=todo_v3.wire_revision(c->'seriesRevision');day_value:=todo_v3.wire_day(c->'day');
+  IF EXISTS(SELECT 1 FROM todo_v3.entity_ids WHERE workspace_id=w AND id=command_id) OR EXISTS(SELECT 1 FROM todo_v3.tasks WHERE workspace_id=w AND series_id=parent AND ((occurrence_mode='fixed' AND occurrence_day=day_value) OR (occurrence_mode='completion' AND previous_id IS NULL))) THEN RETURN todo_v3.life_result('conflict','occurrence-exists',NULL,NULL);END IF;
+  SELECT * INTO sr FROM todo_v3.series WHERE workspace_id=w AND id=parent;
+  IF NOT FOUND OR sr.archived THEN RETURN todo_v3.life_result('rejected','series-not-active',NULL,NULL);END IF;
+  IF sr.revision<>br THEN RETURN todo_v3.life_result('conflict','series-revision-conflict',NULL,NULL);END IF;
+  IF NOT todo_v3.occurs_on(sr.frequency,sr.interval_days,sr.starts_on,sr.ends_on,day_value) THEN RETURN todo_v3.life_result('rejected','invalid-occurrence-date',NULL,NULL);END IF;
+  INSERT INTO todo_v3.entity_ids VALUES(w,command_id,'task');
+  INSERT INTO todo_v3.tasks(workspace_id,id,list_id,title,notes,priority,status,created_at,updated_at,start_value,series_id,occurrence_day,rule_revision,occurrence_mode)
+   VALUES(w,command_id,sr.list_id,sr.title,sr.notes,sr.priority,'pending',now_at,now_at,jsonb_build_object('kind','date','date',day_value),parent,day_value,br,CASE WHEN sr.frequency='completion' THEN 'completion' ELSE 'fixed' END) RETURNING * INTO t;
+  rev:=t.revision;body:=todo_v3.task_json(t);
+ ELSIF typ='series.advance' THEN
+  IF NOT todo_v3.exact(c,ARRAY['type','id','baseRevision','seriesRevision','completedOn','nextId']) THEN RAISE EXCEPTION 'invalid advance';END IF;
+  br:=todo_v3.wire_revision(c->'baseRevision');completed_day:=todo_v3.wire_day(c->'completedOn');
+  next_id:=CASE WHEN c->'nextId'='null'::jsonb THEN NULL ELSE todo_v3.wire_id(c->'nextId') END;
+  IF next_id=command_id THEN RAISE EXCEPTION 'invalid successor identity';END IF;
+  SELECT * INTO t FROM todo_v3.tasks WHERE workspace_id=w AND id=command_id;
+  IF NOT FOUND OR t.occurrence_mode IS DISTINCT FROM 'completion' THEN RETURN todo_v3.life_result('rejected','completion-occurrence-required',NULL,NULL);END IF;
+  IF t.revision<>br OR t.status<>'pending' THEN RETURN todo_v3.life_result('conflict','revision-conflict',NULL,NULL);END IF;
+  SELECT * INTO sr FROM todo_v3.series WHERE workspace_id=w AND id=t.series_id;
+  IF NOT FOUND OR sr.frequency<>'completion' THEN RETURN todo_v3.life_result('rejected','series-not-found',NULL,NULL);END IF;
+  IF sr.revision<>todo_v3.wire_revision(c->'seriesRevision') THEN RETURN todo_v3.life_result('conflict','series-revision-conflict',NULL,NULL);END IF;
+  IF EXISTS(SELECT 1 FROM todo_v3.task_dependencies dep JOIN todo_v3.tasks dep_task ON dep_task.workspace_id=dep.workspace_id AND dep_task.id=dep.dependency_id WHERE dep.workspace_id=w AND dep.task_id=command_id AND dep_task.status<>'completed') THEN RETURN todo_v3.life_result('rejected','dependency-blocked',NULL,NULL);END IF;
+  next_day:=completed_day+sr.interval_days;
+  IF sr.archived OR next_day>DATE '9998-12-31' OR sr.ends_on IS NOT NULL AND next_day>sr.ends_on THEN next_day:=NULL;END IF;
+  IF (next_day IS NULL) IS DISTINCT FROM (next_id IS NULL) THEN RETURN todo_v3.life_result('rejected','successor-required',NULL,NULL);END IF;
+  IF next_id IS NOT NULL AND (EXISTS(SELECT 1 FROM todo_v3.entity_ids WHERE workspace_id=w AND id=next_id) OR EXISTS(SELECT 1 FROM todo_v3.tasks WHERE workspace_id=w AND series_id=sr.id AND previous_id=command_id)) THEN RETURN todo_v3.life_result('conflict','occurrence-exists',NULL,NULL);END IF;
+  UPDATE todo_v3.tasks SET status='completed',completed_at=greatest(now_at,updated_at),updated_at=greatest(now_at,updated_at),occurrence_completed_on=completed_day,revision=revision+1,lifecycle_rev=revision+1 WHERE workspace_id=w AND id=command_id RETURNING * INTO t;
+  rev:=t.revision;body:=todo_v3.task_json(t);
+  IF next_id IS NOT NULL THEN
+   INSERT INTO todo_v3.entity_ids VALUES(w,next_id,'task');
+   INSERT INTO todo_v3.tasks(workspace_id,id,list_id,title,notes,priority,status,created_at,updated_at,start_value,series_id,occurrence_day,rule_revision,occurrence_mode,previous_id)
+    VALUES(w,next_id,sr.list_id,sr.title,sr.notes,sr.priority,'pending',now_at,now_at,jsonb_build_object('kind','date','date',next_day),sr.id,next_day,sr.revision,'completion',command_id) RETURNING * INTO successor;
+   body:=jsonb_build_array(body,todo_v3.task_json(successor));
+  END IF;
+ ELSIF typ='task.points' THEN
+  IF NOT todo_v3.exact(c,ARRAY['type','id','baseRevision','points']) THEN RAISE EXCEPTION 'invalid points';END IF;
+  br:=todo_v3.wire_revision(c->'baseRevision');amount_value:=todo_v3.wire_int(c->'points',-99999,99999);
+  SELECT * INTO t FROM todo_v3.tasks WHERE workspace_id=w AND id=command_id;
+  IF NOT FOUND THEN RETURN todo_v3.life_result('rejected','task-not-found',NULL,NULL);END IF;
+  IF t.revision<>br OR t.status='deleted' THEN RETURN todo_v3.life_result('conflict','revision-conflict',NULL,NULL);END IF;
+  rev:=t.revision;
+  IF t.points<>amount_value THEN UPDATE todo_v3.tasks SET points=amount_value,updated_at=greatest(now_at,updated_at),revision=revision+1 WHERE workspace_id=w AND id=command_id RETURNING * INTO t;rev:=t.revision;body:=todo_v3.task_json(t);END IF;
+ ELSIF typ IN('reward.create','reward.edit') THEN
+  IF NOT todo_v3.exact(c,CASE WHEN typ='reward.create' THEN ARRAY['type','id','name','cost'] ELSE ARRAY['type','id','baseRevision','name','cost','archived'] END) THEN RAISE EXCEPTION 'invalid reward';END IF;
+  name_value:=todo_v3.wire_text(c->'name',100,true);amount_value:=todo_v3.wire_int(c->'cost',1,99999);
+  IF typ='reward.create' THEN
+   IF EXISTS(SELECT 1 FROM todo_v3.entity_ids WHERE workspace_id=w AND id=command_id) THEN RETURN todo_v3.life_result('conflict','identity-reserved',NULL,NULL);END IF;
+   INSERT INTO todo_v3.entity_ids VALUES(w,command_id,'reward');INSERT INTO todo_v3.rewards(workspace_id,id,name,cost) VALUES(w,command_id,name_value,amount_value) RETURNING revision INTO rev;body:=todo_v3.life_json(w,command_id);
+  ELSE
+   br:=todo_v3.wire_revision(c->'baseRevision');IF jsonb_typeof(c->'archived') IS DISTINCT FROM 'boolean' THEN RAISE EXCEPTION 'invalid archive';END IF;flag:=(c->>'archived')::boolean;
+   SELECT * INTO rw FROM todo_v3.rewards WHERE workspace_id=w AND id=command_id;
+   IF NOT FOUND THEN RETURN todo_v3.life_result('rejected','reward-not-found',NULL,NULL);END IF;
+   IF rw.revision<>br THEN RETURN todo_v3.life_result('conflict','revision-conflict',NULL,NULL);END IF;
+   rev:=rw.revision;
+   IF (rw.name,rw.cost,rw.archived) IS DISTINCT FROM (name_value,amount_value,flag) THEN UPDATE todo_v3.rewards SET name=name_value,cost=amount_value,archived=flag,revision=revision+1 WHERE workspace_id=w AND id=command_id RETURNING revision INTO rev;body:=todo_v3.life_json(w,command_id);END IF;
+  END IF;
+ ELSIF typ='reward.redeem' THEN
+  IF NOT todo_v3.exact(c,ARRAY['type','id','rewardId','rewardRevision']) THEN RAISE EXCEPTION 'invalid redemption';END IF;
+  parent:=todo_v3.wire_id(c->'rewardId');br:=todo_v3.wire_revision(c->'rewardRevision');
+  IF EXISTS(SELECT 1 FROM todo_v3.entity_ids WHERE workspace_id=w AND id=command_id) THEN RETURN todo_v3.life_result('conflict','identity-reserved',NULL,NULL);END IF;
+  SELECT * INTO rw FROM todo_v3.rewards WHERE workspace_id=w AND id=parent;
+  IF NOT FOUND OR rw.archived THEN RETURN todo_v3.life_result('rejected','reward-not-active',NULL,NULL);END IF;
+  IF rw.revision<>br THEN RETURN todo_v3.life_result('conflict','reward-revision-conflict',NULL,NULL);END IF;
+  IF (SELECT coalesce(sum(points),0) FROM todo_v3.tasks WHERE workspace_id=w AND status='completed' AND points<>0)-(SELECT coalesce(sum(cost),0) FROM todo_v3.redemptions WHERE workspace_id=w AND refunded_at IS NULL)<rw.cost THEN RETURN todo_v3.life_result('rejected','insufficient-points',NULL,NULL);END IF;
+  INSERT INTO todo_v3.entity_ids VALUES(w,command_id,'redemption');INSERT INTO todo_v3.redemptions(workspace_id,id,reward_id,name,cost,created_at) VALUES(w,command_id,parent,rw.name,rw.cost,now_at) RETURNING revision INTO rev;body:=todo_v3.life_json(w,command_id);
+ ELSIF typ='reward.refund' THEN
+  IF NOT todo_v3.exact(c,ARRAY['type','id','baseRevision']) THEN RAISE EXCEPTION 'invalid refund';END IF;
+  br:=todo_v3.wire_revision(c->'baseRevision');SELECT * INTO rd FROM todo_v3.redemptions WHERE workspace_id=w AND id=command_id;
+  IF NOT FOUND THEN RETURN todo_v3.life_result('rejected','redemption-not-found',NULL,NULL);END IF;
+  IF rd.revision<>br THEN RETURN todo_v3.life_result('conflict','revision-conflict',NULL,NULL);END IF;
+  rev:=rd.revision;
+  IF rd.refunded_at IS NULL THEN UPDATE todo_v3.redemptions SET refunded_at=greatest(now_at,created_at),revision=revision+1 WHERE workspace_id=w AND id=command_id RETURNING revision INTO rev;body:=todo_v3.life_json(w,command_id);END IF;
+ ELSE RAISE EXCEPTION 'unsupported life command';
+ END IF;
+ RETURN todo_v3.life_result('accepted',NULL,body,rev);
+END $$;
+
 CREATE FUNCTION todo_v3.push(actor uuid,op jsonb) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
-DECLARE w uuid;d uuid;o uuid;g bigint;h bigint;now_at timestamptz; c jsonb; typ text;target uuid; parent_list uuid; p jsonb; r todo_v3.tasks%ROWTYPE; l todo_v3.lists%ROWTYPE; prior todo_v3.receipts%ROWTYPE; status text:='accepted'; reason text; change jsonb; result jsonb; br bigint; entity_revision bigint; dep jsonb; dep_row todo_v3.receipts%ROWTYPE; catalog_kind text; catalog jsonb; ck todo_v3.checklist_items%ROWTYPE; rem todo_v3.reminders%ROWTYPE; sec uuid; par uuid; tag_ids uuid[]; dependency_ids uuid[]; folder uuid; batch_ids uuid[]; batch jsonb; member jsonb; member_id uuid; member_rev bigint;
+DECLARE w uuid;d uuid;o uuid;g bigint;h bigint;now_at timestamptz; c jsonb; typ text;target uuid; parent_list uuid; p jsonb; r todo_v3.tasks%ROWTYPE; l todo_v3.lists%ROWTYPE; prior todo_v3.receipts%ROWTYPE; status text:='accepted'; reason text; change jsonb; result jsonb; br bigint; entity_revision bigint; dep jsonb; dep_row todo_v3.receipts%ROWTYPE; life jsonb; catalog_kind text; catalog jsonb; ck todo_v3.checklist_items%ROWTYPE; rem todo_v3.reminders%ROWTYPE; sec uuid; par uuid; tag_ids uuid[]; dependency_ids uuid[]; folder uuid; batch_ids uuid[]; batch jsonb; member jsonb; member_id uuid; member_rev bigint;
 BEGIN
  IF NOT coalesce(todo_v3.exact(op,ARRAY['protocolVersion','workspaceId','deviceId','generation','operationId','predecessor','command']),false) OR op->'protocolVersion' IS DISTINCT FROM '1'::jsonb OR jsonb_typeof(op->'generation') IS DISTINCT FROM 'string' OR (op->>'generation') !~ '^[1-9][0-9]{0,18}$' THEN RAISE EXCEPTION 'invalid protocol' USING ERRCODE='22023'; END IF;
  w:=(op->>'workspaceId')::uuid;d:=(op->>'deviceId')::uuid;o:=(op->>'operationId')::uuid;g:=(op->>'generation')::bigint;
@@ -244,7 +540,7 @@ BEGIN
  IF target IS NULL OR c->>'id' IS DISTINCT FROM target::text THEN RAISE EXCEPTION 'invalid entity identity'; END IF;
  dep:=op->'predecessor';
  IF dep IS DISTINCT FROM 'null'::jsonb THEN
-  IF typ='task.completeBatch' THEN RAISE EXCEPTION 'batch requires confirmed inputs';END IF;
+  IF typ IN('task.completeBatch','series.advance') THEN RAISE EXCEPTION 'batch requires confirmed inputs';END IF;
   IF NOT coalesce(todo_v3.exact(dep,ARRAY['operationId','entityRevision']),false) OR jsonb_typeof(dep->'entityRevision') IS DISTINCT FROM 'string' OR dep->>'entityRevision' !~ '^[1-9][0-9]{0,18}$' OR dep->>'operationId'=o::text OR c->>'baseRevision' IS DISTINCT FROM dep->>'entityRevision' THEN RAISE EXCEPTION 'invalid predecessor';END IF;
   SELECT * INTO dep_row FROM todo_v3.receipts WHERE workspace_id=w AND operation_id=(dep->>'operationId')::uuid;
   IF NOT FOUND OR dep_row.device_id<>d OR dep_row.generation<>g OR dep_row.request->'command'->>'id' IS DISTINCT FROM target::text OR dep_row.receipt->>'status' IS DISTINCT FROM 'accepted' OR dep_row.receipt->>'entityRevision' IS DISTINCT FROM dep->>'entityRevision' THEN status:='conflict';reason:='predecessor-conflict';END IF;
@@ -253,6 +549,9 @@ BEGIN
  IF reason IS NOT NULL THEN
   -- Immutable causal request failed: record a terminal receipt, never rebase.
   NULL;
+ ELSIF typ IN('habit.create','habit.edit','habit.checkin','habit.correct','focus.start','focus.finish','focus.cancel','focus.takeover','series.create','series.edit','series.materialize','series.advance','task.points','reward.create','reward.edit','reward.redeem','reward.refund') THEN
+  life:=todo_v3.life_apply(w,d,c,now_at);
+  status:=life->>'status';reason:=life->>'reason';entity_revision:=(life->>'revision')::bigint;change:=nullif(life->'change','null'::jsonb);
  ELSIF typ='list.create' THEN
   IF NOT todo_v3.exact(c,ARRAY['type','id','name']) OR jsonb_typeof(c->'name') IS DISTINCT FROM 'string' OR char_length(c->>'name') NOT BETWEEN 1 AND 200 OR c->>'name' !~ '[^[:space:]]' THEN RAISE EXCEPTION 'invalid list'; END IF;
   IF EXISTS(SELECT 1 FROM todo_v3.entity_ids WHERE workspace_id=w AND id=target) THEN status:='conflict';reason:='identity-reserved';
@@ -358,7 +657,8 @@ BEGIN
    SELECT * INTO r FROM todo_v3.tasks WHERE workspace_id=w AND id=member_id;
    IF NOT FOUND THEN status:='rejected';reason:='task-not-found';
    ELSIF r.revision<>member_rev THEN status:='conflict';reason:='revision-conflict';
-   ELSIF r.status<>'pending' THEN status:='conflict';reason:='lifecycle-conflict';END IF;
+   ELSIF r.status<>'pending' THEN status:='conflict';reason:='lifecycle-conflict';
+   ELSIF r.occurrence_mode='completion' THEN status:='rejected';reason:='series-advance-required';END IF;
   END LOOP;
   IF reason IS NULL AND EXISTS(SELECT 1 FROM todo_v3.task_dependencies d JOIN todo_v3.tasks t ON t.workspace_id=d.workspace_id AND t.id=d.dependency_id WHERE d.workspace_id=w AND d.task_id=ANY(batch_ids) AND t.status<>'completed' AND NOT(t.id=ANY(batch_ids) AND t.status='pending')) THEN status:='rejected';reason:='dependency-blocked';END IF;
   IF reason IS NULL THEN
@@ -389,6 +689,7 @@ BEGIN
   ELSIF NOT todo_v3.exact(c,ARRAY['type','id','baseRevision']) THEN RAISE EXCEPTION 'invalid lifecycle'; END IF;
   SELECT * INTO r FROM todo_v3.tasks WHERE workspace_id=w AND id=target;
   IF NOT FOUND THEN status:='rejected';reason:='task-not-found';
+  ELSIF r.occurrence_mode='completion' AND typ IN('task.complete','task.reopen') THEN status:='rejected';reason:='series-advance-required';
   ELSIF br>r.revision OR (r.revision<>br AND typ<>'task.edit') THEN status:='conflict';reason:='revision-conflict';
   ELSIF typ='task.edit' AND r.revision>br AND r.lifecycle_rev>br THEN status:='conflict';reason:='lifecycle-conflict';
   ELSIF typ='task.edit' AND r.revision>br AND ((p?'title' AND r.title_rev>br) OR (p?'notes' AND r.notes_rev>br) OR (p?'priority' AND r.priority_rev>br)) THEN status:='conflict';reason:='field-conflict';
@@ -458,7 +759,8 @@ BEGIN
  UNION ALL SELECT id,todo_v3.task_json(t) FROM todo_v3.tasks t WHERE workspace_id=w
  UNION ALL SELECT id,todo_v3.catalog_json(w,id) FROM todo_v3.entity_ids WHERE workspace_id=w AND kind IN('folder','tag','section')
  UNION ALL SELECT id,todo_v3.checklist_json(ck) FROM todo_v3.checklist_items ck WHERE workspace_id=w
- UNION ALL SELECT id,todo_v3.reminder_json(rem) FROM todo_v3.reminders rem WHERE workspace_id=w) q;
+ UNION ALL SELECT id,todo_v3.reminder_json(rem) FROM todo_v3.reminders rem WHERE workspace_id=w
+ UNION ALL SELECT id,todo_v3.life_json(w,id) FROM todo_v3.entity_ids WHERE workspace_id=w AND kind IN('habit','checkin','focus','series','reward','redemption')) q;
  RETURN jsonb_build_object('workspaceId',w,'cursor',h::text,'rows',rows);
 END $$;
 CREATE FUNCTION todo_v3.pull(actor uuid,w uuid,d uuid,g bigint,after_cursor bigint,page_size integer) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {execFileSync} from 'node:child_process';
+import {execFileSync,execFile} from 'node:child_process';
+import {promisify} from 'node:util';
 import {createServer} from 'node:http';
 import {Readable} from 'node:stream';
 import {chromium,webkit} from 'playwright';
@@ -28,7 +29,7 @@ const db={
  async handshake(actor,input){return pgJson('SELECT todo_v3.handshake('+[actor,input.workspaceId,input.deviceId].map(q).join(',')+','+(input.createWorkspace?'true':'false')+')')},
  async revoke(actor,s,target){sql('SELECT todo_v3.revoke_device('+[actor,s.workspaceId,s.deviceId].map(q).join(',')+','+q(s.generation)+'::bigint,'+q(target)+')',true)},
  async bootstrap(actor,s){return pgJson('SELECT todo_v3.bootstrap('+[actor,s.workspaceId,s.deviceId].map(q).join(',')+','+q(s.generation)+'::bigint)')},
- async push(actor,o){return pgJson('SELECT todo_v3.push('+q(actor)+','+q(JSON.stringify(o))+'::jsonb)')},
+ async push(actor,o){try{return pgJson('SELECT todo_v3.push('+q(actor)+','+q(JSON.stringify(o))+'::jsonb)')}catch(e){if(!(e instanceof AccessDenied))console.error('synthetic command error',o.command.type,String(e.message));throw e}},
  async ack(actor,s,cursor){sql('SELECT todo_v3.ack('+[actor,s.workspaceId,s.deviceId].map(q).join(',')+','+q(s.generation)+'::bigint,'+q(cursor)+'::bigint)',true)},
  async pull(actor,s,cursor,limit){return pgJson('SELECT todo_v3.pull('+[actor,s.workspaceId,s.deviceId].map(q).join(',')+','+q(s.generation)+'::bigint,'+q(cursor)+'::bigint,'+limit+')')}
 };
@@ -164,6 +165,126 @@ test('real PostgreSQL, HTTP transport and five persistent SQLite devices converg
   for(let i=0;i<5;i++)await engines[i].sync();
   final=await transports[0].bootstrap();for(const r of repos)assert.deepEqual(sorted(await r.list()),sorted(final.rows));
   console.log('V3_ORGANIZATION_BATCH_OK cursor='+final.cursor+' rows='+final.rows.length);
+  // Life domains: duplicate logical identities, offline overlay rebase,
+  // timer ownership and wallet overspend are verified with the real server.
+  const habit=id(300),quantity=id(301),series=id(310),focus=id(320),reward=id(330);
+  await stage(300,{type:'habit.create',id:habit,name:'Read',mode:'binary',target:1,unit:''});
+  await stage(301,{type:'habit.create',id:quantity,name:'Water',mode:'quantity',target:2000,unit:'ml'});
+  await stage(302,{type:'habit.checkin',id:id(302),habitId:quantity,day:'2026-12-05',amount:1500});
+  await stage(303,{type:'habit.correct',id:id(302),baseRevision:'1',amount:2000});
+  for(let i=1;i<5;i++)await engines[i].sync();
+  await repos[0].execute(op(304),{type:'habit.checkin',id:id(304),habitId:habit,day:'2026-12-05',amount:1},iso);
+  await repos[1].execute(op(305),{type:'habit.checkin',id:id(305),habitId:habit,day:'2026-12-05',amount:1},iso);
+  await engines[0].sync();await engines[1].sync();
+  assert.equal((await repos[1].status()).pending[0].receipt.reason,'checkin-exists');
+  assert.deepEqual((await repos[1].listCheckins(habit)).map(r=>r.id),[id(304)]);
+  await repos[1].discardRejected();
+  assert.equal((await direct(306,{type:'habit.checkin',id:id(306),habitId:habit,day:'2026-12-06',amount:2})).reason,'binary-amount');
+  assert.throws(()=>sql('INSERT INTO todo_v3.checkins(workspace_id,id,habit_id,mode,day,amount) VALUES('+[w,id(999),habit,'binary','2026-12-05'].map(q).join(',')+',1)'),/foreign key|duplicate key/);
+  await stage(307,{type:'habit.edit',id:quantity,baseRevision:'1',name:'Drink water',target:2500,archived:true});
+  assert.equal((await direct(308,{type:'habit.checkin',id:id(308),habitId:quantity,day:'2026-12-06',amount:1000})).reason,'habit-not-active');
+  const rule={listId:id(1),frequency:'monthly',interval:1,startsOn:'2026-01-31',endsOn:null,title:'Monthly review',notes:'',priority:1};
+  await stage(310,{type:'series.create',id:series,...rule});
+  for(let i=1;i<5;i++)await engines[i].sync();
+  const materialize=(n,day='2026-02-28')=>({type:'series.materialize',id:id(n),seriesId:series,seriesRevision:'1',day});
+  await repos[0].execute(op(311),materialize(311),iso);
+  await repos[1].execute(op(312),materialize(312),iso);
+  await engines[0].sync();await engines[1].sync();
+  assert.equal((await repos[1].status()).pending[0].receipt.reason,'occurrence-exists');
+  assert.equal((await repos[1].find(id(311))).occurrence.day,'2026-02-28');
+  assert.equal(await repos[1].find(id(312)),undefined);await repos[1].discardRejected();
+  assert.equal((await direct(313,materialize(313,'2026-03-28'))).reason,'invalid-occurrence-date');
+  await stage(314,materialize(314,'2026-03-31'));
+  await stage(315,{type:'series.edit',id:series,baseRevision:'1',...rule,title:'New title',archived:false});
+  assert.equal((await repos[0].find(id(311))).title,'Monthly review');
+  assert.equal((await direct(316,materialize(316,'2026-04-30'))).reason,'series-revision-conflict');
+  await stage(317,{...materialize(317,'2026-04-30'),seriesRevision:'2'});
+  assert.equal((await repos[0].find(id(317))).title,'New title');
+  for(let i=1;i<5;i++)await engines[i].sync();
+  // Completion-relative chain: completion and successor are indivisible.
+  const completionSeries=id(350),completionRule={...rule,frequency:'completion',interval:2,startsOn:'2026-12-01',endsOn:'2026-12-07',title:'Follow up'};
+  await stage(350,{type:'series.create',id:completionSeries,...completionRule});
+  await stage(351,{type:'series.materialize',id:id(351),seriesId:completionSeries,seriesRevision:'1',day:'2026-12-01'});
+  assert.equal((await direct(352,{type:'task.complete',id:id(351),baseRevision:'1'})).reason,'series-advance-required');
+  assert.equal((await direct(353,{type:'series.materialize',id:id(353),seriesId:completionSeries,seriesRevision:'1',day:'2026-12-01'})).reason,'occurrence-exists');
+  for(let i=1;i<5;i++)await engines[i].sync();
+  const advance={type:'series.advance',id:id(351),baseRevision:'1',seriesRevision:'1',completedOn:'2026-12-05',nextId:id(354)};
+  const prevCursor=(await repos[0].status()).cursor;
+  const firstAdvance=await repos[0].execute(op(354),advance,iso);
+  await repos[1].execute(op(355),{...advance,nextId:id(355)},iso);
+  // Inject failure on insertion of the successor, after previous task update.
+  sql("CREATE FUNCTION todo_v3.inject_advance_failure() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected successor failure'; END $$; CREATE TRIGGER inject_advance_failure BEFORE INSERT ON todo_v3.tasks FOR EACH ROW WHEN (NEW.id="+q(id(354))+"::uuid) EXECUTE FUNCTION todo_v3.inject_advance_failure()");
+  try{
+   await assert.rejects(transports[0].push(firstAdvance),/503/);
+   const snapshot=await transports[0].bootstrap();assert.equal(snapshot.cursor,prevCursor);assert.equal(snapshot.rows.find(t=>t.id===id(351)).status,'pending');assert.ok(!snapshot.rows.some(t=>t.id===id(354)));
+  }finally{sql("DROP TRIGGER inject_advance_failure ON todo_v3.tasks; DROP FUNCTION todo_v3.inject_advance_failure()")}
+  await engines[0].sync();await engines[1].sync();
+  const advanceFrame=await transports[0].pull(prevCursor,1);assert.equal(advanceFrame.commits[0].changes.length,2);
+  assert.equal((await repos[1].status()).pending[0].receipt.status,'conflict');await repos[1].discardRejected();
+  assert.equal((await repos[1].find(id(354))).occurrence.previousId,id(351));assert.equal((await repos[1].find(id(354))).occurrence.day,'2026-12-07');
+  assert.equal(await repos[1].find(id(355)),undefined);
+  await stage(356,{type:'series.advance',id:id(354),baseRevision:'1',seriesRevision:'1',completedOn:'2026-12-07',nextId:null});
+  assert.equal((await repos[0].find(id(354))).status,'completed');
+  assert.equal((await direct(357,{type:'task.reopen',id:id(351),baseRevision:'2'})).reason,'series-advance-required');
+  assert.equal((await direct(358,{type:'series.edit',id:completionSeries,baseRevision:'1',...completionRule,frequency:'daily',archived:false})).reason,'series-mode-immutable');
+  for(let i=1;i<5;i++)await engines[i].sync();
+  console.log('V3_COMPLETION_CHAIN_OK');
+  const start={type:'focus.start',id:focus,taskId:id(311),startedAt:iso};
+  await repos[0].execute(op(320),start,iso);
+  await repos[1].execute(op(321),{...start,id:id(321)},iso);
+  await engines[0].sync();await engines[1].sync();
+  assert.equal((await repos[1].status()).pending[0].receipt.reason,'timer-already-running');await repos[1].discardRejected();
+  const endedAt='2026-12-05T12:25:00.000Z';
+  await assert.rejects(repos[1].execute(op(322),{type:'focus.finish',id:focus,baseRevision:'1',endedAt},iso),/timer-owner-conflict/);
+  await repos[1].execute(op(323),{type:'focus.takeover',id:focus,baseRevision:'1'},iso);await engines[1].sync();
+  assert.equal((await direct(324,{type:'focus.finish',id:focus,baseRevision:'2',endedAt})).reason,'timer-owner-conflict');
+  await repos[1].execute(op(325),{type:'focus.finish',id:focus,baseRevision:'2',endedAt},iso);await engines[1].sync();await engines[0].sync();
+  assert.equal((await repos[0].find(focus)).status,'finished');
+  await stage(326,{type:'focus.start',id:id(326),taskId:null,startedAt:iso});
+  await stage(327,{type:'focus.cancel',id:id(326),baseRevision:'1',endedAt:iso});
+  // One fact per completed task; redemption is serialized by workspace lock.
+  await stage(330,{type:'reward.create',id:reward,name:'Break',cost:70});
+  await stage(331,{type:'task.points',id:id(311),baseRevision:'1',points:100});
+  await stage(332,{type:'task.complete',id:id(311),baseRevision:'2'});
+  assert.equal(await repos[0].pointsBalance(),100);
+  for(let i=1;i<5;i++)await engines[i].sync();
+  await repos[0].execute(op(333),{type:'reward.redeem',id:id(333),rewardId:reward,rewardRevision:'1'},iso);
+  await repos[1].execute(op(334),{type:'reward.redeem',id:id(334),rewardId:reward,rewardRevision:'1'},iso);
+  await engines[0].sync();await engines[1].sync();
+  assert.equal((await repos[1].status()).pending[0].receipt.reason,'insufficient-points');
+  assert.equal(await repos[1].pointsBalance(),30);await repos[1].discardRejected();
+  await stage(335,{type:'reward.refund',id:id(333),baseRevision:'1'});
+  assert.equal(await repos[0].pointsBalance(),100);
+  await stage(336,{type:'reward.refund',id:id(333),baseRevision:'2'});
+  assert.equal(await repos[0].pointsBalance(),100);
+  await stage(337,{type:'task.reopen',id:id(311),baseRevision:'3'});assert.equal(await repos[0].pointsBalance(),0);
+  await stage(338,{type:'task.complete',id:id(311),baseRevision:'4'});assert.equal(await repos[0].pointsBalance(),100);
+  for(let i=0;i<5;i++)await engines[i].sync();
+  final=await transports[0].bootstrap();for(const r of repos){assert.deepEqual(sorted(await r.list()),sorted(final.rows));assert.equal(await r.pointsBalance(),100)}
+  console.log('V3_LIFE_DOMAINS_OK cursor='+final.cursor+' rows='+final.rows.length);
+  // Two PostgreSQL connections really overlap while the first holds the
+  // workspace lock. This is separate from the serialized HTTP fixture.
+  const secondFresh=await handshakeV3(url,{...req,deviceId:dev(82),createWorkspace:false},async()=>'one');
+  const f2={workspaceId:fresh,deviceId:dev(82),generation:secondFresh.generation};
+  const ftransport=createV3Transport(url,freshScope,async()=>'one');
+  const inbox=(await ftransport.bootstrap()).rows[0].id;
+  const rawOp=(scope,n,command)=>({protocolVersion:1,...scope,operationId:op(n),predecessor:null,command});
+  const fpush=(n,command)=>ftransport.push(rawOp(freshScope,n,command));
+  assert.equal((await fpush(400,{type:'task.create',id:id(400),listId:inbox,title:'credit',notes:'',priority:0})).status,'accepted');
+  await fpush(401,{type:'task.points',id:id(400),baseRevision:'1',points:100});
+  await fpush(402,{type:'task.complete',id:id(400),baseRevision:'2'});
+  await fpush(403,{type:'reward.create',id:id(403),name:'reward',cost:70});
+  const simultaneous=async(scope,n)=>{
+   const request=rawOp(scope,n,{type:'reward.redeem',id:id(n),rewardId:id(403),rewardRevision:'1'});
+   const statement='BEGIN; SET ROLE todo_v3_backend; SELECT todo_v3.push('+q(user(1))+','+q(JSON.stringify(request))+'::jsonb); SELECT pg_sleep(0.15); COMMIT';
+   const {stdout}=await promisify(execFile)('psql',['-X','-qAt','-v','ON_ERROR_STOP=1','-c',statement],{encoding:'utf8',timeout:10000});
+   return JSON.parse(stdout.trim().split('\n')[0]);
+  };
+  const race=await Promise.all([simultaneous(freshScope,404),simultaneous(f2,405)]);
+  assert.deepEqual(race.map(r=>r.status).sort(),['accepted','rejected']);
+  assert.equal(race.find(r=>r.status==='rejected').reason,'insufficient-points');
+  assert.equal((await ftransport.bootstrap()).rows.filter(r=>r.kind==='redemption').length,1);
+  console.log('V3_CONCURRENT_REDEEM_OK');
   const bundle=(await build({entryPoints:[fileURLToPath(new URL('./browser-entry.ts',import.meta.url))],bundle:true,write:false,format:'iife',globalName:'TodoV3',platform:'browser',target:'es2022'})).outputFiles[0].text;
   for(const [n,engine] of [[8,chromium],[9,webkit]]){
    const browser=await engine.launch({headless:true});browsers.push({browser});
@@ -198,7 +319,7 @@ test('real PostgreSQL, HTTP transport and five persistent SQLite devices converg
   for(let i=0;i<5;i++)await engines[i].sync();
   final=await transports[0].bootstrap();
   for(const r of repos)assert.deepEqual(sorted(await r.list()),sorted(final.rows));
-  for(const b of browsers){await b.page.evaluate(()=>window.engine.sync());assert.deepEqual(sorted(await b.call('list')),sorted(final.rows));assert.equal((await b.call('status')).cursor,final.cursor)}
+  for(const b of browsers){await b.page.evaluate(()=>window.engine.sync());assert.deepEqual(sorted(await b.call('list')),sorted(final.rows));assert.equal((await b.call('status')).cursor,final.cursor);assert.equal(await b.call('pointsBalance'),100)}
 
   const noAccess=createV3Transport(url,ident(1),async()=>'two');
   await assert.rejects(noAccess.bootstrap(),/403/);
