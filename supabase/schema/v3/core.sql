@@ -747,8 +747,8 @@ BEGIN
  RETURN todo_v3.life_result('accepted',NULL,body,rev);
 END $$;
 
-CREATE FUNCTION todo_v3.push(actor uuid,op jsonb) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
-DECLARE w uuid;d uuid;o uuid;g bigint;h bigint;now_at timestamptz; c jsonb; typ text;target uuid; parent_list uuid; p jsonb; r todo_v3.tasks%ROWTYPE; l todo_v3.lists%ROWTYPE; prior todo_v3.receipts%ROWTYPE; status text:='accepted'; reason text; change jsonb; result jsonb; br bigint; entity_revision bigint; dep jsonb; dep_row todo_v3.receipts%ROWTYPE; life jsonb; catalog_kind text; catalog jsonb; ck todo_v3.checklist_items%ROWTYPE; rem todo_v3.reminders%ROWTYPE; sec uuid; par uuid; tag_ids uuid[]; dependency_ids uuid[]; folder uuid; batch_ids uuid[]; batch jsonb; member jsonb; member_id uuid; member_rev bigint; undo_patch jsonb; undo_row todo_v3.receipts%ROWTYPE;
+CREATE FUNCTION todo_v3.push(actor uuid,op jsonb,internal_member boolean DEFAULT false) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
+DECLARE w uuid;d uuid;o uuid;g bigint;h bigint;now_at timestamptz; c jsonb; typ text;target uuid; parent_list uuid; p jsonb; r todo_v3.tasks%ROWTYPE; l todo_v3.lists%ROWTYPE; prior todo_v3.receipts%ROWTYPE; status text:='accepted'; reason text; change jsonb; result jsonb; br bigint; entity_revision bigint; dep jsonb; dep_row todo_v3.receipts%ROWTYPE; life jsonb; catalog_kind text; catalog jsonb; ck todo_v3.checklist_items%ROWTYPE; rem todo_v3.reminders%ROWTYPE; sec uuid; par uuid; tag_ids uuid[]; dependency_ids uuid[]; folder uuid; batch_ids uuid[]; batch jsonb; member jsonb; member_id uuid; member_rev bigint; undo_patch jsonb; undo_row todo_v3.receipts%ROWTYPE; tx_member jsonb; tx_result jsonb; tx_changes jsonb; tx_ids uuid[]; tx_id uuid;
 BEGIN
  IF NOT coalesce(todo_v3.exact(op,ARRAY['protocolVersion','workspaceId','deviceId','generation','operationId','predecessor','command']),false) OR op->'protocolVersion' IS DISTINCT FROM '1'::jsonb OR jsonb_typeof(op->'generation') IS DISTINCT FROM 'string' OR (op->>'generation') !~ '^[1-9][0-9]{0,18}$' THEN RAISE EXCEPTION 'invalid protocol' USING ERRCODE='22023'; END IF;
  w:=(op->>'workspaceId')::uuid;d:=(op->>'deviceId')::uuid;o:=(op->>'operationId')::uuid;g:=(op->>'generation')::bigint;
@@ -764,9 +764,10 @@ BEGIN
  END IF;
  c:=op->'command';typ:=c->>'type';target:=(c->>'id')::uuid;
  IF target IS NULL OR c->>'id' IS DISTINCT FROM target::text THEN RAISE EXCEPTION 'invalid entity identity'; END IF;
+ IF internal_member IS NULL OR internal_member AND (typ IN('transaction.apply','list.reorder','task.completeBatch','series.advance','task.undoEdit') OR op->'predecessor' IS DISTINCT FROM 'null'::jsonb) THEN RAISE EXCEPTION 'invalid transaction member' USING ERRCODE='22023';END IF;
  dep:=op->'predecessor';
  IF dep IS DISTINCT FROM 'null'::jsonb THEN
-  IF typ IN('task.completeBatch','series.advance','list.reorder','task.undoEdit') THEN RAISE EXCEPTION 'batch requires confirmed inputs';END IF;
+  IF typ IN('transaction.apply','task.completeBatch','series.advance','list.reorder','task.undoEdit') THEN RAISE EXCEPTION 'batch requires confirmed inputs';END IF;
   IF NOT coalesce(todo_v3.exact(dep,ARRAY['operationId','entityRevision']),false) OR jsonb_typeof(dep->'entityRevision') IS DISTINCT FROM 'string' OR dep->>'entityRevision' !~ '^[1-9][0-9]{0,18}$' OR dep->>'operationId'=o::text OR c->>'baseRevision' IS DISTINCT FROM dep->>'entityRevision' THEN RAISE EXCEPTION 'invalid predecessor';END IF;
   SELECT * INTO dep_row FROM todo_v3.receipts WHERE workspace_id=w AND operation_id=(dep->>'operationId')::uuid;
   IF NOT FOUND OR dep_row.device_id<>d OR dep_row.generation<>g OR dep_row.request->'command'->>'id' IS DISTINCT FROM target::text OR dep_row.receipt->>'status' IS DISTINCT FROM 'accepted' OR dep_row.receipt->>'entityRevision' IS DISTINCT FROM dep->>'entityRevision' THEN status:='conflict';reason:='predecessor-conflict';END IF;
@@ -775,6 +776,34 @@ BEGIN
  IF reason IS NOT NULL THEN
   -- Immutable causal request failed: record a terminal receipt, never rebase.
   NULL;
+ ELSIF typ='transaction.apply' THEN
+  IF NOT todo_v3.exact(c,ARRAY['type','id','commands']) OR jsonb_typeof(c->'commands') IS DISTINCT FROM 'array' THEN RAISE EXCEPTION 'invalid transaction' USING ERRCODE='22023';END IF;
+  IF jsonb_array_length(c->'commands') NOT BETWEEN 2 AND 50 OR c->'commands'->0->>'id' IS DISTINCT FROM target::text OR octet_length(c::text)>524288 THEN RAISE EXCEPTION 'invalid transaction budget or anchor' USING ERRCODE='22023';END IF;
+  tx_ids:='{}'::uuid[];
+  FOR tx_member IN SELECT value FROM jsonb_array_elements(c->'commands') LOOP
+   tx_id:=todo_v3.wire_id(tx_member->'id');
+   IF tx_member->>'type' IS NULL OR tx_member->>'type' IN('transaction.apply','list.reorder','task.completeBatch','series.advance','task.undoEdit') OR tx_id=ANY(tx_ids) THEN RAISE EXCEPTION 'invalid transaction member' USING ERRCODE='22023';END IF;
+   tx_ids:=array_append(tx_ids,tx_id);
+  END LOOP;
+  tx_changes:='[]'::jsonb;
+  BEGIN
+   FOR tx_member IN SELECT value FROM jsonb_array_elements(c->'commands') LOOP
+    tx_result:=todo_v3.push(actor,jsonb_set(op,'{command}',tx_member),true);
+    IF tx_result->>'status'<>'accepted' THEN
+     status:=tx_result->>'status';reason:=tx_result->>'reason';
+     RAISE EXCEPTION 'transaction rejected' USING ERRCODE='PZ001';
+    END IF;
+    IF (tx_member->>'id')::uuid=target THEN entity_revision:=(tx_result->>'entityRevision')::bigint;END IF;
+    IF tx_result->'change' IS DISTINCT FROM 'null'::jsonb THEN
+     IF tx_result->'change'->>'id' IS DISTINCT FROM tx_member->>'id' THEN RAISE EXCEPTION 'unexpected transaction target';END IF;
+     tx_changes:=tx_changes||jsonb_build_array(tx_result->'change');
+    END IF;
+   END LOOP;
+   IF jsonb_array_length(tx_changes)>0 THEN change:=tx_changes;END IF;
+  EXCEPTION WHEN SQLSTATE 'PZ001' THEN
+   -- Roll back every member; keep only the terminal outer receipt.
+   change:=NULL;entity_revision:=NULL;
+  END;
  ELSIF typ IN('calendar.create','calendar.edit','template.create','template.edit','template.instantiate','field.create','field.edit','field-value.create','field-value.edit','attachment.create','attachment.archive') THEN
   life:=todo_v3.extension_apply(w,c,now_at);
   status:=life->>'status';reason:=life->>'reason';entity_revision:=(life->>'revision')::bigint;change:=nullif(life->'change','null'::jsonb);
@@ -1008,7 +1037,7 @@ BEGIN
   END IF;
  ELSE RAISE EXCEPTION 'unsupported command' USING ERRCODE='22023';
  END IF;
- IF change IS NOT NULL THEN
+ IF change IS NOT NULL AND NOT internal_member THEN
   h:=h+1; UPDATE todo_v3.workspaces SET head=h WHERE id=w;
   INSERT INTO todo_v3.commits VALUES(w,h,CASE WHEN jsonb_typeof(change)='array' THEN change ELSE jsonb_build_array(change) END);
  END IF;
@@ -1016,6 +1045,7 @@ BEGIN
   IF entity_revision IS NULL THEN IF typ='list.create' THEN entity_revision:=l.revision;ELSE entity_revision:=r.revision;END IF;END IF;
  END IF;
  result:=jsonb_build_object('workspaceId',w,'deviceId',d,'generation',g::text,'operationId',o,'status',status,'cursor',h::text,'reason',reason,'entityRevision',entity_revision::text);
+ IF internal_member THEN RETURN result||jsonb_build_object('change',change);END IF;
  INSERT INTO todo_v3.receipts VALUES(w,o,d,g,op,result,undo_patch);
  RETURN result;
 END $$;

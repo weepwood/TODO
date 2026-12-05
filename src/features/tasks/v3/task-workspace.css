@@ -21,3 +21,5 @@
 .v3-workspace .v3-tag-options{display:flex;flex-wrap:wrap;gap:var(--space-2)}
 .v3-workspace .v3-tag-options label{justify-content:flex-start;min-height:28px}
 .v3-workspace .v3-actions>input{padding:var(--space-2);border:var(--control-border);border-radius:var(--radius-control);min-width:100px;flex:1}
+
+.v3-workspace .list-form{flex-wrap:wrap}.v3-workspace .list-form input{flex:1 1 100px;min-width:0}

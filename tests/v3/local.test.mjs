@@ -623,3 +623,44 @@ test('attachment GC validates whole page and retries deletion or acknowledgement
  removeFailure=false;assert.deepEqual(await collectRetiredAttachments(w,queue,objects),{examined:1,completed:0,failed:1});assert.equal(object,false);assert.equal(pending.length,1);
  ackFailure=false;assert.deepEqual(await collectRetiredAttachments(w,queue,objects),{examined:1,completed:1,failed:0});assert.equal(pending.length,0);
 });
+
+test('mixed transaction supports ordered references, atomic local commit and complete confirmation',()=>use(async(repo,store)=>{
+ const {transactionCommand}=await import('../../src/core/v3/contracts.ts');
+ const c=transactionCommand([{type:'list.create',id:id(10),name:'Project'},{type:'task.create',id:id(11),listId:id(10),title:'First',notes:'',priority:0},{type:'checklist.create',id:id(12),taskId:id(11),text:'Check',sortKey:'7fffffffffffffff'},{type:'reminder.create',id:id(13),taskId:id(11),when:{kind:'floating',dateTime:'2026-12-06T09:00'}}]);
+ const bad=transactionCommand([...c.commands,{type:'task.create',id:id(14),listId:id(99),title:'Missing',notes:'',priority:0}]);
+ await assert.rejects(repo.execute(op(1),bad,at),/list-not-found/);
+ assert.equal(await repo.find(id(10)),undefined);assert.equal((await repo.status()).pending.length,0);
+ store.failNext();await assert.rejects(repo.execute(op(1),c,at),/injected/);
+ assert.equal(await repo.find(id(10)),undefined);assert.equal((await repo.status()).pending.length,0);
+ const o=await repo.execute(op(1),c,at),predicted=await Promise.all(c.commands.map(x=>repo.find(x.id)));
+ assert.equal((await repo.status()).pending.length,1);assert.equal(predicted[2].taskId,id(11));
+ await assert.rejects(repo.execute(op(2),{type:'task.edit',id:id(11),baseRevision:'1',patch:{title:'locked'}},at),/batch participant locked/);
+ store.close();store.reopen();assert.deepEqual(await repo.nextPush(),o);assert.equal((await repo.find(id(11))).title,'First');
+ await repo.receiveReceipt(ack(o,'1','1'));
+ await assert.rejects(repo.receiveCommit({workspaceId:w,from:'0',to:'1',changes:predicted.slice(0,2)}),/incomplete batch confirmation/);
+ assert.equal((await repo.status()).cursor,'0');
+ await repo.receiveCommit({workspaceId:w,from:'0',to:'1',changes:predicted});
+ assert.equal((await repo.status()).pending.length,0);assert.equal((await repo.history())[0].operation.command.type,'transaction.apply');
+ await repo.execute(op(2),{type:'task.edit',id:id(11),baseRevision:'1',patch:{title:'unlocked'}},at);
+}));
+test('mixed transaction replay does not expose partial optimistic state after remote conflict',()=>use(async(repo,store)=>{
+ const {transactionCommand}=await import('../../src/core/v3/contracts.ts');
+ const c=transactionCommand([{type:'tag.create',id:id(10),name:'New tag'},{type:'task.edit',id:task.id,baseRevision:'1',patch:{title:'Mine'}}]);
+ const o=await repo.execute(op(1),c,at);
+ await repo.receiveCommit({workspaceId:w,from:'0',to:'1',changes:[{...task,title:'Theirs',revision:'2'}]});
+ assert.equal(await repo.find(id(10)),undefined);assert.equal((await repo.find(task.id)).title,'Theirs');assert.deepEqual(await repo.nextPush(),o);
+ await repo.receiveReceipt({...ack(o,'1','1'),status:'conflict',reason:'field-conflict',entityRevision:null});
+ store.close();store.reopen();assert.equal((await repo.status()).pending[0].receipt.status,'conflict');
+ await repo.discardRejected();assert.equal((await repo.conflicts())[0].operation.operationId,o.operationId);assert.equal(await repo.find(id(10)),undefined);
+ await repo.execute(op(2),{type:'tag.create',id:id(10),name:'Explicit retry'},at);
+}));
+test('transaction rejects nesting, duplicate targets, special commands and oversized bodies',async()=>{
+ const {transactionCommand}=await import('../../src/core/v3/contracts.ts');
+ const a={type:'tag.create',id:id(10),name:'Tag'},b={type:'task.create',id:id(11),listId:list.id,title:'First',notes:'',priority:0};
+ assert.throws(()=>transactionCommand([a]),/invalid transaction/);
+ assert.throws(()=>transactionCommand([a,a]),/duplicate transaction target/);
+ assert.throws(()=>transactionCommand([a,transactionCommand([a,b])]),/unsupported transaction member/);
+ assert.throws(()=>transactionCommand([a,{type:'task.undoEdit',id:task.id,baseRevision:'1',originalOperationId:op(1),patch:{title:'x'}}]),/unsupported transaction member/);
+ assert.throws(()=>transactionCommand(Array.from({length:5},(_,i)=>({...b,id:id(i+20),notes:'x'.repeat(100000)}))),/budget/);
+ assert.throws(()=>transactionCommand(Array.from({length:51},(_,i)=>({...a,id:id(i+20)}))),/invalid transaction/);
+});

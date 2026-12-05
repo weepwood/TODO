@@ -171,6 +171,32 @@ async function commandContext(t:RecordTransaction,c:Command,space:WorkspaceId){
  }
  return {found,business,listMembers,balance:c.type==='reward.redeem'?await wallet(t):0};
 }
+// Plan against a transaction-local overlay. Nothing is written to the
+// durable projection until every member has succeeded, including on replay.
+async function planCommand(t:RecordTransaction,c:Command,space:WorkspaceId,at:string,device:DeviceId){
+ const leaf=async(tx:RecordTransaction,command:Command)=>{
+  const {found,business,balance,listMembers}=await commandContext(tx,command,space);
+  return {decision:decide(command,space,id=>found.get(id),at,device,k=>business.get(k),balance,listMembers),original:found.get(command.id)};
+ };
+ if(c.type!=='transaction.apply')return leaf(t,c);
+ const writes=new Map<string,string|undefined>(),rows:EntityRow[]=[];
+ const overlay:RecordTransaction={
+  async get(k){return writes.has(k)?writes.get(k):t.get(k)},
+  async put(k,v){writes.set(k,v)},
+  async remove(k){writes.set(k,undefined)},
+  async scan(){throw Error('unbounded transaction member')}
+ };
+ const original=await get<EntityRow>(t,key('view:',c.id));
+ for(const member of c.commands){
+  const {decision}=await leaf(overlay,member);
+  if(decision.status!=='accepted')return {decision,original};
+  for(const row of decision.rows){
+   if(row.id!==member.id)throw Error('unexpected transaction target');
+   await writeView(overlay,row);rows.push(row);
+  }
+ }
+ return {decision:{status:'accepted' as const,rows},original};
+}
 async function rebuild(t:RecordTransaction,identity:Identity,m:Meta,changed:EntityId[]=[]){
  const pending=await checkedPending(t,identity,m);
  // Only the affected entities are reconstructed, not the entire workspace.
@@ -197,8 +223,7 @@ async function rebuild(t:RecordTransaction,identity:Identity,m:Meta,changed:Enti
   }
   if(commandTargets(c).some(id=>unavailable.has(id))||c.type==='task.create'&&unavailable.has(c.listId)){for(const id of commandTargets(c))unavailable.add(id);continue}
   // Already committed but not yet confirmed: keep the original optimistic intent.
-  const {found,business,balance,listMembers}=await commandContext(t,c,identity.workspaceId);
-  const d=decide(c,identity.workspaceId,id=>found.get(id),p.at,identity.deviceId,k=>business.get(k),balance,listMembers);
+  const {decision:d}=await planCommand(t,c,identity.workspaceId,p.at,identity.deviceId);
   // Do not block a sent request merely because its corresponding frame arrived
   // before its receipt. Keep immutable operation available for idempotent retry.
   if(d.status!=='accepted'){for(const id of commandTargets(c))unavailable.add(id);continue}
@@ -270,11 +295,9 @@ export function createV3Repository(store:RecordStore,identity:Identity){
    const predecessor=await get<Tail>(t,key('tail:',command.id))??null;
    const operation:Operation={protocolVersion:1,...identity,operationId,predecessor,command:structuredClone(command)};
    validateOperation(operation);
-   const {found,business,balance,listMembers}=await commandContext(t,command,space);
-   const d=decide(command,space,id=>found.get(id),at,device,k=>business.get(k),balance,listMembers);
+   const {decision:d,original}=await planCommand(t,command,space,at,device);
    if(d.status!=='accepted')throw Error(d.reason);
    m.sequence=nextCounter(m.sequence,'cursor');m.pendingCount++;if(!Number.isSafeInteger(m.pendingCount))throw Error('outbox count exhausted');
-   const original=found.get(command.id);
    let beforeEdit:Partial<TaskFields>|null=null;
    if(command.type==='task.edit'&&original?.kind==='task'){
     const changed=Object.keys(command.patch).filter(k=>original[k as keyof TaskFields]!==command.patch[k as keyof TaskFields]);
@@ -283,7 +306,7 @@ export function createV3Repository(store:RecordStore,identity:Identity){
    const p:Pending={operation,at,receipt:null,blocked:null,predicted:d.rows.map(({id,kind,revision})=>({id,kind,revision})),beforeEdit};
    for(const row of d.rows)await put(t,predictionKey(operationId,row.id),row);
    await put(t,key('outbox:',m.sequence.padStart(19,'0')),p);
-   const projected=d.rows.find(r=>r.id===command.id)??found.get(command.id);
+   const projected=d.rows.find(r=>r.id===command.id)??original;
    if(!projected)throw Error('missing projected entity');
    await put(t,key('tail:',command.id),{operationId,entityRevision:projected.revision});
    if(multiEntityCommand(command))for(const id of commandTargets(command))await put(t,key('batch-lock:',id),operationId);

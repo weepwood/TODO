@@ -119,7 +119,7 @@ export function V3TaskWorkspace({app}:{app:V3Application}){
  const [query,setQuery]=useState<TaskPageQuery|null>(null),[tokens,setTokens]=useState<(TaskPageToken|null)[]>([null]);
  const [catalogAnchors,setCatalogAnchors]=useState<(EntityId|undefined)[]>([undefined]);
  const [snapshot,setSnapshot]=useState<Workspace|null>(null),[selected,setSelected]=useState<EntityId|null>(null),[detail,setDetail]=useState<Detail|null>(null),[checklistAfter,setChecklistAfter]=useState<EntityId>();
- const [version,refresh]=useState(0),[reading,setReading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[readError,setReadError]=useState(''),[notice,setNotice]=useState(''),[title,setTitle]=useState(''),[listName,setListName]=useState('');
+ const [version,refresh]=useState(0),[reading,setReading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[readError,setReadError]=useState(''),[notice,setNotice]=useState(''),[title,setTitle]=useState(''),[listName,setListName]=useState(''),[firstTask,setFirstTask]=useState('');
  const [historyOpen,setHistoryOpen]=useState(false),[history,setHistory]=useState<HistoryRows>([]),[historyAfter,setHistoryAfter]=useState<Cursor>();
  const [conflictOpen,setConflictOpen]=useState(false),[conflicts,setConflicts]=useState<Awaited<ReturnType<V3Application['conflicts']>>>([]);
  const [mobileNav,setMobileNav]=useState(false),[module,setModule]=useState<ModuleKind|null>(null);
@@ -167,7 +167,11 @@ export function V3TaskWorkspace({app}:{app:V3Application}){
  const choose=(q:TaskPageQuery)=>{setModule(null);setChecked([]);setReorder(null);setQuery(q);setTokens([null]);setSnapshot(null);setMobileNav(false)};
  const open=(id:EntityId,approved=false)=>{if(id===selected||gate.current&&!approved)return;if(!approved&&!permitDiscard())return;setSelected(id);setDetailUnavailable(false);setChecklistAfter(undefined);setDetail(null)};
  const addTask=(e:FormEvent)=>{e.preventDefault();const list=snapshot?.selectedList;if(!list||!snapshot||!title.trim()||!permitDiscard())return;const id=newEntityId();void run(()=>app.executeFromView({type:'task.create',id,listId:list.id,title:title.trim(),notes:'',priority:0},snapshot.viewVersion),()=>{setTitle('');setTokens([null]);open(id,true);setNotice('任务已保存到本机')})};
- const addList=(e:FormEvent)=>{e.preventDefault();if(!listName.trim())return;const id=newEntityId();void run(()=>app.execute({type:'list.create',id,name:listName.trim()}),()=>{setListName('');choose({kind:'list',listId:id})})};
+ const addList=(e:FormEvent)=>{e.preventDefault();if(!listName.trim())return;const id=newEntityId();
+  const name=listName.trim(),initialTitle=firstTask.trim(),version=snapshot?.viewVersion;
+  if(initialTitle&&(!version||reading||!permitDiscard()))return;
+  const taskId=newEntityId();
+  void run(()=>initialTitle&&version?app.executeTransaction([{type:'list.create',id,name},{type:'task.create',id:taskId,listId:id,title:initialTitle,notes:'',priority:0}],version):app.execute({type:'list.create',id,name}),()=>{setListName('');setFirstTask('');choose({kind:'list',listId:id});if(initialTitle)open(taskId,true)})};
  const activePage=snapshot?.page?.status==='ok'?snapshot.page:null;
  const selectedRows=activePage?.rows.filter(r=>checked.includes(r.id))??[];
  const heading=snapshot?.query?.kind==='browse'?(views.find(([v])=>v===(snapshot.query as BrowseQuery).view)?.[1]??'搜索'):snapshot?.selectedList?.name??'任务';
@@ -194,7 +198,7 @@ export function V3TaskWorkspace({app}:{app:V3Application}){
    <div className="section-label">清单</div>
    {snapshot?.lists.map(l=><button key={l.id} className={'nav-row '+(snapshot.selectedList?.id===l.id?'active':'')} aria-pressed={snapshot.selectedList?.id===l.id} onClick={()=>{setSearch('');setPriority(null);choose({kind:'list',listId:l.id})}}><List size={16}/><span>{l.name}</span></button>)}
    <div className="v3-actions">{catalogAnchors.length>1&&<Button disabled={busy} onClick={()=>setCatalogAnchors(a=>a.slice(0,-1))}>上页清单</Button>}{snapshot?.nextList&&<Button disabled={busy} onClick={()=>setCatalogAnchors(a=>[...a,snapshot.nextList!])}>下页清单</Button>}</div>
-   <form className="list-form" onSubmit={addList}><input aria-label="新清单名称" value={listName} maxLength={200} disabled={busy} placeholder="新清单" onChange={e=>setListName(e.target.value)}/><button className="icon-button" type="submit" aria-label="创建清单" disabled={busy||!listName.trim()}><Plus size={17}/></button></form>
+   <form className="list-form" onSubmit={addList}><input aria-label="新清单名称" value={listName} maxLength={200} disabled={busy} placeholder="新清单" onChange={e=>setListName(e.target.value)}/><input aria-label="清单首个任务（可选）" value={firstTask} maxLength={1000} disabled={busy} placeholder="首个任务（可选）" onChange={e=>setFirstTask(e.target.value)}/><button className="icon-button" type="submit" aria-label="创建清单" disabled={busy||!listName.trim()||!!firstTask.trim()&&(!snapshot||reading)}><Plus size={17}/></button></form>
    <button className={'nav-row '+(trash?'active':'')} aria-pressed={!!trash} onClick={()=>choose({kind:'trash'})}><Trash2 size={16}/><span>回收站</span></button>
    <button className="nav-row" aria-pressed={historyOpen} onClick={()=>{setHistoryOpen(v=>!v);setHistoryAfter(undefined)}}><History size={16}/><span>操作历史</span></button>
    <button className="nav-row" aria-pressed={conflictOpen} onClick={()=>setConflictOpen(v=>!v)}><span>冲突记录</span></button>

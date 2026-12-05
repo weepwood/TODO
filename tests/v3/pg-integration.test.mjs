@@ -816,6 +816,21 @@ test('real PostgreSQL, HTTP transport and five persistent SQLite devices converg
     page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'关闭详情',exact:true}).click();
     await page.getByLabel('任务标题').waitFor({state:'detached'});
     console.log('V3_REACT_RETIREMENT_DRAFT_OK '+engine.name());
+    offline=true;
+    await page.getByLabel('新清单名称').fill('Atomic UI project');
+    await page.getByLabel('清单首个任务（可选）').fill('Atomic UI first');
+    await page.getByRole('button',{name:'创建清单',exact:true}).click();
+    await page.locator('.task-body').filter({hasText:'Atomic UI first'}).waitFor();
+    assert.equal(await page.getByLabel('任务标题').inputValue(),'Atomic UI first');
+    await page.waitForFunction(()=>document.querySelector('footer')?.textContent.includes('待同步 1 项'));
+    await page.evaluate(()=>window.ui.close());await init(page);await mount(page);
+    await page.getByRole('button',{name:'Atomic UI project',exact:true}).click();
+    await page.locator('.task-body').filter({hasText:'Atomic UI first'}).waitFor();
+    offline=false;await syncUi();
+    const mixed=(await remote.bootstrap()).rows;
+    const mixedProject=mixed.find(r=>r.kind==='list'&&r.name==='Atomic UI project');
+    assert.equal(mixed.find(r=>r.kind==='task'&&r.title==='Atomic UI first').listId,mixedProject.id);
+    console.log('V3_REACT_MIXED_TRANSACTION_OK '+engine.name());
     // Once the first application closes, another tab can acquire its lease.
     await page.evaluate(()=>window.ui.close());const replacement=await context.newPage();await init(replacement);await mount(replacement);
     await replacement.getByRole('button',{name:'UI Project',exact:true}).waitFor();
@@ -1084,6 +1099,64 @@ test('real PostgreSQL, HTTP transport and five persistent SQLite devices converg
     assert.equal(sql('SELECT count(*) FROM todo_v3.attachment_uploads WHERE workspace_id='+q(space)),'0');
     console.log('V3_CHILD_RETIREMENT_ATTACHMENT_GC_OK');
    }finally{local.destroy()}
+  }
+  // Generic mixed transactions, using the same existing public push route.
+  {
+   const space='10000000-0000-4000-8000-000000000097',a=ident(106,space),b=ident(107,space);
+   for(const s of [a,b])await handshakeV3(url,{protocolVersion:1,workspaceId:space,deviceId:s.deviceId,createWorkspace:true},async()=>'one');
+   const t=createV3Transport(url,a,async()=>'one'),remote=createV3Transport(url,b,async()=>'one');
+   const ls=id(13001),task=id(13002),check=id(13003),habit=id(13004),checkin=id(13005);
+   const members=[{type:'list.create',id:ls,name:'Atomic project'},{type:'task.create',id:task,listId:ls,title:'Atomic task',notes:'',priority:0},{type:'checklist.create',id:check,taskId:task,text:'Check',sortKey:'7fffffffffffffff'},{type:'habit.create',id:habit,name:'Habit',mode:'binary',target:1,unit:''},{type:'habit.checkin',id:checkin,habitId:habit,day:'2026-12-06',amount:1}];
+   const command={type:'transaction.apply',id:ls,commands:members};
+   const request=(n,command,scope=a)=>({protocolVersion:1,...scope,operationId:op(n),predecessor:null,command});
+   const store=sqliteFixture(),repo=createV3Repository(store,a);
+   try{
+    await repo.bootstrap(await t.bootstrap());
+    const initialHead=(await t.bootstrap()).cursor,staged=await repo.execute(op(13001),command,iso);
+    // Failed member after preceding successful SQL writes must roll back every
+    // entity, the operation receipt and the head (transient failure).
+    sql("CREATE FUNCTION todo_v3.fail_mixed_fixture() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected mixed failure'; END $$; CREATE TRIGGER fail_mixed_fixture BEFORE INSERT ON todo_v3.checkins FOR EACH ROW EXECUTE FUNCTION todo_v3.fail_mixed_fixture()");
+    await assert.rejects(t.push(staged),/503/);
+    assert.equal((await t.bootstrap()).cursor,initialHead);
+    assert.equal((await t.bootstrap()).rows.some(r=>r.id===ls),false);
+    assert.equal(sql('SELECT count(*) FROM todo_v3.receipts WHERE workspace_id='+q(space)),'0');
+    sql('DROP TRIGGER fail_mixed_fixture ON todo_v3.checkins; DROP FUNCTION todo_v3.fail_mixed_fixture()');
+    // Lost reply: server committed exactly once, local persisted outbox retries.
+    const receipt=await t.push(staged);
+    assert.equal(receipt.status,'accepted');assert.equal(BigInt(receipt.cursor),BigInt(initialHead)+1n);
+    assert.deepEqual(await t.push(staged),receipt);
+    const page=await t.pull(initialHead,1);
+    assert.equal(page.commits.length,1);assert.equal(page.commits[0].changes.length,5);
+    assert.equal(sql('SELECT count(*) FROM todo_v3.receipts WHERE workspace_id='+q(space)),'1');
+    await assert.rejects(t.push({...staged,command:{...command,commands:[{...members[0],name:'Changed'},...members.slice(1)]}}),e=>e.status===400);
+    store.close();store.reopen();await createSyncEngine(repo,t).sync();
+    assert.equal((await repo.status()).pending.length,0);
+    assert.deepEqual(sorted(await repo.list()),sorted((await t.bootstrap()).rows));
+    // Remote conflict late in the batch must persist exactly one terminal
+    // receipt while rolling back earlier writes.
+    const tag=id(13006),bad={type:'transaction.apply',id:tag,commands:[{type:'tag.create',id:tag,name:'Rollback'},{type:'task.edit',id:task,baseRevision:'1',patch:{title:'Mine'}}]};
+    const pending=await repo.execute(op(13002),bad,iso);
+    assert.equal((await remote.push(request(13003,{type:'task.edit',id:task,baseRevision:'1',patch:{title:'Theirs'}},b))).status,'accepted');
+    const head=(await t.bootstrap()).cursor;
+    const rejected=await t.push(pending);assert.equal(rejected.status,'conflict');assert.equal(rejected.cursor,head);
+    assert.equal((await t.bootstrap()).rows.some(r=>r.id===tag),false);
+    assert.equal((await t.bootstrap()).cursor,head);assert.deepEqual(await t.push(pending),rejected);
+    await createSyncEngine(repo,t).sync();assert.equal((await repo.status()).pending[0].receipt.status,'conflict');
+    await repo.discardRejected();assert.equal((await repo.conflicts())[0].operation.operationId,pending.operationId);
+    // All-no-op mixed transaction records a receipt without allocating a frame.
+    const noop=request(13004,{type:'transaction.apply',id:ls,commands:[{type:'catalog.rename',id:ls,baseRevision:'1',name:'Atomic project'},{type:'task.edit',id:task,baseRevision:'2',patch:{title:'Theirs'}}]});
+    assert.equal((await t.push(noop)).cursor,head);assert.equal((await t.bootstrap()).cursor,head);
+    // Malformed/nested payload fails closed at HTTP and database boundaries.
+    const malformed=request(13005,{type:'transaction.apply',id:ls,commands:[members[0],members[0]]});
+    assert.throws(()=>t.push(malformed),/duplicate transaction target/);
+    const raw=await fetch(url.href+'/push',{method:'POST',headers:{authorization:'Bearer one','content-type':'application/json'},body:JSON.stringify(malformed)});
+    assert.equal(raw.status,400);
+    assert.throws(()=>sql('SELECT todo_v3.push('+q(user(1))+','+q(JSON.stringify(malformed))+'::jsonb)',true),/invalid transaction member/);
+    assert.equal((await t.bootstrap()).cursor,head);
+    const unauthorized=createV3Transport(url,a,async()=>'two');
+    await assert.rejects(unauthorized.push(request(13006,command)),/403/);
+    console.log('V3_MIXED_TRANSACTION_OK');
+   }finally{store.destroy()}
   }
   console.log('V3_PG_FIVE_DEVICE_OK cursor='+final.cursor+' rows='+final.rows.length);
  }finally{for(const b of browsers)await b.browser.close();for(const s of stores)s.destroy();await new Promise(r=>http.close(r))}

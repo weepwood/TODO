@@ -8,8 +8,8 @@ import type {BusinessLookup} from './life-domain.ts';
 export type Decision={status:'accepted';rows:EntityRow[]}|{status:'conflict'|'rejected';reason:string};
 export type Lookup=(id:EntityId)=>EntityRow|undefined;
 const links=(r:TaskRow)=>[...(r.parentId?[r.parentId]:[]),...r.dependsOn];
-export const commandTargets=(c:Command)=>c.type==='list.reorder'?[c.id,...c.members.map(m=>m.id)]:c.type==='task.completeBatch'?[c.id,...c.others.map(m=>m.id)]:c.type==='series.advance'&&c.nextId?[c.id,c.nextId]:[c.id];
-export const multiEntityCommand=(c:Command)=>c.type==='task.completeBatch'||c.type==='series.advance'||c.type==='list.reorder';
+export const commandTargets=(c:Command)=>c.type==='transaction.apply'?c.commands.map(m=>m.id):c.type==='list.reorder'?[c.id,...c.members.map(m=>m.id)]:c.type==='task.completeBatch'?[c.id,...c.others.map(m=>m.id)]:c.type==='series.advance'&&c.nextId?[c.id,c.nextId]:[c.id];
+export const multiEntityCommand=(c:Command)=>c.type==='transaction.apply'||c.type==='task.completeBatch'||c.type==='series.advance'||c.type==='list.reorder';
 /** Check references and both relation kinds together, including deleted rows.
  * Iterative traversal avoids call-stack overflow. Deleted targets remain
  * addressable; creating new links to a deleted task is prohibited separately.
@@ -48,7 +48,7 @@ export function relationshipError(row:EntityRow,lookup:Lookup,visited=new Set<En
  return null;
 }
 export function decide(command:Command,space:WorkspaceId,lookup:Lookup,at:string,device:DeviceId,business:BusinessLookup,balance:number,listMembers?:readonly EntityId[]):Decision{
- validateCommand(command);if(!instant(at))throw Error('invalid clock');
+ validateCommand(command);if(command.type==='transaction.apply')throw Error('transaction requires repository orchestration');if(!instant(at))throw Error('invalid clock');
  const c=command,row=lookup(c.id),one=counter('1','revision');
  const accepted=(...rows:EntityRow[]):Decision=>{for(const r of rows)validateRow(r,space);return {status:'accepted',rows}};
  const rejected=(reason:string):Decision=>({status:'rejected',reason});

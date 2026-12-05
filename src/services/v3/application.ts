@@ -1,5 +1,5 @@
-import {uuid} from '../../core/v3/contracts.ts';
-import type {Command,OperationId,Cursor} from '../../core/v3/contracts.ts';
+import {uuid,transactionCommand} from '../../core/v3/contracts.ts';
+import type {Command,OperationId,Cursor,TransactionMember} from '../../core/v3/contracts.ts';
 import type {RecordStore} from './record-store.ts';
 import type {Scope,Transport} from './transport.ts';
 import {createV3Repository} from './repository.ts';
@@ -25,6 +25,9 @@ export async function openV3Application(store:RecordStore,scope:Scope,transport:
   }),
   executeFromView:run(async(command:Command,viewVersion:Cursor,operationId:OperationId=uuid(crypto.randomUUID(),'operation'))=>{
    const result=await repository.execute(operationId,command,clock(),'application',viewVersion);notify();return result;
+  }),
+  executeTransaction:run(async(commands:TransactionMember[],viewVersion:Cursor,operationId:OperationId=uuid(crypto.randomUUID(),'operation'))=>{
+   const result=await repository.execute(operationId,transactionCommand(commands),clock(),'application',viewVersion);notify();return result;
   }),
   undoEdit:run(async(sequence:Cursor,operationId:OperationId=uuid(crypto.randomUUID(),'operation'))=>{
    const command=await repository.prepareUndoEdit(sequence);
