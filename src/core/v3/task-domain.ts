@@ -1,34 +1,130 @@
-import {counter,nextCounter,validateCommand,validateRow,instant} from './contracts.ts';
-import type {Command,EntityRow,EntityId,WorkspaceId} from './contracts.ts';
+import {counter,nextCounter,validateCommand,validateRow,instant,emptyOrganization,emptyTiming,canonical} from './contracts.ts';
+import type {Command,EntityRow,EntityId,WorkspaceId,TaskRow} from './contracts.ts';
 export type Decision={status:'accepted';rows:EntityRow[]}|{status:'conflict'|'rejected';reason:string};
 export type Lookup=(id:EntityId)=>EntityRow|undefined;
-// Pure command execution. Transaction and identity receipts belong to application layer.
+const links=(r:TaskRow)=>[...(r.parentId?[r.parentId]:[]),...r.dependsOn];
+export const commandTargets=(c:Command)=>c.type==='task.completeBatch'?[c.id,...c.others.map(m=>m.id)]:[c.id];
+/** Check references and both relation kinds together, including deleted rows.
+ * Iterative traversal avoids call-stack overflow. Deleted targets remain
+ * addressable; creating new links to a deleted task is prohibited separately.
+ */
+export function relationshipError(row:EntityRow,lookup:Lookup,visited=new Set<EntityId>()):string|null{
+ const kind=(id:EntityId,k:EntityRow['kind'])=>{const r=lookup(id);return r?.kind===k&&r.workspaceId===row.workspaceId};
+ if(row.kind==='list')return row.folderId&&!kind(row.folderId,'folder')?'folder-not-found':null;
+ if(row.kind==='section')return !kind(row.listId,'list')?'list-not-found':null;
+ if(row.kind==='checklist'||row.kind==='reminder')return !kind(row.taskId,'task')?'task-not-found':null;
+ if(row.kind!=='task')return null;
+ if(!kind(row.listId,'list'))return 'list-not-found';
+ if(row.sectionId){const section=lookup(row.sectionId);if(section?.kind!=='section'||section.listId!==row.listId||section.workspaceId!==row.workspaceId)return 'section-not-found'}
+ if(row.tagIds.some(id=>!kind(id,'tag')))return 'tag-not-found';
+ const active=new Set<EntityId>();
+ const stack:[TaskRow,boolean][]=[[row,false]];
+ while(stack.length){
+  const [r,exit]=stack.pop()!;
+  if(exit){active.delete(r.id);visited.add(r.id);continue}
+  if(active.has(r.id))return 'relationship-cycle';
+  if(visited.has(r.id))continue;
+  active.add(r.id);stack.push([r,true]);
+  for(const id of links(r)){
+   const target=id===row.id?row:lookup(id);
+   if(target?.kind!=='task'||target.workspaceId!==row.workspaceId)return 'task-link-not-found';
+   stack.push([target,false]);
+  }
+ }
+ return null;
+}
 export function decide(command:Command,space:WorkspaceId,lookup:Lookup,at:string):Decision{
  validateCommand(command);if(!instant(at))throw Error('invalid clock');
  const c=command,row=lookup(c.id),one=counter('1','revision');
  const accepted=(...rows:EntityRow[]):Decision=>{for(const r of rows)validateRow(r,space);return {status:'accepted',rows}};
  const rejected=(reason:string):Decision=>({status:'rejected',reason});
  const conflict=(reason:string):Decision=>({status:'conflict',reason});
- if(c.type==='list.create'||c.type==='task.create'){
+ const get=(id:EntityId)=>{const r=lookup(id);return r?.workspaceId===space?r:undefined};
+ const next=(r:TaskRow)=>({...r,updatedAt:at<r.updatedAt?r.updatedAt:at,revision:nextCounter(r.revision,'revision')});
+ const base={id:c.id,workspaceId:space,revision:one};
+ const dependenciesDone=(r:TaskRow,completing=new Set<EntityId>())=>r.dependsOn.every(id=>{const d=get(id);return d?.kind==='task'&&(d.status==='completed'||completing.has(id)&&d.status==='pending')});
+ switch(c.type){
+ case 'folder.create':case 'tag.create':case 'list.create':case 'section.create':case 'checklist.create':case 'reminder.create':case 'task.create':{
   if(row)return conflict('identity-reserved');
-  if(c.type==='list.create')return accepted({kind:'list',id:c.id,workspaceId:space,revision:one,name:c.name});
-  const list=lookup(c.listId);if(!list||list.kind!=='list'||list.workspaceId!==space)return rejected('list-not-found');
-  return accepted({kind:'task',id:c.id,workspaceId:space,revision:one,listId:c.listId,title:c.title,notes:c.notes,priority:c.priority,status:'pending',completedAt:null,deletedAt:null,createdAt:at,updatedAt:at});
+  if(c.type==='folder.create'||c.type==='tag.create')return accepted({...base,kind:c.type==='folder.create'?'folder':'tag',name:c.name});
+  if(c.type==='list.create')return accepted({...base,kind:'list',name:c.name,folderId:null});
+  if(c.type==='reminder.create'){
+   const t=get(c.taskId);if(t?.kind!=='task'||t.status==='deleted')return rejected('task-not-active');
+   return accepted({...base,kind:'reminder',taskId:c.taskId,when:c.when,enabled:true});
+  }
+  if(c.type==='checklist.create'){
+   const t=get(c.taskId);if(t?.kind!=='task'||t.status==='deleted')return rejected('task-not-active');
+   return accepted({...base,kind:'checklist',taskId:c.taskId,text:c.text,sortKey:c.sortKey,done:false});
+  }
+  if(c.type==='section.create'||c.type==='task.create'){
+   if(get(c.listId)?.kind!=='list')return rejected('list-not-found');
+   if(c.type==='section.create')return accepted({...base,kind:'section',listId:c.listId,name:c.name});
+   return accepted({...base,kind:'task',...emptyOrganization(c.listId),...emptyTiming,title:c.title,notes:c.notes,priority:c.priority,status:'pending',completedAt:null,deletedAt:null,createdAt:at,updatedAt:at});
+  }
+  return rejected('unsupported command');
+ }
+ case 'catalog.rename':case 'list.organize':case 'checklist.edit':case 'reminder.edit':{
+  if(!row||row.workspaceId!==space)return rejected('entity-not-found');
+  if(row.revision!==c.baseRevision)return conflict('revision-conflict');
+  const revision=nextCounter(row.revision,'revision');
+  if(c.type==='catalog.rename'){
+   if(row.kind==='task'||row.kind==='checklist'||row.kind==='reminder')return rejected('invalid catalog');
+   return row.name===c.name?accepted():accepted({...row,name:c.name,revision});
+  }
+  if(c.type==='list.organize'){
+   if(row.kind!=='list')return rejected('list-not-found');
+   if(c.folderId&&get(c.folderId)?.kind!=='folder')return rejected('folder-not-found');
+   return row.folderId===c.folderId?accepted():accepted({...row,folderId:c.folderId,revision});
+  }
+  if(c.type==='reminder.edit'){
+   if(row.kind!=='reminder')return rejected('reminder-not-found');
+   const t=get(row.taskId);if(t?.kind!=='task'||t.status==='deleted')return rejected('task-not-active');
+   return canonical(row.when)===canonical(c.when)&&row.enabled===c.enabled?accepted():accepted({...row,when:c.when,enabled:c.enabled,revision});
+  }
+  if(row.kind!=='checklist')return rejected('checklist-not-found');
+  const t=get(row.taskId);if(t?.kind!=='task'||t.status==='deleted')return rejected('task-not-active');
+  return row.text===c.text&&row.done===c.done&&row.sortKey===c.sortKey?accepted():accepted({...row,text:c.text,done:c.done,sortKey:c.sortKey,revision});
+ }
+ case 'task.completeBatch':{
+  const members=[{id:c.id,baseRevision:c.baseRevision},...c.others],completing=new Set(members.map(m=>m.id)),rows:TaskRow[]=[];
+  for(const member of members){
+   const r=get(member.id);if(r?.kind!=='task')return rejected('task-not-found');
+   if(r.revision!==member.baseRevision)return conflict('revision-conflict');
+   if(r.status!=='pending')return conflict('lifecycle-conflict');
+   if(!dependenciesDone(r,completing))return rejected('dependency-blocked');
+   const n=next(r);n.status='completed';n.completedAt=n.updatedAt;rows.push(n);
+  }
+  return accepted(...rows);
+ }
  }
  if(!row||row.kind!=='task'||row.workspaceId!==space)return rejected('task-not-found');
  if(row.revision!==c.baseRevision)return conflict('revision-conflict');
- if(c.type==='task.edit'&&row.status!=='pending'&&row.status!=='completed')return conflict('lifecycle-conflict');
- if(c.type==='task.complete'&&row.status==='completed')return accepted();
- if(c.type==='task.delete'&&row.status==='deleted')return accepted();
- if(c.type==='task.complete'&&row.status!=='pending'||c.type==='task.restore'&&row.status!=='deleted')return conflict('lifecycle-conflict');
- const next={...row,updatedAt:at<row.updatedAt?row.updatedAt:at};
+ if((c.type==='task.edit'||c.type==='task.organize'||c.type==='task.schedule')&&row.status==='deleted')return conflict('lifecycle-conflict');
+ if(c.type==='task.complete'&&row.status==='completed'||c.type==='task.delete'&&row.status==='deleted'||c.type==='task.reopen'&&row.status==='pending')return accepted();
+ if(c.type==='task.complete'&&row.status!=='pending'||c.type==='task.reopen'&&row.status!=='completed'||c.type==='task.restore'&&row.status!=='deleted')return conflict('lifecycle-conflict');
+ const n=next(row);
  switch(c.type){
  case 'task.edit':
   if(Object.entries(c.patch).every(([k,v])=>row[k as keyof typeof row]===v))return accepted();
-  Object.assign(next,c.patch);break;
- case 'task.complete':next.status='completed';next.completedAt=next.updatedAt;break;
- case 'task.delete':next.status='deleted';next.deletedAt=next.updatedAt;break;
- case 'task.restore':next.status=row.completedAt?'completed':'pending';next.deletedAt=null;break;
+  Object.assign(n,c.patch);break;
+ case 'task.schedule':{
+  const fields={start:c.start,deadline:c.deadline,durationMinutes:c.durationMinutes};
+  if(Object.entries(fields).every(([k,v])=>canonical(row[k as keyof TaskRow])===canonical(v)))return accepted();
+  Object.assign(n,fields);break;
  }
- next.revision=nextCounter(row.revision,'revision');return accepted(next);
+ case 'task.organize':{
+  const {listId,sectionId,parentId,tagIds,dependsOn,sortKey}=c;
+  for(const id of [...(parentId?[parentId]:[]),...dependsOn]){
+   const target=get(id);if(target?.kind!=='task'||target.status==='deleted')return rejected('task-link-not-active');
+  }
+  const fields={listId,sectionId,parentId,tagIds:[...tagIds].sort(),dependsOn:[...dependsOn].sort(),sortKey};
+  if(Object.entries(fields).every(([k,v])=>canonical(row[k as keyof TaskRow])===canonical(v)))return accepted();
+  Object.assign(n,fields);const issue=relationshipError(n,get);if(issue)return rejected(issue);break;
+ }
+ case 'task.complete':if(!dependenciesDone(row))return rejected('dependency-blocked');n.status='completed';n.completedAt=n.updatedAt;break;
+ case 'task.reopen':n.status='pending';n.completedAt=null;break;
+ case 'task.delete':n.status='deleted';n.deletedAt=n.updatedAt;break;
+ case 'task.restore':n.status=row.completedAt?'completed':'pending';n.deletedAt=null;break;
+ }
+ return accepted(n);
 }

@@ -13,7 +13,7 @@ export async function openV3Application(store:RecordStore,scope:Scope,transport:
  const listeners=new Set<()=>void>();
  const notify=()=>{for(const listener of listeners){try{listener()}catch{/* observer failures cannot reverse a committed write */}}};
  return {
-  find:repository.find,listTasks:repository.listTasks,status:repository.status,conflicts:repository.conflicts,
+  find:repository.find,listTasks:repository.listTasks,listCatalog:repository.listCatalog,listChildren:repository.listChildren,status:repository.status,conflicts:repository.conflicts,
   async execute(command:Command,operationId:OperationId=uuid(crypto.randomUUID(),'operation')){
    const result=await repository.execute(operationId,command,clock());notify();return result;
   },

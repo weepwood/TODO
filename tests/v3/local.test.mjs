@@ -1,14 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {counter,nextCounter,validateCommand,validateRow,canonical} from '../../src/core/v3/contracts.ts';
+import {validateTemporal} from '../../src/core/v3/temporal.ts';
 import {createV3Repository} from '../../src/services/v3/repository.ts';
 import {openV3Application} from '../../src/services/v3/application.ts';
 import {sqliteFixture} from './sqlite-fixture.mjs';
 const w='10000000-0000-4000-8000-000000000001',d='20000000-0000-4000-8000-000000000001';
 const id=n=>'30000000-0000-4000-8000-'+String(n).padStart(12,'0'),op=n=>'40000000-0000-4000-8000-'+String(n).padStart(12,'0'),at='2026-12-05T00:00:00.000Z';
 const scope={workspaceId:w,deviceId:d,generation:'1'};
-const list={kind:'list',id:id(1),workspaceId:w,revision:'1',name:'Inbox'};
-const task={kind:'task',id:id(2),workspaceId:w,listId:id(1),revision:'1',title:'Task',notes:'',priority:0,status:'pending',completedAt:null,deletedAt:null,createdAt:at,updatedAt:at};
+const list={kind:'list',id:id(1),workspaceId:w,revision:'1',name:'Inbox',folderId:null};
+const task={kind:'task',id:id(2),workspaceId:w,listId:id(1),revision:'1',sectionId:null,parentId:null,tagIds:[],dependsOn:[],sortKey:'7fffffffffffffff',start:null,deadline:null,durationMinutes:30,title:'Task',notes:'',priority:0,status:'pending',completedAt:null,deletedAt:null,createdAt:at,updatedAt:at};
 const initial={workspaceId:w,cursor:'0',rows:[list,task]};
 const ack=(request,cursor,entityRevision)=>({workspaceId:w,deviceId:d,generation:'1',operationId:request.operationId,status:'accepted',cursor,reason:null,entityRevision});
 const use=async fn=>{const store=sqliteFixture();try{const repo=createV3Repository(store,scope);await repo.bootstrap(initial);await fn(repo,store)}finally{store.destroy()}};
@@ -66,5 +67,52 @@ test('missing header fails closed instead of initializing over orphaned operatio
   await store.transact(canonical([w,d,'1']),'readwrite',tx=>tx.put('identity:'+op(1),'true'));
   await assert.rejects(repo.isInitialized(),/incomplete local workspace/);
   await assert.rejects(repo.bootstrap(initial),/incomplete local workspace/);
+ }finally{store.destroy()}
+});
+
+test('civil/floating/zoned/instant preserve distinct semantics and reject DST gaps',()=>{
+ const a={kind:'zoned',dateTime:'2026-11-01T01:30',timeZone:'America/New_York',timestamp:'2026-11-01T05:30:00.000Z'};
+ const b={...a,timestamp:'2026-11-01T06:30:00.000Z'};
+ validateTemporal(a);validateTemporal(b);
+ assert.throws(()=>validateTemporal({...a,dateTime:'2026-03-08T02:30',timestamp:'2026-03-08T07:30:00.000Z'}),/match/);
+ assert.throws(()=>validateTemporal({kind:'date',date:'2026-02-29'}));
+ assert.throws(()=>validateTemporal({kind:'floating',dateTime:'2026-12-05T24:00'}));
+ validateTemporal({kind:'date',date:'2024-02-29'});validateTemporal({kind:'floating',dateTime:'2026-12-05T09:00'});validateTemporal({kind:'instant',timestamp:'2026-12-05T00:00:00.000Z'});
+});
+test('organization uses scoped catalog, blocks combined parent/dependency cycles and preserves rank order',()=>use(async repo=>{
+ const create=(n,command)=>repo.execute(op(n),command,at);
+ await create(3,{type:'folder.create',id:id(3),name:'Folder'});
+ await create(4,{type:'list.organize',id:id(1),baseRevision:'1',folderId:id(3)});
+ await create(5,{type:'tag.create',id:id(5),name:'Tag'});
+ await create(6,{type:'section.create',id:id(6),listId:id(1),name:'Section'});
+ await create(7,{type:'task.create',id:id(7),listId:id(1),title:'Other',notes:'',priority:0});
+ const organize=(target,revision,patch)=>({type:'task.organize',id:target,baseRevision:revision,listId:id(1),sectionId:id(6),parentId:null,tagIds:[id(5)],dependsOn:[],sortKey:'1000000000000000',...patch});
+ await create(8,organize(id(7),'1',{parentId:id(2)}));
+ await assert.rejects(create(9,organize(id(2),'1',{dependsOn:[id(7)]})),/relationship-cycle/);
+ assert.deepEqual((await repo.listTasks(id(1),2)).map(r=>r.id),[id(7),id(2)]);
+ assert.deepEqual((await repo.listCatalog('folder')).map(r=>r.id),[id(3)]);
+ await create(10,{type:'checklist.create',id:id(10),taskId:id(7),text:'one',sortKey:'1000000000000000'});
+ await create(11,{type:'reminder.create',id:id(11),taskId:id(7),when:{kind:'floating',dateTime:'2026-12-05T09:00'}});
+ assert.equal((await repo.listChildren(id(7),'checklist'))[0].text,'one');
+ assert.equal((await repo.listChildren(id(7),'reminder'))[0].enabled,true);
+}));
+test('atomic batch locks all participants, persists after reopen, and rejects partial confirmation',async()=>{
+ const store=sqliteFixture();try{
+  const repo=createV3Repository(store,scope),second={...task,id:id(3),title:'Second'};
+  await repo.bootstrap({...initial,rows:[list,task,second]});
+  const command={type:'task.completeBatch',id:id(2),baseRevision:'1',others:[{id:id(3),baseRevision:'1'}]};
+  store.failNext();await assert.rejects(repo.execute(op(1),command,at),/injected/);
+  assert.equal((await repo.find(id(2))).status,'pending');assert.equal((await repo.find(id(3))).status,'pending');
+  const request=await repo.execute(op(1),command,at);store.close();store.reopen();
+  assert.deepEqual(await repo.nextPush(),request);
+  await assert.rejects(repo.execute(op(2),{type:'task.edit',id:id(3),baseRevision:'2',patch:{notes:'late'}},at),/batch participant locked/);
+  await repo.receiveReceipt(ack(request,'1','2'));
+  const completed=r=>({...r,status:'completed',completedAt:at,revision:'2'});
+  await assert.rejects(repo.receiveCommit({workspaceId:w,from:'0',to:'1',changes:[completed(task)]}),/incomplete batch confirmation/);
+  assert.equal((await repo.status()).cursor,'0');
+  await repo.receiveCommit({workspaceId:w,from:'0',to:'1',changes:[completed(task),completed(second)]});
+  assert.equal((await repo.status()).pending.length,0);
+  await repo.execute(op(2),{type:'task.reopen',id:id(3),baseRevision:'2'},at);
+  assert.equal((await repo.find(id(3))).status,'pending');
  }finally{store.destroy()}
 });

@@ -98,6 +98,72 @@ test('real PostgreSQL, HTTP transport and five persistent SQLite devices converg
   assert.equal((await repos[1].find(id(2))).title,'disjoint title');assert.equal((await repos[1].find(id(2))).notes,'remote notes');
   await repos[1].discardRejected();for(let i=0;i<5;i++)await engines[i].sync();
   let final=await transports[0].bootstrap();for(const r of repos)assert.deepEqual(sorted(await r.list()),sorted(final.rows));
+  // Real V3 catalog, normalized relations and whole multi-entity commits.
+  const stage=async(n,command)=>{const request=await repos[0].execute(op(n),command,iso);await engines[0].sync();return request};
+  await stage(200,{type:'folder.create',id:id(200),name:'Projects'});
+  await stage(201,{type:'list.organize',id:id(1),baseRevision:'1',folderId:id(200)});
+  await stage(202,{type:'tag.create',id:id(202),name:'Focus'});
+  await stage(203,{type:'section.create',id:id(203),listId:id(1),name:'Today'});
+  await stage(204,{type:'catalog.rename',id:id(203),baseRevision:'1',name:'Next'});
+  await stage(205,{type:'checklist.create',id:id(205),taskId:id(10),text:'First step',sortKey:'4000000000000000'});
+  await stage(206,{type:'checklist.edit',id:id(205),baseRevision:'1',text:'First step',done:true,sortKey:'4000000000000000'});
+  const organize=(target,base,patch={})=>({type:'task.organize',id:target,baseRevision:base,listId:id(1),sectionId:id(203),parentId:null,tagIds:[id(202)],dependsOn:[],sortKey:'2000000000000000',...patch});
+  await stage(207,organize(id(10),'1',{parentId:id(11),dependsOn:[id(11)]}));
+  assert.equal((await repos[0].find(id(10))).parentId,id(11));
+  assert.deepEqual((await repos[0].listTasks(id(1),1)).map(t=>t.id),[id(10)]);
+  assert.equal(sql('SELECT count(*) FROM todo_v3.task_tags WHERE workspace_id='+q(w)),'1');
+  assert.equal(sql('SELECT count(*) FROM todo_v3.task_dependencies WHERE workspace_id='+q(w)),'1');
+  const direct=(n,c)=>transports[0].push({protocolVersion:1,...ident(1),operationId:op(n),predecessor:null,command:c});
+  const cycle=await direct(208,organize(id(11),'1',{dependsOn:[id(10)]}));
+  assert.equal(cycle.reason,'relationship-cycle');assert.deepEqual(await direct(208,organize(id(11),'1',{dependsOn:[id(10)]})),cycle);
+  const incomplete=await direct(209,{type:'task.complete',id:id(10),baseRevision:'2'});assert.equal(incomplete.reason,'dependency-blocked');
+  await stage(210,{type:'list.create',id:id(210),name:'Other'});
+  const badSection=await direct(211,organize(id(10),'2',{listId:id(210)}));assert.equal(badSection.reason,'section-not-found');
+  const badTag=await direct(212,organize(id(10),'2',{tagIds:[id(999)]}));assert.equal(badTag.reason,'tag-not-found');
+  assert.throws(()=>sql('UPDATE todo_v3.tasks SET list_id='+q(id(210))+' WHERE workspace_id='+q(w)+' AND id='+q(id(10))),/foreign key/);
+  assert.throws(()=>sql('INSERT INTO todo_v3.task_dependencies VALUES('+[other,id(10),id(11)].map(q).join(',')+')'),/foreign key/);
+  assert.throws(()=>sql('SET ROLE authenticated; SELECT * FROM todo_v3.task_dependencies'),/forbidden|permission denied/);
+  const badBatch=await direct(213,{type:'task.completeBatch',id:id(10),baseRevision:'2',others:[{id:id(11),baseRevision:'99'}]});assert.equal(badBatch.status,'conflict');
+  assert.equal((await transports[0].bootstrap()).rows.find(t=>t.id===id(10)).status,'pending');
+  const before=(await repos[0].status()).cursor;
+  const batch={type:'task.completeBatch',id:id(10),baseRevision:'2',others:[{id:id(11),baseRevision:'1'}]};
+  const request=await repos[0].execute(op(214),batch,iso);
+  assert.equal((await repos[0].find(id(11))).status,'completed');
+  await assert.rejects(repos[0].execute(op(215),{type:'task.edit',id:id(11),baseRevision:'2',patch:{title:'locked'}},iso),/batch participant locked/);
+  // A real database failure after row writes must roll back tasks, cursor,
+  // changes and receipts together; retry the exact immutable operation.
+  sql("CREATE FUNCTION todo_v3.inject_batch_failure() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected batch transaction failure'; END $$; CREATE TRIGGER inject_batch_failure AFTER UPDATE ON todo_v3.tasks FOR EACH ROW WHEN (NEW.id="+q(id(11))+"::uuid AND NEW.status='completed') EXECUTE FUNCTION todo_v3.inject_batch_failure()");
+  try{
+   await assert.rejects(transports[0].push(request),/503/);
+   const snapshot=await transports[0].bootstrap();assert.equal(snapshot.cursor,before);
+   assert.ok(snapshot.rows.filter(r=>[id(10),id(11)].includes(r.id)).every(r=>r.status==='pending'));
+   assert.equal(sql('SELECT count(*) FROM todo_v3.receipts WHERE operation_id='+q(request.operationId)),'0');
+  }finally{sql("DROP TRIGGER inject_batch_failure ON todo_v3.tasks; DROP FUNCTION todo_v3.inject_batch_failure()")}
+  const batchReceipt=await transports[0].push(request);assert.deepEqual(await transports[0].push(request),batchReceipt);
+  const page=await transports[0].pull(before,1);
+  assert.equal(page.commits.length,1);assert.equal(page.commits[0].changes.length,2);
+  await repos[0].receiveReceipt(batchReceipt);
+  stores[0].failNext();await assert.rejects(repos[0].receiveCommit(page.commits[0]),/injected/);
+  assert.equal((await repos[0].status()).cursor,before);
+  await repos[0].receiveCommit(page.commits[0]);assert.equal((await repos[0].status()).pending.length,0);
+  await stage(216,{type:'task.reopen',id:id(11),baseRevision:'2'});
+  // Move between lists clears old index and verifies section scope.
+  await stage(217,organize(id(10),'3',{listId:id(210),sectionId:null,parentId:null,dependsOn:[]}));
+  assert.equal((await repos[0].listTasks(id(210),10))[0].id,id(10));
+  assert.ok(!(await repos[0].listTasks(id(1),100)).some(t=>t.id===id(10)));
+  const fold={kind:'zoned',dateTime:'2026-11-01T01:30',timeZone:'America/New_York',timestamp:'2026-11-01T05:30:00.000Z'};
+  await stage(219,{type:'task.schedule',id:id(10),baseRevision:'4',start:fold,deadline:{kind:'date',date:'2026-12-31'},durationMinutes:90});
+  await stage(220,{type:'reminder.create',id:id(220),taskId:id(10),when:{...fold,timestamp:'2026-11-01T06:30:00.000Z'}});
+  await stage(221,{type:'reminder.edit',id:id(220),baseRevision:'1',when:{kind:'floating',dateTime:'2026-12-05T09:00'},enabled:false});
+  assert.equal((await repos[0].listChildren(id(10),'reminder'))[0].enabled,false);
+  assert.equal((await repos[0].find(id(10))).start.timestamp,fold.timestamp);
+  const invalid={...fold,dateTime:'2026-03-08T02:30',timestamp:'2026-03-08T07:30:00.000Z'};
+  const raw=JSON.stringify({protocolVersion:1,...ident(1),operationId:op(222),predecessor:null,command:{type:'task.schedule',id:id(10),baseRevision:'5',start:invalid,deadline:null,durationMinutes:30}});
+  assert.throws(()=>sql('SELECT todo_v3.push('+q(user(1))+','+q(raw)+'::jsonb)',true),/invalid schedule/);
+  assert.equal(sql('SELECT todo_v3.valid_temporal('+q(JSON.stringify(invalid))+'::jsonb)'),'f');
+  for(let i=0;i<5;i++)await engines[i].sync();
+  final=await transports[0].bootstrap();for(const r of repos)assert.deepEqual(sorted(await r.list()),sorted(final.rows));
+  console.log('V3_ORGANIZATION_BATCH_OK cursor='+final.cursor+' rows='+final.rows.length);
   const bundle=(await build({entryPoints:[fileURLToPath(new URL('./browser-entry.ts',import.meta.url))],bundle:true,write:false,format:'iife',globalName:'TodoV3',platform:'browser',target:'es2022'})).outputFiles[0].text;
   for(const [n,engine] of [[8,chromium],[9,webkit]]){
    const browser=await engine.launch({headless:true});browsers.push({browser});
@@ -127,6 +193,8 @@ test('real PostgreSQL, HTTP transport and five persistent SQLite devices converg
     console.log('V3_BROWSER_OK '+engine.name());
    }
   }
+  // Both browser engines apply a new multi-entity frame after initial bootstrap.
+  await stage(218,{type:'task.completeBatch',id:id(12),baseRevision:'1',others:[{id:id(13),baseRevision:'1'}]});
   for(let i=0;i<5;i++)await engines[i].sync();
   final=await transports[0].bootstrap();
   for(const r of repos)assert.deepEqual(sorted(await r.list()),sorted(final.rows));
