@@ -1,0 +1,22 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {transition} from './epoch-model.mjs';
+test('two isolated clients: CAS, lost ACK, capacity, seal and old epoch rejection',()=>{
+ let s={scope:'synthetic',epoch:1,revision:0,phase:'active',pending:0,budget:2,acks:{},checkpoint:null};
+ const op={scope:s.scope,epoch:1,protocol:2,kind:'commit',base:0,id:'a',payload:{priority:1}};
+ const apply=o=>{const r=transition(s,o);s=r.state;return r};
+ assert.equal(apply(op).revision,1);assert.equal(apply(op).revision,1);
+ assert.equal(apply({...op,payload:{priority:2}}).ok,false);
+ assert.equal(apply({...op,id:'b'}).ok,false);
+ assert.equal(apply({...op,id:'b',base:1}).revision,2);
+ assert.equal(apply({...op,id:'c',base:2}).reason,'receipt budget');
+ assert.equal(apply({...op,kind:'rotate',checkpoint:'verified'}).ok,false);
+ assert.equal(apply({...op,kind:'seal',base:2,checkpoint:'verified'}).ok,true);
+ assert.equal(apply({...op,id:'c',base:2}).ok,false);
+ assert.equal(apply({...op,kind:'rotate',checkpoint:'wrong'}).ok,false);
+ assert.equal(apply({...op,kind:'rotate',checkpoint:'verified'}).ok,true);
+ assert.equal(Object.keys(s.acks).length,0);
+ assert.equal(apply(op).reason,'fenced');
+ assert.equal(apply({...op,epoch:2,protocol:1,base:2}).reason,'fenced');
+ assert.equal(apply({...op,epoch:2,base:2}).revision,3);
+});
