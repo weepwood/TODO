@@ -118,6 +118,7 @@ import './detail-sections.css';
 import './focus-appearance.css';
 import './design-system/controls.css';
 import './design-system/glisse-theme.css';
+import './design-system/native-appearance.css';
 import {GlisseContext,useGlisseRuntime} from './design-system/glisse-runtime.jsx';
 import {GlisseBackdrop} from './design-system/GlisseBackdrop.jsx';
 
