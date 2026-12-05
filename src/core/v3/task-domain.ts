@@ -1,3 +1,4 @@
+import {initialRanks} from '../data/record-order.ts';
 import {counter,nextCounter,validateCommand,validateRow,instant,emptyOrganization,emptyTiming,canonical} from './contracts.ts';
 import type {Command,EntityRow,EntityId,WorkspaceId,TaskRow,DeviceId} from './contracts.ts';
 import {extensionDecision} from './extension-domain.ts';
@@ -7,8 +8,8 @@ import type {BusinessLookup} from './life-domain.ts';
 export type Decision={status:'accepted';rows:EntityRow[]}|{status:'conflict'|'rejected';reason:string};
 export type Lookup=(id:EntityId)=>EntityRow|undefined;
 const links=(r:TaskRow)=>[...(r.parentId?[r.parentId]:[]),...r.dependsOn];
-export const commandTargets=(c:Command)=>c.type==='task.completeBatch'?[c.id,...c.others.map(m=>m.id)]:c.type==='series.advance'&&c.nextId?[c.id,c.nextId]:[c.id];
-export const multiEntityCommand=(c:Command)=>c.type==='task.completeBatch'||c.type==='series.advance';
+export const commandTargets=(c:Command)=>c.type==='list.reorder'?[c.id,...c.members.map(m=>m.id)]:c.type==='task.completeBatch'?[c.id,...c.others.map(m=>m.id)]:c.type==='series.advance'&&c.nextId?[c.id,c.nextId]:[c.id];
+export const multiEntityCommand=(c:Command)=>c.type==='task.completeBatch'||c.type==='series.advance'||c.type==='list.reorder';
 /** Check references and both relation kinds together, including deleted rows.
  * Iterative traversal avoids call-stack overflow. Deleted targets remain
  * addressable; creating new links to a deleted task is prohibited separately.
@@ -46,7 +47,7 @@ export function relationshipError(row:EntityRow,lookup:Lookup,visited=new Set<En
  }
  return null;
 }
-export function decide(command:Command,space:WorkspaceId,lookup:Lookup,at:string,device:DeviceId,business:BusinessLookup,balance:number):Decision{
+export function decide(command:Command,space:WorkspaceId,lookup:Lookup,at:string,device:DeviceId,business:BusinessLookup,balance:number,listMembers?:readonly EntityId[]):Decision{
  validateCommand(command);if(!instant(at))throw Error('invalid clock');
  const c=command,row=lookup(c.id),one=counter('1','revision');
  const accepted=(...rows:EntityRow[]):Decision=>{for(const r of rows)validateRow(r,space);return {status:'accepted',rows}};
@@ -59,6 +60,20 @@ export function decide(command:Command,space:WorkspaceId,lookup:Lookup,at:string
  const base={id:c.id,workspaceId:space,revision:one};
  const dependenciesDone=(r:TaskRow,completing=new Set<EntityId>())=>r.dependsOn.every(id=>{const d=get(id);return d?.kind==='task'&&(d.status==='completed'||completing.has(id)&&d.status==='pending')});
  switch(c.type){
+ case 'list.reorder':{
+  if(row?.kind!=='list')return rejected('list-not-found');
+  if(row.revision!==c.baseRevision)return conflict('revision-conflict');
+  const ids=new Set(c.members.map(m=>m.id));
+  if(!listMembers||listMembers.length!==ids.size||listMembers.some(id=>!ids.has(id)))return conflict('list-membership-conflict');
+  const ranks=initialRanks(c.members.length),rows:TaskRow[]=[];
+  for(const [i,m] of c.members.entries()){
+   const r=get(m.id);
+   if(r?.kind!=='task'||r.listId!==c.id||r.status==='deleted')return conflict('list-membership-conflict');
+   if(r.revision!==m.baseRevision)return conflict('revision-conflict');
+   if(r.sortKey!==ranks[i])rows.push({...next(r),sortKey:ranks[i]});
+  }
+  return accepted(...rows);
+ }
  case 'folder.create':case 'tag.create':case 'list.create':case 'section.create':case 'checklist.create':case 'reminder.create':case 'task.create':{
   if(row)return conflict('identity-reserved');
   if(c.type==='folder.create'||c.type==='tag.create')return accepted({...base,kind:c.type==='folder.create'?'folder':'tag',name:c.name});
@@ -113,16 +128,16 @@ export function decide(command:Command,space:WorkspaceId,lookup:Lookup,at:string
   return accepted(...rows);
  }
  }
- if(c.type!=='task.edit'&&c.type!=='task.organize'&&c.type!=='task.schedule'&&c.type!=='task.complete'&&c.type!=='task.reopen'&&c.type!=='task.delete'&&c.type!=='task.restore')return rejected('unsupported command');
+ if(c.type!=='task.edit'&&c.type!=='task.undoEdit'&&c.type!=='task.organize'&&c.type!=='task.schedule'&&c.type!=='task.complete'&&c.type!=='task.reopen'&&c.type!=='task.delete'&&c.type!=='task.restore')return rejected('unsupported command');
  if(!row||row.kind!=='task'||row.workspaceId!==space)return rejected('task-not-found');
  if(row.revision!==c.baseRevision)return conflict('revision-conflict');
  if(row.occurrence?.mode==='completion'&&(c.type==='task.complete'||c.type==='task.reopen'))return rejected('series-advance-required');
- if((c.type==='task.edit'||c.type==='task.organize'||c.type==='task.schedule')&&row.status==='deleted')return conflict('lifecycle-conflict');
+ if((c.type==='task.edit'||c.type==='task.undoEdit'||c.type==='task.organize'||c.type==='task.schedule')&&row.status==='deleted')return conflict('lifecycle-conflict');
  if(c.type==='task.complete'&&row.status==='completed'||c.type==='task.delete'&&row.status==='deleted'||c.type==='task.reopen'&&row.status==='pending')return accepted();
  if(c.type==='task.complete'&&row.status!=='pending'||c.type==='task.reopen'&&row.status!=='completed'||c.type==='task.restore'&&row.status!=='deleted')return conflict('lifecycle-conflict');
  const n=next(row);
  switch(c.type){
- case 'task.edit':
+ case 'task.edit':case 'task.undoEdit':
   if(Object.entries(c.patch).every(([k,v])=>row[k as keyof typeof row]===v))return accepted();
   Object.assign(n,c.patch);break;
  case 'task.schedule':{

@@ -1,13 +1,14 @@
 // Transport-neutral HTTP handler for a verified-auth server. Never trust an
 // actor in the request body. Backend credentials must not reach the browser.
 import {exact,uuid,counter,validateOperation} from '../../src/core/v3/contracts.ts';
-import type {Bootstrap,Cursor,Operation,Receipt} from '../../src/core/v3/contracts.ts';
+import type {Bootstrap,BootstrapPage,Cursor,EntityId,Operation,Receipt} from '../../src/core/v3/contracts.ts';
 import {checkScope} from '../../src/services/v3/transport.ts';
 import type {Scope,Pull,HandshakeRequest,Handshake} from '../../src/services/v3/transport.ts';
 export interface SyncDatabase{
  handshake(actor:string,input:HandshakeRequest):Promise<Handshake>;
  revoke(actor:string,scope:Scope,targetDeviceId:string):Promise<void>;
  bootstrap(actor:string,scope:Scope):Promise<Bootstrap>;
+ bootstrapPage(actor:string,scope:Scope,expected:Cursor|null,afterId:EntityId|null,limit:number):Promise<BootstrapPage>;
  push(actor:string,operation:Operation):Promise<Receipt>;
  pull(actor:string,scope:Scope,cursor:Cursor,limit:number):Promise<Pull>;
  ack(actor:string,scope:Scope,cursor:Cursor):Promise<void>;
@@ -44,6 +45,13 @@ export function createSyncHandler(db:SyncDatabase,verify:(token:string)=>Promise
     const target=uuid(input.targetDeviceId,'device');call=async()=>{await db.revoke(actor,scope,target);return {ok:true}};
    }else if(route==='push'){validateOperation(input);const op=input;call=()=>db.push(actor,op)}
    else if(route==='bootstrap'){checkScope(input);const scope=input;call=()=>db.bootstrap(actor,scope)}
+   else if(route==='bootstrap-page'){
+    if(!exact(input,['workspaceId','deviceId','generation','expected','afterId','limit']))throw Error('invalid bootstrap page');
+    const scope={workspaceId:input.workspaceId,deviceId:input.deviceId,generation:input.generation};checkScope(scope);
+    const expected=input.expected===null?null:counter(input.expected,'cursor'),afterId=input.afterId===null?null:uuid(input.afterId,'entity'),limit=input.limit;
+    if((expected===null)!==(afterId===null)||typeof limit!=='number'||!Number.isInteger(limit)||limit<1||limit>100)throw Error('invalid bootstrap page');
+    call=()=>db.bootstrapPage(actor,scope,expected,afterId,limit);
+   }
    else if(route==='ack'){
     if(!exact(input,['workspaceId','deviceId','generation','cursor']))throw Error('invalid acknowledgement');
     const scope={workspaceId:input.workspaceId,deviceId:input.deviceId,generation:input.generation};checkScope(scope);

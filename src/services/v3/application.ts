@@ -1,5 +1,5 @@
 import {uuid} from '../../core/v3/contracts.ts';
-import type {Command,OperationId} from '../../core/v3/contracts.ts';
+import type {Command,OperationId,Cursor} from '../../core/v3/contracts.ts';
 import type {RecordStore} from './record-store.ts';
 import type {Scope,Transport} from './transport.ts';
 import {createV3Repository} from './repository.ts';
@@ -13,8 +13,12 @@ export async function openV3Application(store:RecordStore,scope:Scope,transport:
  const listeners=new Set<()=>void>();
  const notify=()=>{for(const listener of listeners){try{listener()}catch{/* observer failures cannot reverse a committed write */}}};
  return {
-  find:repository.find,listTasks:repository.listTasks,listCatalog:repository.listCatalog,listChildren:repository.listChildren,listCheckins:repository.listCheckins,pointsBalance:repository.pointsBalance,status:repository.status,conflicts:repository.conflicts,
+  find:repository.find,listTasks:repository.listTasks,listCatalog:repository.listCatalog,listChildren:repository.listChildren,listCheckins:repository.listCheckins,listActiveTasks:repository.listActiveTasks,listTrash:repository.listTrash,taskPage:repository.taskPage,history:repository.history,pointsBalance:repository.pointsBalance,status:repository.status,conflicts:repository.conflicts,
   async execute(command:Command,operationId:OperationId=uuid(crypto.randomUUID(),'operation')){
+   const result=await repository.execute(operationId,command,clock());notify();return result;
+  },
+  async undoEdit(sequence:Cursor,operationId:OperationId=uuid(crypto.randomUUID(),'operation')){
+   const command=await repository.prepareUndoEdit(sequence);
    const result=await repository.execute(operationId,command,clock());notify();return result;
   },
   async capture(command:Command,operationId:OperationId){

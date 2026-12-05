@@ -1,21 +1,35 @@
 import {counter} from '../../core/v3/contracts.ts';
 import type {createV3Repository} from './repository.ts';
+import {SyncTransportError} from './transport.ts';
 import type {Transport} from './transport.ts';
 type Repo=ReturnType<typeof createV3Repository>;
 // Foreground or background hosts may call the same pump. Only one run per
 // instance; durable receipts/outbox survive transient network failures.
-export function createSyncEngine(repo:Repo,transport:Transport){
+export function createSyncEngine(repo:Repo,transport:Transport,policy:{sleep?:(ms:number)=>Promise<void>;random?:()=>number}={}){
+ const sleep=policy.sleep??(ms=>new Promise<void>(resolve=>setTimeout(resolve,ms)));
+ const random=policy.random??Math.random;
+ const retry=async<T>(call:()=>Promise<T>):Promise<T>=>{
+  for(let attempt=0;;attempt++){
+   try{return await call()}
+   catch(e){
+    if(!(e instanceof SyncTransportError)||!e.retryable||attempt>=2||e.retryAfterMs!==undefined&&e.retryAfterMs>5000)throw e;
+    const delay=Math.max(e.retryAfterMs??0,Math.round(250*(2**attempt)*(1+random())));
+    await sleep(delay);
+   }
+  }
+ };
+
  let running:Promise<void>|null=null;
  const run=async()=>{
   for(let step=0;step<1000;step++){
    const state=await repo.status();
    const op=await repo.nextPush();
-   if(op){await repo.receiveReceipt(await transport.push(op));continue}
-   const page=await transport.pull(state.cursor,50);
-   if(page.status==='reset-required'){const b=await transport.bootstrap();if(BigInt(counter(b.cursor,'cursor'))<BigInt(page.head))throw Error('stale recovery bootstrap');await repo.bootstrap(b);continue}
+   if(op){await repo.receiveReceipt(await retry(()=>transport.push(op)));continue}
+   const page=await retry(()=>transport.pull(state.cursor,50));
+   if(page.status==='reset-required'){const b=await retry(()=>transport.bootstrap());if(BigInt(counter(b.cursor,'cursor'))<BigInt(page.head))throw Error('stale recovery bootstrap');await repo.bootstrap(b);continue}
    if(page.commits.length===0){
     if(page.head!==state.cursor||state.pending[0]?.receipt?.status==='accepted')throw Error('missing committed changes');
-    await transport.ack(state.cursor);return;
+    await retry(()=>transport.ack(state.cursor));return;
    }
    for(const frame of page.commits){
     if(BigInt(counter(frame.to,'cursor'))>BigInt(page.head))throw Error('commit beyond head');

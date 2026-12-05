@@ -205,3 +205,131 @@ test('field definitions and attachment identities are immutable across received 
  await assert.rejects(repo.receiveCommit({workspaceId:w,from:'1',to:'2',changes:[{...attachment,revision:'2',sha256:'b'.repeat(64)}]}),/immutable attachment changed/);
  assert.equal((await repo.status()).cursor,'1');
 }));
+
+test('active and trash indexes follow lifecycle, history only records terminal results',()=>use(async(repo,store)=>{
+ const del=await repo.execute(op(1),{type:'task.delete',id:task.id,baseRevision:'1'},at);
+ assert.deepEqual(await repo.listActiveTasks(list.id),[]);assert.equal((await repo.listTrash())[0].id,task.id);
+ assert.deepEqual(await repo.history(),[]);
+ await repo.receiveReceipt(ack(del,'1','2'));
+ assert.deepEqual(await repo.history(),[]);
+ const deleted={...task,status:'deleted',deletedAt:at,revision:'2'};
+ store.failNext();await assert.rejects(repo.receiveCommit({workspaceId:w,from:'0',to:'1',changes:[deleted]}),/injected/);
+ assert.equal((await repo.history()).length,0);
+ await repo.receiveCommit({workspaceId:w,from:'0',to:'1',changes:[deleted]});
+ const restore=await repo.execute(op(2),{type:'task.restore',id:task.id,baseRevision:'2'},at);
+ await repo.receiveReceipt(ack(restore,'2','3'));await repo.receiveCommit({workspaceId:w,from:'1',to:'2',changes:[{...task,revision:'3'}]});
+ assert.deepEqual(await repo.listTrash(),[]);assert.equal((await repo.listActiveTasks(list.id))[0].id,task.id);
+ store.close();store.reopen();
+ const page=await repo.history(1);assert.equal(page[0].operation.command.type,'task.delete');
+ assert.equal((await repo.history(1,page[0].sequence))[0].operation.command.type,'task.restore');
+ assert.equal(page[0].outcome,'confirmed');
+ const edit=await repo.execute(op(3),{type:'task.edit',id:task.id,baseRevision:'3',patch:{title:'conflicting'}},at);
+ await repo.receiveReceipt({...ack(edit,'2','3'),status:'conflict',reason:'field-conflict',entityRevision:null});
+ await repo.discardRejected();assert.equal((await repo.history()).at(-1).outcome,'conflict');
+ assert.equal((await repo.find(task.id)).title,task.title);
+}));
+test('list reorder is complete membership CAS, preserves deleted rows, and releases all participant locks on no-op',async()=>{
+ const store=sqliteFixture();try{
+  const repo=createV3Repository(store,scope);
+  const b={...task,id:id(3)},deleted={...task,id:id(4),status:'deleted',deletedAt:at};
+  await repo.bootstrap({...initial,rows:[list,task,b,deleted]});
+  const c={type:'list.reorder',id:list.id,baseRevision:'1',members:[{id:b.id,baseRevision:'1'},{id:task.id,baseRevision:'1'}]};
+  await assert.rejects(repo.execute(op(1),{...c,members:c.members.slice(0,1)},at),/list-membership-conflict/);
+  const r=await repo.execute(op(1),c,at);assert.deepEqual((await repo.listActiveTasks(list.id)).map(t=>t.id),[b.id,task.id]);
+  assert.equal((await repo.listTrash())[0].sortKey,deleted.sortKey);
+  await assert.rejects(repo.execute(op(2),{type:'catalog.rename',id:list.id,baseRevision:'1',name:'locked'},at),/batch participant locked/);
+  const changes=await repo.listActiveTasks(list.id);
+  await repo.receiveReceipt(ack(r,'1','1'));
+  await assert.rejects(repo.receiveCommit({workspaceId:w,from:'0',to:'1',changes:[changes[0]]}),/incomplete batch confirmation/);
+  await repo.receiveCommit({workspaceId:w,from:'0',to:'1',changes});
+  const noop=await repo.execute(op(2),{...c,members:changes.map(t=>({id:t.id,baseRevision:t.revision}))},at);
+  await repo.receiveReceipt(ack(noop,'1','1'));
+  await repo.execute(op(3),{type:'catalog.rename',id:list.id,baseRevision:'1',name:'Unlocked'},at);
+  assert.equal((await repo.history()).length,2);
+ }finally{store.destroy()}
+});
+test('retry only transient transport errors, preserve immutable operation and avoid duplicate pump',()=>use(async(repo)=>{
+ const {createSyncEngine}=await import('../../src/services/v3/sync-engine.ts');
+ const {SyncTransportError}=await import('../../src/services/v3/transport.ts');
+ const request=await repo.execute(op(1),{type:'task.edit',id:task.id,baseRevision:'1',patch:{title:'retry'}},at);
+ let attempts=0;const delays=[],calls=[];
+ const transport={async push(o){calls.push(o);if(++attempts<3)throw new SyncTransportError('lost',true,503);return ack(o,'1','2')},async pull(cursor){return {status:'ok',head:'1',commits:cursor==='0'?[{workspaceId:w,from:'0',to:'1',changes:[{...task,title:'retry',revision:'2'}]}]:[]}},async ack(){},async bootstrap(){throw Error('unexpected')}};
+ const engine=createSyncEngine(repo,transport,{sleep:async ms=>{delays.push(ms)},random:()=>0});
+ const a=engine.sync(),b=engine.sync();assert.equal(a,b);await a;assert.deepEqual(calls,[request,request,request]);assert.deepEqual(delays,[250,500]);
+ assert.equal((await repo.history())[0].outcome,'confirmed');
+ let denied=0;const bad=createSyncEngine(repo,{...transport,async pull(){denied++;throw new SyncTransportError('403',false,403)}},{sleep:async()=>{throw Error('unexpected retry')}});
+ await assert.rejects(bad.sync(),/403/);assert.equal(denied,1);
+}));
+
+test('undo records only changed edit fields and stages a new exact revision command',()=>use(async(repo)=>{
+ const req=await repo.execute(op(1),{type:'task.edit',id:task.id,baseRevision:'1',patch:{title:'edited',priority:0}},at);
+ await repo.receiveReceipt(ack(req,'1','2'));await repo.receiveCommit({workspaceId:w,from:'0',to:'1',changes:[{...task,title:'edited',revision:'2'}]});
+ const h=(await repo.history())[0];assert.deepEqual(h.beforeEdit,{title:'Task'});
+ const undo=await repo.prepareUndoEdit(h.sequence);assert.deepEqual(undo,{type:'task.undoEdit',id:task.id,baseRevision:'2',originalOperationId:op(1),patch:{title:'Task'}});
+ const req2=await repo.execute(op(2),undo,at);assert.equal((await repo.find(task.id)).title,'Task');
+ await assert.rejects(repo.prepareUndoEdit(h.sequence),/unchanged confirmed/);
+ await repo.receiveReceipt(ack(req2,'2','3'));await repo.receiveCommit({workspaceId:w,from:'1',to:'2',changes:[{...task,revision:'3'}]});
+ await assert.rejects(repo.prepareUndoEdit(h.sequence),/unchanged confirmed/);
+ assert.equal((await repo.history()).at(-1).beforeEdit,null);
+}));
+test('native adapter splits large write sets and never publishes an incomplete batch',async()=>{
+ const {createV3NativeStore}=await import('../../src/services/v3/native-sqlite.ts');
+ const live=new Map(),calls=[];let version='0',stage=null,fail=false;
+ const invoke=async(cmd,args)=>{
+  if(cmd==='native_v3_read'){
+   if(args.expected!==null&&args.expected!==version)throw Error('CAS');
+   return {version,rows:args.exact!==null?(live.has(args.exact)?[[args.exact,live.get(args.exact)]]:[]):args.prefix===null?[]:[...live].filter(([k])=>k.startsWith(args.prefix)&&(!args.after||k>args.after)).slice(0,args.limit??Infinity)};
+  }
+  calls.push(args.batch?.action??'commit');
+  if(args.batch?.action==='abort'){stage=null;return 'aborted'}
+  if(args.expected!==version)throw Error('CAS');
+  if(args.batch?.action==='append'){
+   if(args.batch.offset===0)stage={id:args.batch.id,total:args.batch.total,writes:[]};
+   if(fail&&args.batch.offset>0)throw Error('injected chunk failure');
+   assert.equal(stage.id,args.batch.id);assert.equal(stage.writes.length,args.batch.offset);stage.writes.push(...args.writes);
+   assert.equal(live.size,0);return 'staged';
+  }
+  const writes=args.batch?.action==='finish'?stage.writes:args.writes;
+  if(stage)assert.equal(writes.length,stage.total);
+  for(const {key,body} of writes){if(body===null)live.delete(key);else live.set(key,body)}
+  stage=null;version=String(Number(version)+1);return version;
+ };
+ const store=createV3NativeStore('guest',invoke);
+ const work=()=>store.transact(canonical([w,d,'1']),'readwrite',async tx=>{for(let i=0;i<2200;i++)await tx.put('view:'+i,'1')});
+ fail=true;await assert.rejects(work(),/chunk failure/);assert.equal(live.size,0);assert.equal(stage,null);assert.deepEqual(calls,['append','append','abort']);
+ fail=false;await work();assert.equal(live.size,2200);assert.deepEqual(calls.slice(-4),['append','append','append','finish']);
+});
+test('older development local format is not silently opened or overwritten',async()=>{
+ const store=sqliteFixture();try{
+  await store.transact(canonical([w,d,'1']),'readwrite',tx=>tx.put('meta',JSON.stringify({cursor:'0',sequence:'0'})));
+  const repo=createV3Repository(store,scope);
+  await assert.rejects(repo.isInitialized(),/unsupported V3 local format/);
+  await assert.rejects(repo.bootstrap(initial),/unsupported V3 local format/);
+ }finally{store.destroy()}
+});
+test('stable task pages restart on local optimistic changes even when server cursor is unchanged',()=>use(async(repo)=>{
+ for(let n=3;n<=5;n++)await repo.execute(op(n),{type:'task.create',id:id(n),listId:list.id,title:'task '+n,notes:'',priority:0},at);
+ const query={kind:'list',listId:list.id};
+ const first=await repo.taskPage(query,2);assert.equal(first.status,'ok');assert.equal(first.rows.length,2);assert.ok(first.next);
+ const second=await repo.taskPage(query,2,first.next);assert.equal(second.status,'ok');assert.deepEqual(second.rows.map(t=>t.id),[id(4),id(5)]);assert.equal(second.next,null);
+ await repo.execute(op(6),{type:'task.delete',id:id(3),baseRevision:'1'},at);
+ const old=await repo.taskPage(query,2,first.next);assert.equal(old.status,'restart');assert.equal((await repo.status()).cursor,'0');
+ const fresh=await repo.taskPage(query,2);assert.deepEqual(fresh.rows.map(t=>t.id),[id(2),id(4)]);
+ const trash=await repo.taskPage({kind:'trash'},2);assert.deepEqual(trash.rows.map(t=>t.id),[id(3)]);
+}));
+test('large multi-entity outbox records contain bounded references and retain full conflict evidence',async()=>{
+ const store=sqliteFixture();try{
+  const repo=createV3Repository(store,scope),tasks=Array.from({length:25},(_,i)=>({...task,id:id(i+2),notes:'large text '.repeat(9000)}));
+  await repo.bootstrap({...initial,rows:[list,...tasks]});
+  const command={type:'task.completeBatch',id:tasks[0].id,baseRevision:'1',others:tasks.slice(1).map(t=>({id:t.id,baseRevision:'1'}))};
+  const r=await repo.execute(op(1),command,at);
+  const records=await store.transact(canonical([w,d,'1']),'readonly',async tx=>({outbox:await tx.scan('outbox:'),predictions:await tx.scan('prediction:')}));
+  assert.ok(records.outbox[0][1].length<16000);assert.equal(records.predictions.length,25);
+  assert.ok(records.predictions.reduce((n,[,body])=>n+body.length,0)>2000000);
+  await repo.receiveReceipt({...ack(r,'0','2'),status:'conflict',entityRevision:null,reason:'revision-conflict'});
+  await repo.discardRejected();
+  const conflicts=await repo.conflicts();assert.equal(conflicts[0].predicted.length,25);
+  assert.equal(conflicts[0].predicted[0].notes,tasks[0].notes);
+  assert.equal((await repo.find(tasks[0].id)).status,'pending');
+ }finally{store.destroy()}
+});

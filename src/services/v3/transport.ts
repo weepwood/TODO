@@ -1,5 +1,5 @@
-import {counter,exact,validateOperation,uuid} from '../../core/v3/contracts.ts';
-import type {Bootstrap,Commit,Cursor,DeviceId,Operation,Receipt,WorkspaceId} from '../../core/v3/contracts.ts';
+import {counter,exact,validateOperation,uuid,validateRow} from '../../core/v3/contracts.ts';
+import type {Bootstrap,BootstrapPage,EntityId,EntityRow,Commit,Cursor,DeviceId,Operation,Receipt,WorkspaceId} from '../../core/v3/contracts.ts';
 export type Scope={workspaceId:WorkspaceId;deviceId:DeviceId;generation:string};
 export type HandshakeRequest={protocolVersion:1;workspaceId:WorkspaceId;deviceId:DeviceId;createWorkspace:boolean};
 export type Handshake=Scope&{protocolVersion:1};
@@ -14,6 +14,10 @@ export function checkScope(v:unknown):asserts v is Scope{
  if(!exact(v,['workspaceId','deviceId','generation']))throw Error('invalid scope');
  uuid(v.workspaceId,'workspace');uuid(v.deviceId,'device');counter(v.generation,'revision');
 }
+export class SyncTransportError extends Error{
+ readonly retryable:boolean;readonly status?:number;readonly retryAfterMs?:number;
+ constructor(message:string,retryable:boolean,status?:number,retryAfterMs?:number){super(message);this.name='SyncTransportError';this.retryable=retryable;this.status=status;this.retryAfterMs=retryAfterMs}
+}
 // Fetch adapter. The URL must be configured by the application; credentials
 // are resolved at request time, never stored in the outbox.
 function requester(base:URL,token:()=>Promise<string>,fetcher:typeof fetch,publishableKey?:string){
@@ -22,8 +26,13 @@ function requester(base:URL,token:()=>Promise<string>,fetcher:typeof fetch,publi
  const call=async<T>(route:string,payload:unknown):Promise<T>=>{
   const access=await token();if(!access||/[\r\n]/.test(access))throw Error('authentication required');
   const url=new URL(base.href.replace(/\/$/,'')+'/'+route);
-  const r=await fetcher(url,{method:'POST',redirect:'error',headers:{'content-type':'application/json',authorization:'Bearer '+access,...(publishableKey?{apikey:publishableKey}:{})},body:JSON.stringify(payload),signal:AbortSignal.timeout(15000)});
-  if(!r.ok)throw Error('sync HTTP '+r.status);
+  let r:Response;
+  try{r=await fetcher(url,{method:'POST',redirect:'error',headers:{'content-type':'application/json',authorization:'Bearer '+access,...(publishableKey?{apikey:publishableKey}:{})},body:JSON.stringify(payload),signal:AbortSignal.timeout(15000)})}
+  catch(e){if(e instanceof TypeError||e instanceof DOMException&&['TimeoutError','NetworkError'].includes(e.name))throw new SyncTransportError('sync network failure',true);throw e}
+  if(!r.ok){
+   const value=r.headers.get('retry-after');const seconds=value!==null&&/^[0-9]+$/.test(value)?Number(value):null;
+   throw new SyncTransportError('sync HTTP '+r.status,[408,429,502,503,504].includes(r.status),r.status,seconds===null?undefined:seconds*1000);
+  }
   return await r.json() as T;
  };
  return call;
@@ -37,7 +46,29 @@ export function createV3Transport(base:URL,scope:Scope,token:()=>Promise<string>
  checkScope(scope);const call=requester(base,token,fetcher,publishableKey);
  return {
   async revoke(target){uuid(target,'device');await call('revoke',{...scope,targetDeviceId:target})},
-  bootstrap:()=>call<Bootstrap>('bootstrap',scope),
+  async bootstrap(){
+   // Every page observes the same workspace head, or the partial result is
+   // discarded. No local write occurs before the complete validated image.
+   for(let attempt=0;attempt<3;attempt++){
+    let expected:Cursor|null=null,afterId:EntityId|null=null;const rows:EntityRow[]=[];
+    for(let page=0;page<10000;page++){
+     const p:BootstrapPage=await call<BootstrapPage>('bootstrap-page',{...scope,expected,afterId,limit:100});
+     if(p.workspaceId!==scope.workspaceId)throw Error('bootstrap page scope mismatch');
+     const cursor:Cursor=counter(p.cursor,'cursor');
+     if(p.status==='restart'){
+      if(!exact(p,['status','workspaceId','cursor'])||expected===null||BigInt(cursor)<=BigInt(expected))throw Error('invalid bootstrap restart');
+      break;
+     }
+     if(!exact(p,['status','workspaceId','cursor','rows','next'])||p.status!=='ok'||expected!==null&&cursor!==expected||!Array.isArray(p.rows)||p.rows.length>100)throw Error('invalid bootstrap page');
+     expected=cursor;
+     for(const row of p.rows){validateRow(row,scope.workspaceId);if(afterId!==null&&row.id<=afterId)throw Error('bootstrap order mismatch');rows.push(row);afterId=row.id}
+     if(p.next===null)return {workspaceId:scope.workspaceId,cursor,rows};
+     if(p.rows.length!==100||uuid(p.next,'entity')!==afterId)throw Error('invalid bootstrap continuation');
+     if(page===9999)throw Error('bootstrap page limit reached');
+    }
+   }
+   throw Error('workspace changed during bootstrap');
+  },
   async ack(cursor){counter(cursor,'cursor');await call('ack',{...scope,cursor})},
   push(op){validateOperation(op);if(op.workspaceId!==scope.workspaceId||op.deviceId!==scope.deviceId||op.generation!==scope.generation)throw Error('scope mismatch');return call<Receipt>('push',op)},
   async pull(cursor,limit){

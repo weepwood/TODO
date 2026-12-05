@@ -4,7 +4,7 @@ import {createSyncHandler,AccessDenied} from '../../../server/v3/handler.ts';
 import {createAttachmentHandler} from '../../../server/v3/attachment-handler.ts';
 import {readAttachmentBytes} from '../../../src/services/v3/attachment-binary.ts';
 import {ATTACHMENT_LIMIT} from '../../../src/core/v3/contracts.ts';
-import type {Bootstrap,Receipt,AttachmentRow} from '../../../src/core/v3/contracts.ts';
+import type {Bootstrap,BootstrapPage,Receipt,AttachmentRow} from '../../../src/core/v3/contracts.ts';
 import type {Pull,Handshake} from '../../../src/services/v3/transport.ts';
 const url=Deno.env.get('SUPABASE_URL'),key=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
 if(!url||!key)throw Error('server credentials unavailable');
@@ -23,6 +23,7 @@ const handler=createSyncHandler({
  handshake:(actor,request)=>rpc<Handshake>(actor,'handshake',request),
  revoke:async(actor,scope,targetDeviceId)=>{await rpc(actor,'revoke',{...scope,targetDeviceId})},
  bootstrap:(actor,scope)=>rpc<Bootstrap>(actor,'bootstrap',scope),
+ bootstrapPage:(actor,scope,expected,afterId,limit)=>rpc<BootstrapPage>(actor,'bootstrap-page',{...scope,expected,afterId,limit}),
  push:(actor,operation)=>rpc<Receipt>(actor,'push',operation),
  pull:(actor,scope,cursor,limit)=>rpc<Pull>(actor,'pull',{...scope,cursor,limit}),
  ack:async(actor,scope,cursor)=>{await rpc(actor,'ack',{...scope,cursor})}

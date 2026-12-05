@@ -8,6 +8,14 @@ fn err(e:impl std::fmt::Display)->String{e.to_string()}
 pub struct Snapshot{pub version:String,pub rows:Vec<(String,String)>}
 #[derive(Deserialize,Serialize,Debug)]
 pub struct Write{pub key:String,pub body:Option<String>}
+#[derive(Deserialize,Debug)]
+#[serde(tag="action",rename_all="lowercase",deny_unknown_fields)]
+pub enum Bulk{Append{id:String,offset:u32,total:u32},Finish{id:String},Abort{id:String}}
+const BULK_COUNT:u32=1_000_000;
+const CHUNK_COUNT:usize=2000;
+const CHUNK_BYTES:usize=8_000_000;
+const BULK_BYTES:i64=512_000_000;
+
 fn validate_scope(scope:&str)->Result<()>{
  let v:Vec<String>=serde_json::from_str(scope).map_err(err)?;
  if v.len()!=3||v[..2].iter().any(|x|uuid::Uuid::parse_str(x).map(|u|u.to_string()!=*x).unwrap_or(true))||v[2].parse::<i64>().ok().filter(|x|*x>0).map(|x|x.to_string())!=Some(v[2].clone()){return Err("invalid V3 scope".into())} Ok(())
@@ -15,7 +23,9 @@ fn validate_scope(scope:&str)->Result<()>{
 fn key(k:&str)->bool{!k.is_empty()&&k.len()<=200&&k.bytes().all(|b|b.is_ascii_alphanumeric()||b==b':'||b==b'-')}
 pub fn schema(c:&Connection)->Result<()>{
  c.execute_batch("CREATE TABLE IF NOT EXISTS v3_local_heads(owner TEXT NOT NULL,scope TEXT NOT NULL,version INTEGER NOT NULL CHECK(version>=0),PRIMARY KEY(owner,scope)) STRICT;
- CREATE TABLE IF NOT EXISTS v3_local_records(owner TEXT NOT NULL,scope TEXT NOT NULL,key TEXT NOT NULL,body TEXT NOT NULL CHECK(json_valid(body)),PRIMARY KEY(owner,scope,key),FOREIGN KEY(owner,scope) REFERENCES v3_local_heads(owner,scope)) STRICT;").map_err(err)
+ CREATE TABLE IF NOT EXISTS v3_local_records(owner TEXT NOT NULL,scope TEXT NOT NULL,key TEXT NOT NULL,body TEXT NOT NULL CHECK(json_valid(body)),PRIMARY KEY(owner,scope,key),FOREIGN KEY(owner,scope) REFERENCES v3_local_heads(owner,scope)) STRICT;
+ CREATE TEMP TABLE IF NOT EXISTS v3_bulk_heads(owner TEXT NOT NULL,scope TEXT NOT NULL,id TEXT NOT NULL,expected TEXT NOT NULL,total INTEGER NOT NULL,staged INTEGER NOT NULL,bytes INTEGER NOT NULL,PRIMARY KEY(owner,scope)) STRICT;
+ CREATE TEMP TABLE IF NOT EXISTS v3_bulk_records(owner TEXT NOT NULL,scope TEXT NOT NULL,key TEXT NOT NULL,body TEXT,PRIMARY KEY(owner,scope,key)) STRICT;").map_err(err)
 }
 fn version(c:&Connection,owner:&str,scope:&str)->Result<i64>{
  c.query_row("SELECT version FROM v3_local_heads WHERE owner=?1 AND scope=?2",params![owner,scope],|r|r.get(0)).optional().map(|v|v.unwrap_or(0)).map_err(err)
@@ -61,6 +71,63 @@ pub fn commit(c:&mut Connection,owner:&str,scope:&str,expected:&str,writes:&[Wri
  }
  tx.commit().map_err(err)?;Ok(next.to_string())
 }
+// Staged records are private to the native database connection, not visible
+// through read(). Dropping the connection discards uncommitted staging.
+// Each append is bounded; only finalization updates the durable live head.
+fn clear_bulk(c:&Connection,owner:&str,scope:&str)->Result<()>{
+ c.execute("DELETE FROM temp.v3_bulk_records WHERE owner=?1 AND scope=?2",params![owner,scope]).map_err(err)?;
+ c.execute("DELETE FROM temp.v3_bulk_heads WHERE owner=?1 AND scope=?2",params![owner,scope]).map_err(err)?;Ok(())
+}
+pub fn bulk(c:&mut Connection,owner:&str,scope:&str,expected:&str,writes:&[Write],action:Bulk)->Result<String>{
+ validate_scope(scope)?;
+ let token=match &action{Bulk::Append{id,..}|Bulk::Finish{id}|Bulk::Abort{id}=>id};
+ if uuid::Uuid::parse_str(token).map(|u|u.to_string()!=*token).unwrap_or(true){return Err("invalid V3 bulk identity".into())}
+ if !matches!(&action,Bulk::Append{..})&&!writes.is_empty(){return Err("unexpected bulk writes".into())}
+ let tx=c.transaction_with_behavior(TransactionBehavior::Immediate).map_err(err)?;
+ if matches!(&action,Bulk::Abort{..}){
+  let matches:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM temp.v3_bulk_heads WHERE owner=?1 AND scope=?2 AND id=?3)",params![owner,scope,token],|r|r.get(0)).map_err(err)?;
+  if matches{clear_bulk(&tx,owner,scope)?}
+  tx.commit().map_err(err)?;return Ok("aborted".into())
+ }
+ let v=version(&tx,owner,scope)?;
+ if expected!=v.to_string(){return Err("concurrent V3 modification".into())}
+ if let Bulk::Append{offset,total,..}=&action{
+  if *total==0||*total>BULK_COUNT||writes.is_empty()||writes.len()>CHUNK_COUNT||(*offset as usize)+writes.len()>*total as usize{return Err("invalid V3 bulk chunk".into())}
+  let mut bytes=0usize;
+  for w in writes{
+   if !key(&w.key){return Err("invalid V3 write key".into())}
+   bytes=bytes.checked_add(w.key.len()).ok_or("V3 bulk size overflow")?;
+   if let Some(body)=&w.body{
+    bytes=bytes.checked_add(body.len()).ok_or("V3 bulk size overflow")?;
+    if body.len()>2_000_000||serde_json::from_str::<serde_json::Value>(body).is_err(){return Err("invalid V3 record".into())}
+   }
+  }
+  if bytes>CHUNK_BYTES{return Err("V3 bulk chunk too large".into())}
+  if *offset==0{
+   // A newly started transaction can supersede abandoned staging. The
+   // previous token cannot finish or delete the replacement.
+   clear_bulk(&tx,owner,scope)?;
+   tx.execute("INSERT INTO temp.v3_bulk_heads VALUES(?1,?2,?3,?4,?5,0,0)",params![owner,scope,token,expected,total]).map_err(err)?;
+  }
+  let state:Option<(u32,u32,i64)>=tx.query_row("SELECT total,staged,bytes FROM temp.v3_bulk_heads WHERE owner=?1 AND scope=?2 AND id=?3 AND expected=?4",params![owner,scope,token,expected],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).optional().map_err(err)?;
+  let Some((stored_total,staged,prior_bytes))=state else{return Err("V3 bulk stage lost".into())};
+  if stored_total!=*total||staged!=*offset||prior_bytes+bytes as i64>BULK_BYTES{return Err("V3 bulk stage mismatch or size exceeded".into())}
+  {
+   let mut st=tx.prepare("INSERT INTO temp.v3_bulk_records VALUES(?1,?2,?3,?4)").map_err(err)?;
+   for w in writes{st.execute(params![owner,scope,w.key,w.body]).map_err(err)?;}
+  }
+  tx.execute("UPDATE temp.v3_bulk_heads SET staged=staged+?3,bytes=bytes+?4 WHERE owner=?1 AND scope=?2",params![owner,scope,writes.len() as i64,bytes as i64]).map_err(err)?;
+  tx.commit().map_err(err)?;return Ok("staged".into())
+ }
+ let ready:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM temp.v3_bulk_heads WHERE owner=?1 AND scope=?2 AND id=?3 AND expected=?4 AND total=staged AND total=(SELECT count(*) FROM temp.v3_bulk_records WHERE owner=?1 AND scope=?2))",params![owner,scope,token,expected],|r|r.get(0)).map_err(err)?;
+ if !ready{return Err("incomplete V3 bulk stage".into())}
+ let next=v.checked_add(1).ok_or("V3 version exhausted")?;
+ tx.execute("INSERT INTO v3_local_heads VALUES(?1,?2,?3) ON CONFLICT(owner,scope) DO UPDATE SET version=excluded.version",params![owner,scope,next]).map_err(err)?;
+ tx.execute("DELETE FROM v3_local_records WHERE owner=?1 AND scope=?2 AND key IN(SELECT key FROM temp.v3_bulk_records WHERE owner=?1 AND scope=?2 AND body IS NULL)",params![owner,scope]).map_err(err)?;
+ tx.execute("INSERT INTO v3_local_records(owner,scope,key,body) SELECT owner,scope,key,body FROM temp.v3_bulk_records WHERE owner=?1 AND scope=?2 AND body IS NOT NULL ON CONFLICT(owner,scope,key) DO UPDATE SET body=excluded.body",params![owner,scope]).map_err(err)?;
+ clear_bulk(&tx,owner,scope)?;
+ tx.commit().map_err(err)?;Ok(next.to_string())
+}
 #[cfg(test)]
 mod tests{
  use super::*;
@@ -88,6 +155,39 @@ mod tests{
   let page=read(&mut c,"guest",S,Some("1"),None,Some("view:"),Some("view:a"),Some(1)).unwrap();
   assert_eq!(page.rows,vec![("view:b".into(),"2".into())]);
   assert_eq!(read(&mut c,"guest",S,Some("1"),Some("outbox:1"),None,None,None).unwrap().rows.len(),1);
+ }
+
+ #[test] fn bulk_staging_is_invisible_and_atomic_under_failure_and_cas(){
+  let mut c=Connection::open_in_memory().unwrap();c.execute_batch("PRAGMA foreign_keys=ON;").unwrap();schema(&c).unwrap();
+  let id=uuid::Uuid::new_v4().to_string();
+  commit(&mut c,"guest",S,"0",&[put("view:a","1"),put("view:b","2")]).unwrap();
+  let append=|offset|Bulk::Append{id:id.clone(),offset,total:3};
+  assert_eq!(bulk(&mut c,"guest",S,"1",&[put("view:a","3"),Write{key:"view:b".into(),body:None}],append(0)).unwrap(),"staged");
+  assert_eq!(read(&mut c,"guest",S,Some("1"),None,Some("view:"),None,None).unwrap().rows.len(),2);
+  assert!(bulk(&mut c,"guest",S,"1",&[],Bulk::Finish{id:id.clone()}).is_err());
+  assert!(bulk(&mut c,"guest",S,"1",&[put("view:a","4")],append(2)).is_err());
+  bulk(&mut c,"guest",S,"1",&[put("view:c","4")],append(2)).unwrap();
+  c.execute_batch("CREATE TRIGGER fail_v3_bulk BEFORE INSERT ON v3_local_records WHEN NEW.key='view:c' BEGIN SELECT RAISE(ABORT,'injected'); END;").unwrap();
+  assert!(bulk(&mut c,"guest",S,"1",&[],Bulk::Finish{id:id.clone()}).is_err());
+  assert_eq!(read(&mut c,"guest",S,Some("1"),None,Some("view:"),None,None).unwrap().rows,vec![("view:a".into(),"1".into()),("view:b".into(),"2".into())]);
+  c.execute_batch("DROP TRIGGER fail_v3_bulk;").unwrap();
+  assert_eq!(bulk(&mut c,"guest",S,"1",&[],Bulk::Finish{id:id.clone()}).unwrap(),"2");
+  assert_eq!(read(&mut c,"guest",S,Some("2"),None,Some("view:"),None,None).unwrap().rows,vec![("view:a".into(),"3".into()),("view:c".into(),"4".into())]);
+  bulk(&mut c,"guest",S,"2",&[put("view:a","5")],Bulk::Append{id:id.clone(),offset:0,total:1}).unwrap();
+  commit(&mut c,"guest",S,"2",&[put("view:c","6")]).unwrap();
+  assert!(bulk(&mut c,"guest",S,"2",&[],Bulk::Finish{id:id.clone()}).is_err());
+  assert_eq!(bulk(&mut c,"guest",S,"2",&[],Bulk::Abort{id}).unwrap(),"aborted");
+ }
+ #[test] fn bulk_accepts_more_records_than_single_ipc_limit(){
+  let mut c=Connection::open_in_memory().unwrap();schema(&c).unwrap();
+  let id=uuid::Uuid::new_v4().to_string();let total=400_001u32;
+  for offset in (0..total).step_by(2000){
+   let writes:Vec<_>=(offset..total.min(offset+2000)).map(|n|put(&format!("view:{n:06}"),"1")).collect();
+   bulk(&mut c,"guest",S,"0",&writes,Bulk::Append{id:id.clone(),offset,total}).unwrap();
+  }
+  assert_eq!(read(&mut c,"guest",S,Some("0"),None,Some("view:"),None,Some(1)).unwrap().rows.len(),0);
+  assert_eq!(bulk(&mut c,"guest",S,"0",&[],Bulk::Finish{id}).unwrap(),"1");
+  let count:i64=c.query_row("SELECT count(*) FROM v3_local_records",[],|r|r.get(0)).unwrap();assert_eq!(count,total as i64);
  }
 
 }

@@ -95,6 +95,7 @@ function organization(v:Record<string,unknown>){
 }
 export type BatchMember={id:EntityId;baseRevision:Revision};
 export type Command=
+ |{type:'list.reorder';id:EntityId;baseRevision:Revision;members:BatchMember[]}
  |{type:'calendar.create';id:EntityId;title:string;start:TemporalValue;end:TemporalValue}
  |{type:'calendar.edit';id:EntityId;baseRevision:Revision;title:string;start:TemporalValue;end:TemporalValue;archived:boolean}
  |({type:'template.create';id:EntityId;name:string;listId:EntityId;durationMinutes:number;points:number}&TaskFields)
@@ -137,10 +138,12 @@ export type Command=
 
  |{type:'task.create';id:EntityId;listId:EntityId;title:string;notes:string;priority:Priority}
  |{type:'task.edit';id:EntityId;baseRevision:Revision;patch:Partial<TaskFields>}
+ |{type:'task.undoEdit';id:EntityId;baseRevision:Revision;originalOperationId:OperationId;patch:Partial<TaskFields>}
  |{type:'task.complete'|'task.delete'|'task.restore'|'task.reopen';id:EntityId;baseRevision:Revision};
 export type Operation={protocolVersion:1;workspaceId:WorkspaceId;deviceId:DeviceId;generation:string;operationId:OperationId;predecessor:{operationId:OperationId;entityRevision:Revision}|null;command:Command};
 export type Receipt={workspaceId:WorkspaceId;deviceId:DeviceId;generation:string;operationId:OperationId;status:'accepted'|'conflict'|'rejected';cursor:Cursor;reason:string|null;entityRevision:Revision|null};
 export type Commit={workspaceId:WorkspaceId;from:Cursor;to:Cursor;changes:EntityRow[]};
+export type BootstrapPage={status:'restart';workspaceId:WorkspaceId;cursor:Cursor}|{status:'ok';workspaceId:WorkspaceId;cursor:Cursor;rows:EntityRow[];next:EntityId|null};
 export type Bootstrap={workspaceId:WorkspaceId;cursor:Cursor;rows:EntityRow[]};
 export const canonical=(v:unknown):string=>{
  if(v===null||typeof v==='string'||typeof v==='boolean'||typeof v==='number'&&Number.isFinite(v))return JSON.stringify(v);
@@ -156,6 +159,11 @@ export function validateCommand(value:unknown):asserts value is Command{
  const c=value;
  uuid(c.id,'entity');
  switch(c.type){
+ case 'list.reorder':{
+  if(!exact(c,['type','id','baseRevision','members'])||!Array.isArray(c.members)||c.members.length<1||c.members.length>100)throw Error('invalid reorder');
+  counter(c.baseRevision,'revision');const seen=new Set([c.id]);
+  for(const m of c.members){if(!exact(m,['id','baseRevision']))throw Error('invalid member');uuid(m.id,'entity');counter(m.baseRevision,'revision');if(seen.has(m.id))throw Error('duplicate reorder member');seen.add(m.id)}return;
+ }
  case 'calendar.create':case 'calendar.edit':
   if(!exact(c,['type','id','title','start','end',...(c.type==='calendar.edit'?['baseRevision','archived']:[])])||!validText(c.title,1000,true)||c.type==='calendar.edit'&&typeof c.archived!=='boolean')throw Error('invalid calendar');
   validateCalendarRange(c.start,c.end);if(c.type==='calendar.edit')counter(c.baseRevision,'revision');return;
@@ -231,9 +239,9 @@ export function validateCommand(value:unknown):asserts value is Command{
  }
  case 'task.create':
   if(!exact(c,['type','id','listId','title','notes','priority'])||!validText(c.title,1000,true)||!validText(c.notes,100000)||!validPriority(c.priority))throw Error('invalid task');uuid(c.listId,'entity');return;
- case 'task.edit':
-  if(!exact(c,['type','id','baseRevision','patch'])||!isRecord(c.patch)||Object.keys(c.patch).length===0||Object.entries(c.patch).some(([k,v])=>k==='title'?!validText(v,1000,true):k==='notes'?!validText(v,100000):k==='priority'?!validPriority(v):true))throw Error('invalid edit');
-  counter(c.baseRevision,'revision');return;
+ case 'task.edit':case 'task.undoEdit':
+  if(!exact(c,['type','id','baseRevision','patch',...(c.type==='task.undoEdit'?['originalOperationId']:[])])||!isRecord(c.patch)||Object.keys(c.patch).length===0||Object.entries(c.patch).some(([k,v])=>k==='title'?!validText(v,1000,true):k==='notes'?!validText(v,100000):k==='priority'?!validPriority(v):true))throw Error('invalid edit');
+  counter(c.baseRevision,'revision');if(c.type==='task.undoEdit')uuid(c.originalOperationId,'operation');return;
  case 'task.complete':case 'task.delete':case 'task.restore':case 'task.reopen':
   if(!exact(c,['type','id','baseRevision']))throw Error('invalid lifecycle command');counter(c.baseRevision,'revision');return;
  default:throw Error('unsupported command');
@@ -242,7 +250,7 @@ export function validateCommand(value:unknown):asserts value is Command{
 export function validateOperation(v:unknown):asserts v is Operation{
  if(!exact(v,['protocolVersion','workspaceId','deviceId','generation','operationId','predecessor','command'])||v.protocolVersion!==PROTOCOL)throw Error('unsupported operation');
  uuid(v.workspaceId,'workspace');uuid(v.deviceId,'device');uuid(v.operationId,'operation');counter(v.generation,'revision');validateCommand(v.command);
- if(v.predecessor!==null){if(v.command.type==='task.completeBatch'||v.command.type==='series.advance')throw Error('batch requires confirmed inputs');if(!exact(v.predecessor,['operationId','entityRevision'])||v.predecessor.operationId===v.operationId)throw Error('invalid predecessor');uuid(v.predecessor.operationId,'operation');counter(v.predecessor.entityRevision,'revision');if(!('baseRevision' in v.command)||v.command.baseRevision!==v.predecessor.entityRevision)throw Error('predecessor revision mismatch')}
+ if(v.predecessor!==null){if(v.command.type==='task.completeBatch'||v.command.type==='series.advance'||v.command.type==='list.reorder'||v.command.type==='task.undoEdit')throw Error('batch requires confirmed inputs');if(!exact(v.predecessor,['operationId','entityRevision'])||v.predecessor.operationId===v.operationId)throw Error('invalid predecessor');uuid(v.predecessor.operationId,'operation');counter(v.predecessor.entityRevision,'revision');if(!('baseRevision' in v.command)||v.command.baseRevision!==v.predecessor.entityRevision)throw Error('predecessor revision mismatch')}
 }
 export function validateRow(v:unknown,space:WorkspaceId):asserts v is EntityRow{
  if(!isRecord(v)||v.workspaceId!==space)throw Error('row scope mismatch');

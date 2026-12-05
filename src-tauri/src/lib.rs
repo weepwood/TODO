@@ -252,12 +252,12 @@ fn native_v3_read(window:tauri::WebviewWindow,owner:String,scope:String,expected
  v3_storage::read(&mut conn,&owner,&scope,expected.as_deref(),exact.as_deref(),prefix.as_deref(),after.as_deref(),limit)
 }
 #[tauri::command]
-fn native_v3_commit(window:tauri::WebviewWindow,owner:String,scope:String,expected:String,writes:Vec<v3_storage::Write>,active:tauri::State<ActiveScope>,db:tauri::State<Database>)->Result<String,String>{
+fn native_v3_commit(window:tauri::WebviewWindow,owner:String,scope:String,expected:String,writes:Vec<v3_storage::Write>,batch:Option<v3_storage::Bulk>,active:tauri::State<ActiveScope>,db:tauri::State<Database>)->Result<String,String>{
  let current=active.0.lock().map_err(|e|e.to_string())?;
  if window.label()!="main"||current.as_deref()!=Some(owner.as_str()){return Err("V3 account lease expired".into())}
  let mut conn=db.0.lock().map_err(|e|e.to_string())?;
  v3_storage::schema(&conn)?;
- v3_storage::commit(&mut conn,&owner,&scope,&expected,&writes)
+ if let Some(action)=batch{v3_storage::bulk(&mut conn,&owner,&scope,&expected,&writes,action)}else{v3_storage::commit(&mut conn,&owner,&scope,&expected,&writes)}
 }
 #[tauri::command]
 fn native_load_store(scope:String,db:tauri::State<Database>)->Result<Option<String>,String>{

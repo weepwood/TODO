@@ -30,6 +30,7 @@ const pgJson=(statement)=>JSON.parse(sql(statement,true));
 const db={
  async handshake(actor,input){return pgJson('SELECT todo_v3.handshake('+[actor,input.workspaceId,input.deviceId].map(q).join(',')+','+(input.createWorkspace?'true':'false')+')')},
  async revoke(actor,s,target){sql('SELECT todo_v3.revoke_device('+[actor,s.workspaceId,s.deviceId].map(q).join(',')+','+q(s.generation)+'::bigint,'+q(target)+')',true)},
+ async bootstrapPage(actor,s,expected,afterId,limit){return pgJson('SELECT todo_v3.bootstrap_page('+[actor,s.workspaceId,s.deviceId].map(q).join(',')+','+q(s.generation)+'::bigint,'+(expected===null?'NULL':q(expected)+'::bigint')+','+(afterId===null?'NULL':q(afterId)+'::uuid')+','+limit+')')},
  async bootstrap(actor,s){return pgJson('SELECT todo_v3.bootstrap('+[actor,s.workspaceId,s.deviceId].map(q).join(',')+','+q(s.generation)+'::bigint)')},
  async push(actor,o){try{return pgJson('SELECT todo_v3.push('+q(actor)+','+q(JSON.stringify(o))+'::jsonb)')}catch(e){if(!(e instanceof AccessDenied))console.error('synthetic command error',o.command.type,String(e.message));throw e}},
  async ack(actor,s,cursor){sql('SELECT todo_v3.ack('+[actor,s.workspaceId,s.deviceId].map(q).join(',')+','+q(s.generation)+'::bigint,'+q(cursor)+'::bigint)',true)},
@@ -391,6 +392,93 @@ test('real PostgreSQL, HTTP transport and five persistent SQLite devices converg
   final=await transports[0].bootstrap();for(const r of repos)assert.deepEqual(sorted(await r.list()),sorted(final.rows));
   console.log('V3_EXTENSIONS_OK cursor='+final.cursor+' rows='+final.rows.length);
   console.log('V3_ATTACHMENT_HTTP_OK');
+  {
+  // Governance: use dedicated list so existing lifecycle revisions remain valid.
+  const orderedList=id(600),a=id(601),b=id(602),c=id(603);
+  await stage(600,{type:'list.create',id:orderedList,name:'Ordered'});
+  for(const [n,t] of [[601,a],[602,b],[603,c]])await stage(n,{type:'task.create',id:t,listId:orderedList,title:'Rank '+n,notes:'',priority:0});
+  for(let i=1;i<5;i++)await engines[i].sync();
+  const reorder={type:'list.reorder',id:orderedList,baseRevision:'1',members:[{id:c,baseRevision:'1'},{id:a,baseRevision:'1'},{id:b,baseRevision:'1'}]};
+  const request=await repos[0].execute(op(604),reorder,iso);
+  const stale=await repos[1].execute(op(605),{...reorder,members:[...reorder.members].reverse()},iso);
+  const beforeOrder=(await repos[0].status()).cursor;
+  const expectedRanks=(await repos[0].listActiveTasks(orderedList)).map(r=>[r.id,r.sortKey,r.revision]);
+  await engines[0].sync();await engines[1].sync();
+  assert.deepEqual((await repos[0].listActiveTasks(orderedList)).map(r=>[r.id,r.sortKey,r.revision]),expectedRanks);
+  assert.equal((await repos[1].status()).pending[0].receipt.reason,'revision-conflict');
+  await repos[1].discardRejected();
+  const frame=await transports[0].pull(beforeOrder,1);
+  assert.equal(frame.commits[0].changes.length,3);
+  assert.deepEqual((await transports[0].push(request)).status,'accepted');
+  assert.equal((await transports[1].push(stale)).status,'conflict');
+  await stage(606,{type:'task.delete',id:b,baseRevision:'2'});
+  const active=(await repos[0].listActiveTasks(orderedList));
+  assert.deepEqual(active.map(r=>r.id),[c,a]);assert.ok((await repos[0].listTrash()).some(r=>r.id===b));
+  await stage(607,{type:'list.reorder',id:orderedList,baseRevision:'1',members:active.map(r=>({id:r.id,baseRevision:r.revision}))});
+  const settled=(await repos[0].listActiveTasks(orderedList));
+  const noop={type:'list.reorder',id:orderedList,baseRevision:'1',members:settled.map(r=>({id:r.id,baseRevision:r.revision}))};
+  const head=(await repos[0].status()).cursor;
+  await stage(608,noop);assert.equal((await repos[0].status()).cursor,head);
+  assert.equal((await direct(609,{...noop,members:noop.members.slice(0,1)})).reason,'list-membership-conflict');
+  // Participant locks must also clear for no-op and for the unchanged list row.
+  await stage(610,{type:'catalog.rename',id:orderedList,baseRevision:'1',name:'Ordered renamed'});
+  assert.equal((await repos[0].history(500)).find(h=>h.operation.operationId===op(608)).outcome,'confirmed');
+  assert.equal((await repos[1].history(500)).find(h=>h.operation.operationId===op(605)).outcome,'conflict');
+  for(let i=1;i<5;i++)await engines[i].sync();
+  // Compensation is authoritative and cannot be forged or silently rebased.
+  const editBefore=await repos[0].find(a);
+  await stage(611,{type:'task.edit',id:a,baseRevision:editBefore.revision,patch:{title:'undo me',priority:editBefore.priority}});
+  const h=(await repos[0].history(500)).find(h=>h.operation.operationId===op(611));
+  assert.deepEqual(h.beforeEdit,{title:editBefore.title});
+  const undo=await repos[0].prepareUndoEdit(h.sequence);
+  assert.equal((await direct(612,{...undo,patch:{title:'forged'}})).reason,'undo-evidence-conflict');
+  assert.equal((await transports[1].push({protocolVersion:1,...ident(2),operationId:op(613),predecessor:null,command:undo})).reason,'undo-evidence-conflict');
+  const undoRequest=await stage(614,undo);
+  assert.equal((await repos[0].find(a)).title,editBefore.title);
+  assert.equal((await transports[0].push(undoRequest)).status,'accepted');
+  assert.equal((await direct(615,undo)).reason,'revision-conflict');
+  await assert.rejects(repos[0].prepareUndoEdit(h.sequence),/unchanged confirmed/);
+  const now=await repos[0].find(a);
+  await stage(616,{type:'task.edit',id:a,baseRevision:now.revision,patch:{notes:'edit after undo'}});
+  const another=(await repos[0].history(500)).find(h=>h.operation.operationId===op(616)),laterUndo=await repos[0].prepareUndoEdit(another.sequence);
+  const now2=await repos[0].find(a);
+  await stage(617,{type:'task.edit',id:a,baseRevision:now2.revision,patch:{priority:1}});
+  assert.equal((await direct(618,laterUndo)).reason,'revision-conflict');
+  await assert.rejects(repos[0].prepareUndoEdit(another.sequence),/unchanged confirmed/);
+  for(let i=1;i<5;i++)await engines[i].sync();
+  console.log('V3_COMPENSATION_OK');
+  console.log('V3_REORDER_HISTORY_OK');
+
+  // A real multipage bootstrap must restart rather than combine two heads.
+  const pageSpace='10000000-0000-4000-8000-000000000004',pageDevice=dev(83);
+  const pageScope=await handshakeV3(url,{protocolVersion:1,workspaceId:pageSpace,deviceId:pageDevice,createWorkspace:true},async()=>'one');
+  const pageIdentity={workspaceId:pageSpace,deviceId:pageDevice,generation:pageScope.generation};
+  const pageTransport=createV3Transport(url,pageIdentity,async()=>'one');
+  const pageList=(await pageTransport.bootstrap()).rows[0].id;
+  const values=Array.from({length:103},(_,n)=>id(700+n));
+  sql('INSERT INTO todo_v3.entity_ids(workspace_id,id,kind) VALUES '+values.map(x=>'('+[pageSpace,x,'task'].map(q).join(',')+')').join(','));
+  sql('INSERT INTO todo_v3.tasks(workspace_id,id,list_id,title,notes,priority,status,created_at,updated_at) VALUES '+values.map(x=>'('+[pageSpace,x,pageList,'fixture','','0','pending',iso,iso].map(q).join(',')+')').join(','));
+  let pages=0,restarts=0,changed=false;
+  const paged=createV3Transport(url,pageIdentity,async()=>'one',async(input,init)=>{
+   const r=await fetch(input,init);
+   if(new URL(input).pathname.endsWith('/bootstrap-page')){
+    pages++;const body=await r.clone().json();if(body.status==='restart')restarts++;
+    if(!changed&&body.status==='ok'&&body.next!==null){
+     changed=true;
+     const result=await pageTransport.push({protocolVersion:1,...pageIdentity,operationId:op(700),predecessor:null,command:{type:'task.edit',id:values[0],baseRevision:'1',patch:{title:'updated during pagination'}}});
+     assert.equal(result.status,'accepted');
+    }
+   }
+   return r;
+  });
+  const image=await paged.bootstrap();
+  assert.equal(image.rows.length,104);assert.equal(image.cursor,'1');
+  assert.equal(image.rows.find(r=>r.id===values[0]).title,'updated during pagination');
+  assert.equal(restarts,1);assert.equal(pages,4);
+  const pageStore=sqliteFixture();
+  try{const pageRepo=createV3Repository(pageStore,pageIdentity);await pageRepo.bootstrap(image);assert.equal((await pageRepo.list()).length,104)}finally{pageStore.destroy()}
+  console.log('V3_PAGED_BOOTSTRAP_OK pages='+pages+' restarts='+restarts+' rows='+image.rows.length);
+  }
   const bundle=(await build({entryPoints:[fileURLToPath(new URL('./browser-entry.ts',import.meta.url))],bundle:true,write:false,format:'iife',globalName:'TodoV3',platform:'browser',target:'es2022'})).outputFiles[0].text;
   for(const [n,engine] of [[8,chromium],[9,webkit]]){
    const browser=await engine.launch({headless:true});browsers.push({browser});
