@@ -28,3 +28,11 @@ export function validateTemporal(v:unknown):asserts v is TemporalValue{
  }
 }
 export function nullableTemporal(v:unknown):asserts v is TemporalValue|null{if(v!==null)validateTemporal(v)}
+// A calendar range compares like semantics only. Zoned endpoints may use
+// different named zones, but both must have explicitly resolved instants.
+export function validateCalendarRange(start:unknown,end:unknown):void{
+ validateTemporal(start);validateTemporal(end);
+ if(start.kind!==end.kind)throw Error('calendar time kinds differ');
+ const key=(v:TemporalValue)=>v.kind==='date'?v.date:v.kind==='floating'?v.dateTime:v.timestamp;
+ if(key(end)<=key(start))throw Error('calendar end must follow start');
+}

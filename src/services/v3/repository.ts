@@ -5,14 +5,15 @@ import {decide,relationshipError,commandTargets,multiEntityCommand} from '../../
 import type {RecordStore,RecordTransaction} from './record-store.ts';
 type Meta={cursor:Cursor;sequence:Cursor};
 type Pending={operation:Operation;at:string;receipt:Receipt|null;blocked:string|null;predicted:EntityRow[]};
+type IdentityRecord={operation:Operation;sequence:Cursor;source:'capture'};
 type Tail={operationId:OperationId;entityRevision:EntityRow['revision']};
 type Identity={workspaceId:WorkspaceId;deviceId:DeviceId;generation:string};
 const key=(prefix:string,id:string)=>prefix+id;
 const get=async<T>(t:RecordTransaction,k:string):Promise<T|undefined>=>{const raw=await t.get(k);return raw===undefined?undefined:JSON.parse(raw) as T};
 const put=(t:RecordTransaction,k:string,value:unknown)=>t.put(k,canonical(value));
 const listIndex=(row:EntityRow)=>row.kind==='task'?'view-list:'+row.listId+':'+row.sortKey+':'+row.id:null;
-const childIndex=(row:EntityRow)=>row.kind==='checklist'?'view-child:'+row.taskId+':checklist:'+row.sortKey+':'+row.id:row.kind==='reminder'?'view-child:'+row.taskId+':reminder:'+row.id:null;
-const catalogIndex=(row:EntityRow)=>['list','folder','tag','section','habit','focus','series','reward','redemption'].includes(row.kind)?'view-kind:'+row.kind+':'+row.id:row.kind==='checkin'?'view-checkin:'+row.habitId+':'+row.day+':'+row.id:null;
+const childIndex=(row:EntityRow)=>row.kind==='checklist'?'view-child:'+row.taskId+':checklist:'+row.sortKey+':'+row.id:row.kind==='reminder'||row.kind==='field-value'||row.kind==='attachment'?'view-child:'+row.taskId+':'+row.kind+':'+row.id:null;
+const catalogIndex=(row:EntityRow)=>['list','folder','tag','section','habit','focus','series','reward','redemption','calendar','template','field'].includes(row.kind)?'view-kind:'+row.kind+':'+row.id:row.kind==='checkin'?'view-checkin:'+row.habitId+':'+row.day+':'+row.id:null;
 const viewIndex=(row:EntityRow)=>listIndex(row)??childIndex(row)??catalogIndex(row);
 function checkImmutable(old:EntityRow,row:EntityRow){
  if(old.kind!==row.kind||businessKey(old)!==businessKey(row)&&!(old.kind==='focus'&&row.kind==='focus'&&old.status==='running'&&row.status!=='running'))throw Error('immutable business identity changed');
@@ -20,6 +21,8 @@ function checkImmutable(old:EntityRow,row:EntityRow){
   const a=old.occurrence,b=row.occurrence;
   if((a===null)!==(b===null)||a&&b&&(a.seriesId!==b.seriesId||a.day!==b.day||a.ruleRevision!==b.ruleRevision||a.mode!==b.mode||a.previousId!==b.previousId||a.completedOn!==null&&a.completedOn!==b.completedOn))throw Error('immutable occurrence changed');
  }
+ if(old.kind==='field'&&row.kind==='field'&&(old.listId!==row.listId||old.fieldType!==row.fieldType||old.options.some(o=>!row.options.includes(o))))throw Error('immutable field changed');
+ if(old.kind==='attachment'&&row.kind==='attachment'&&(old.taskId!==row.taskId||old.name!==row.name||old.size!==row.size||old.sha256!==row.sha256))throw Error('immutable attachment changed');
  if(old.kind==='checkin'&&row.kind==='checkin'&&(old.habitId!==row.habitId||old.day!==row.day))throw Error('immutable checkin changed');
  if(old.kind==='series'&&row.kind==='series'&&(old.frequency==='completion')!==(row.frequency==='completion'))throw Error('immutable series mode changed');
  if(old.kind==='focus'&&row.kind==='focus'&&(old.taskId!==row.taskId||old.startedAt!==row.startedAt||old.status!=='running'&&canonical(old)!==canonical(row)))throw Error('immutable session changed');
@@ -80,6 +83,12 @@ async function commandContext(t:RecordTransaction,c:Command,space:WorkspaceId){
  const found=new Map<EntityId,EntityRow>();
  const load=async(id:EntityId)=>{if(found.has(id))return found.get(id);const r=await get<EntityRow>(t,key('view:',id));if(r){validateRow(r,space);found.set(id,r)}return r};
  for(const id of commandTargets(c))await load(id);
+ if(c.type==='template.create'||c.type==='template.edit'||c.type==='field.create')await load(c.listId);
+ if(c.type==='template.instantiate'){const r=await load(c.templateId);if(r?.kind==='template')await load(r.listId)}
+ if(c.type==='field-value.create'){await load(c.fieldId);await load(c.taskId)}
+ if(c.type==='field-value.edit'){const r=found.get(c.id);if(r?.kind==='field-value'){await load(r.fieldId);await load(r.taskId)}}
+ if(c.type==='attachment.create')await load(c.taskId);
+ if(c.type==='attachment.archive'){const r=found.get(c.id);if(r?.kind==='attachment')await load(r.taskId)}
  if(c.type==='task.create'||c.type==='section.create'||c.type==='series.create'||c.type==='series.edit')await load(c.listId);
  if(c.type==='habit.checkin')await load(c.habitId);
  if(c.type==='habit.correct'){const r=found.get(c.id);if(r?.kind==='checkin')await load(r.habitId)}
@@ -175,10 +184,21 @@ export function createV3Repository(store:RecordStore,identity:Identity){
    const m={cursor,sequence:old?.sequence??counter('0','cursor')};await rebuild(t,identity,m);await put(t,'meta',m);
   });
  }
- async function execute(operationId:OperationId,command:Command,at:string){
+ async function execute(operationId:OperationId,command:Command,at:string,source:'application'|'capture'='application'){
   return write(async t=>{
    const m=await meta(t);uuid(operationId,'operation');validateCommand(command);
-   if(await t.get(key('identity:',operationId))!==undefined)throw Error('operation identity already used');
+   if(source!=='application'&&source!=='capture')throw Error('invalid operation source');
+   const existing=await get<IdentityRecord|true>(t,key('identity:',operationId));
+   if(existing!==undefined){
+    if(source!=='capture')throw Error('operation identity already used');
+    if(existing===true||!exact(existing,['operation','sequence','source'])||existing.source!==source)throw Error('operation identity already used');
+    validateOperation(existing.operation);counter(existing.sequence,'cursor');
+    if(existing.operation.workspaceId!==space||existing.operation.deviceId!==device||existing.operation.generation!==generation||existing.operation.operationId!==operationId||canonical(existing.operation.command)!==canonical(command))throw Error('operation identity already used');
+    const p=await get<Pending>(t,key('outbox:',existing.sequence.padStart(19,'0'))),conflict=await get<Pending>(t,key('conflict:',operationId)),finished=await get<Receipt>(t,key('finished:',operationId));
+    if(p&&canonical(p.operation)!==canonical(existing.operation)||conflict&&canonical(conflict.operation)!==canonical(existing.operation)||!p&&!conflict&&!finished)throw Error('operation evidence missing or mismatched');
+    if(finished)checkReceipt(finished,existing.operation);
+    return existing.operation;
+   }
    for(const id of commandTargets(command)){
     if(await t.get(key('batch-lock:',id))!==undefined)throw Error('batch participant locked');
     if(multiEntityCommand(command)&&await t.get(key('tail:',id))!==undefined)throw Error('batch requires confirmed inputs');
@@ -196,7 +216,7 @@ export function createV3Repository(store:RecordStore,identity:Identity){
    if(!projected)throw Error('missing projected entity');
    await put(t,key('tail:',command.id),{operationId,entityRevision:projected.revision});
    if(multiEntityCommand(command))for(const id of commandTargets(command))await put(t,key('batch-lock:',id),operationId);
-   await put(t,key('identity:',operationId),true);
+   await put(t,key('identity:',operationId),source==='capture'?({operation,sequence:m.sequence,source} satisfies IdentityRecord):true);
    for(const r of d.rows)await writeView(t,r);
    await put(t,'meta',m);
    return operation;
@@ -234,7 +254,7 @@ export function createV3Repository(store:RecordStore,identity:Identity){
     if(old&&(old.kind!==row.kind||row.revision!==nextCounter(old.revision,'revision'))||!old&&row.revision!=='1')throw Error('invalid entity revision');
     if(old)checkImmutable(old,row);
     const context=new Map<EntityId,EntityRow>(rows);
-    const refs=(r:EntityRow):EntityId[]=>r.kind==='task'?[r.listId,...(r.sectionId?[r.sectionId]:[]),...(r.parentId?[r.parentId]:[]),...r.tagIds,...r.dependsOn,...(r.occurrence?[r.occurrence.seriesId,...(r.occurrence.previousId?[r.occurrence.previousId]:[])]:[])]:r.kind==='list'?(r.folderId?[r.folderId]:[]):r.kind==='section'||r.kind==='series'?[r.listId]:r.kind==='checklist'||r.kind==='reminder'?[r.taskId]:r.kind==='checkin'?[r.habitId]:r.kind==='focus'?(r.taskId?[r.taskId]:[]):r.kind==='redemption'?[r.rewardId]:[];
+    const refs=(r:EntityRow):EntityId[]=>r.kind==='task'?[r.listId,...(r.sectionId?[r.sectionId]:[]),...(r.parentId?[r.parentId]:[]),...r.tagIds,...r.dependsOn,...(r.occurrence?[r.occurrence.seriesId,...(r.occurrence.previousId?[r.occurrence.previousId]:[])]:[])]:r.kind==='list'?(r.folderId?[r.folderId]:[]):r.kind==='section'||r.kind==='series'||r.kind==='template'||r.kind==='field'?[r.listId]:r.kind==='field-value'?[r.taskId,r.fieldId]:r.kind==='checklist'||r.kind==='reminder'||r.kind==='attachment'?[r.taskId]:r.kind==='checkin'?[r.habitId]:r.kind==='focus'?(r.taskId?[r.taskId]:[]):r.kind==='redemption'?[r.rewardId]:[];
     const queue=refs(row),seen=new Set<EntityId>([row.id]);
     for(let i=0;i<queue.length;i++){
      const id=queue[i];if(seen.has(id))continue;seen.add(id);
@@ -276,16 +296,35 @@ export function createV3Repository(store:RecordStore,identity:Identity){
   }
   return result;
  };
- const listCatalog=(kind:'list'|'folder'|'tag'|'section'|'habit'|'focus'|'series'|'reward'|'redemption',limit=100,afterId?:EntityId)=>read(t=>{
-  if(!['list','folder','tag','section','habit','focus','series','reward','redemption'].includes(kind))throw Error('invalid catalog kind');
+ const listCatalog=(kind:'list'|'folder'|'tag'|'section'|'habit'|'focus'|'series'|'reward'|'redemption'|'calendar'|'template'|'field',limit=100,afterId?:EntityId)=>read(t=>{
+  if(!['list','folder','tag','section','habit','focus','series','reward','redemption','calendar','template','field'].includes(kind))throw Error('invalid catalog kind');
   return queryIndex(t,'view-kind:'+kind+':',limit,afterId);
  });
- const listChildren=(taskId:EntityId,kind:'checklist'|'reminder',limit=100,afterId?:EntityId)=>read(t=>{
-  uuid(taskId,'entity');if(kind!=='checklist'&&kind!=='reminder')throw Error('invalid child kind');
+ const listChildren=(taskId:EntityId,kind:'checklist'|'reminder'|'field-value'|'attachment',limit=100,afterId?:EntityId)=>read(t=>{
+  uuid(taskId,'entity');if(!['checklist','reminder','field-value','attachment'].includes(kind))throw Error('invalid child kind');
   return queryIndex(t,'view-child:'+taskId+':'+kind+':',limit,afterId);
  });
  const listCheckins=(habitId:EntityId,limit=100,afterId?:EntityId)=>read(t=>{uuid(habitId,'entity');return queryIndex(t,'view-checkin:'+habitId+':',limit,afterId)});
  const pointsBalance=()=>read(t=>wallet(t));
+ const captureStatus=(operationId:OperationId)=>read(async t=>{
+  uuid(operationId,'operation');await meta(t);
+  const entry=await get<IdentityRecord|true>(t,key('identity:',operationId));
+  if(!entry||entry===true)return null;
+  if(!exact(entry,['operation','sequence','source']))throw Error('invalid operation identity');
+  validateOperation(entry.operation);counter(entry.sequence,'cursor');
+  if(entry.operation.operationId!==operationId||entry.operation.workspaceId!==space||entry.operation.deviceId!==device||entry.operation.generation!==generation)throw Error('invalid operation identity');
+  const p=await get<Pending>(t,key('outbox:',entry.sequence.padStart(19,'0')));
+  if(p){
+   if(canonical(p.operation)!==canonical(entry.operation))throw Error('outbox identity mismatch');
+   if(p.receipt)checkReceipt(p.receipt,p.operation);
+   return {phase:p.receipt?.status==='accepted'?'awaiting-confirmation':p.receipt||p.blocked?'conflict':'queued',receipt:p.receipt};
+  }
+  const conflict=await get<Pending>(t,key('conflict:',operationId));
+  if(conflict){if(canonical(conflict.operation)!==canonical(entry.operation))throw Error('conflict identity mismatch');if(conflict.receipt)checkReceipt(conflict.receipt,entry.operation);return {phase:'conflict',receipt:conflict.receipt}}
+  const finished=await get<Receipt>(t,key('finished:',operationId));
+  if(!finished)throw Error('operation evidence missing');checkReceipt(finished,entry.operation);
+  return {phase:finished.status==='accepted'?'confirmed':'conflict',receipt:finished};
+ });
  const status=()=>read(async t=>({cursor:(await meta(t)).cursor,pending:(await checkedPending(t,identity)).map(([,p])=>p)}));
  async function discardRejected(){
   return write(async t=>{
@@ -306,5 +345,5 @@ export function createV3Repository(store:RecordStore,identity:Identity){
   });
  }
  const conflicts=()=>read(async t=>(await entries<Pending>(t,'conflict:')).map(([,p])=>p));
- return {isInitialized,bootstrap,execute,nextPush,receiveReceipt,receiveCommit,find,list,listTasks,listCatalog,listChildren,listCheckins,pointsBalance,status,discardRejected,conflicts};
+ return {isInitialized,bootstrap,execute,nextPush,receiveReceipt,receiveCommit,find,list,listTasks,listCatalog,listChildren,listCheckins,pointsBalance,captureStatus,status,discardRejected,conflicts};
 }

@@ -3,8 +3,9 @@ import type {Command,EntityRow,EntityId,WorkspaceId,DeviceId,SeriesRow,TaskRow} 
 import type {Decision,Lookup} from './task-domain.ts';
 import {occursOn,nextCompletionDay} from './recurrence.ts';
 export type BusinessLookup=(key:string)=>EntityRow|undefined;
-export const businessKey=(r:EntityRow):string|null=>r.kind==='checkin'?'checkin:'+r.habitId+':'+r.day:r.kind==='focus'&&r.status==='running'?'focus:running':r.kind==='task'&&r.occurrence?(r.occurrence.mode==='completion'?'series-chain:'+r.occurrence.seriesId+':'+(r.occurrence.previousId??'initial'):'series:'+r.occurrence.seriesId+':'+r.occurrence.day):null;
+export const businessKey=(r:EntityRow):string|null=>r.kind==='field-value'?'field-value:'+r.taskId+':'+r.fieldId:r.kind==='checkin'?'checkin:'+r.habitId+':'+r.day:r.kind==='focus'&&r.status==='running'?'focus:running':r.kind==='task'&&r.occurrence?(r.occurrence.mode==='completion'?'series-chain:'+r.occurrence.seriesId+':'+(r.occurrence.previousId??'initial'):'series:'+r.occurrence.seriesId+':'+r.occurrence.day):null;
 export function requestedBusinessKey(c:Command,get:Lookup):string|null{
+ if(c.type==='field-value.create')return 'field-value:'+c.taskId+':'+c.fieldId;
  if(c.type==='habit.checkin')return 'checkin:'+c.habitId+':'+c.day;
  if(c.type==='focus.start')return 'focus:running';
  if(c.type==='series.materialize'){const s=get(c.seriesId);return s?.kind==='series'&&s.frequency==='completion'?'series-chain:'+c.seriesId+':initial':'series:'+c.seriesId+':'+c.day}

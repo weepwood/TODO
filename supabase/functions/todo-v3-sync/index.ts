@@ -1,7 +1,10 @@
 // V3 Edge entry; schema provisioning and deployment are intentionally separate.
 import {createClient} from 'npm:@supabase/supabase-js@2.119.2';
 import {createSyncHandler,AccessDenied} from '../../../server/v3/handler.ts';
-import type {Bootstrap,Receipt} from '../../../src/core/v3/contracts.ts';
+import {createAttachmentHandler} from '../../../server/v3/attachment-handler.ts';
+import {readAttachmentBytes} from '../../../src/services/v3/attachment-binary.ts';
+import {ATTACHMENT_LIMIT} from '../../../src/core/v3/contracts.ts';
+import type {Bootstrap,Receipt,AttachmentRow} from '../../../src/core/v3/contracts.ts';
 import type {Pull,Handshake} from '../../../src/services/v3/transport.ts';
 const url=Deno.env.get('SUPABASE_URL'),key=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
 if(!url||!key)throw Error('server credentials unavailable');
@@ -11,6 +14,11 @@ async function rpc<T>(actor:string,action:string,payload:unknown):Promise<T>{
  if(error){if(error.code==='42501')throw new AccessDenied('forbidden');throw Error('database request failed')}
  return data as T;
 }
+async function verify(token:string){
+ const {data,error}=await client.auth.getUser(token);
+ if(error){if(error.status===400||error.status===401||error.status===403)return null;throw Error('auth unavailable')}
+ return data.user?.id??null;
+}
 const handler=createSyncHandler({
  handshake:(actor,request)=>rpc<Handshake>(actor,'handshake',request),
  revoke:async(actor,scope,targetDeviceId)=>{await rpc(actor,'revoke',{...scope,targetDeviceId})},
@@ -18,11 +26,31 @@ const handler=createSyncHandler({
  push:(actor,operation)=>rpc<Receipt>(actor,'push',operation),
  pull:(actor,scope,cursor,limit)=>rpc<Pull>(actor,'pull',{...scope,cursor,limit}),
  ack:async(actor,scope,cursor)=>{await rpc(actor,'ack',{...scope,cursor})}
-},async token=>{
- const {data,error}=await client.auth.getUser(token);
- if(error){if(error.status===400||error.status===401||error.status===403)return null;throw Error('auth unavailable')}
- return data.user?.id??null;
-});
+},verify);
+// Disabled unless explicitly provisioned. Never create buckets automatically.
+const bucket='todo-v3-attachments',enabled=Deno.env.get('TODO_V3_ATTACHMENTS_ENABLED')==='true';
+async function privateBucket(){
+ const {data,error}=await client.storage.getBucket(bucket);
+ if(error||data?.public!==false||typeof data.file_size_limit!=='number'||data.file_size_limit<1||data.file_size_limit>ATTACHMENT_LIMIT)throw Error('private bounded attachment bucket required');
+ return client.storage.from(bucket);
+}
+async function getObject(path:string){
+ const store=await privateBucket(),{data,error}=await store.download(path);
+ if(error){
+  if('statusCode' in error&&String(error.statusCode)==='404')return null;
+  throw Error('attachment storage unavailable');
+ }
+ return await readAttachmentBytes(data);
+}
+const attachmentHandler=enabled?createAttachmentHandler({
+ get:getObject,
+ async putIfAbsent(path,bytes){
+  const store=await privateBucket(),{error}=await store.upload(path,bytes,{upsert:false,contentType:'application/octet-stream',cacheControl:'0'});
+  // A lost reply or simultaneous identical upload may already have stored
+  // the object. The handler verifies the existing bytes before accepting.
+  if(error&&await getObject(path)===null)throw Error('attachment storage write failed');
+ }
+},(actor,scope,attachmentId,writing)=>rpc<AttachmentRow>(actor,'attachment-authorize',{...scope,attachmentId,writing}),verify):null;
 // Explicit origin allowlist for browser/WebView callers. No cookie credentials.
 const origins=new Set((Deno.env.get('TODO_V3_ALLOWED_ORIGINS')??'').split(',').map(x=>x.trim()).filter(Boolean));
 Deno.serve(async req=>{
@@ -30,7 +58,9 @@ Deno.serve(async req=>{
  if(origin!==null&&!allowed)return new Response(null,{status:403});
  const cors=allowed?{'access-control-allow-origin':origin,'access-control-allow-headers':'authorization,content-type,apikey,x-client-info','access-control-allow-methods':'POST,OPTIONS','vary':'Origin'}:undefined;
  if(req.method==='OPTIONS')return new Response(null,{status:allowed?204:403,headers:cors});
- const reply=await handler(req);
+ const route=new URL(req.url).pathname.split('/').at(-1);
+ const binary=route==='attachment-upload'||route==='attachment-download';
+ const reply=binary?(attachmentHandler?await attachmentHandler(req):new Response(null,{status:404})):await handler(req);
  if(!cors)return reply;
  const headers=new Headers(reply.headers);for(const [k,v] of Object.entries(cors))headers.set(k,v);
  return new Response(reply.body,{status:reply.status,headers});

@@ -1,0 +1,71 @@
+import {canonical,counter,nextCounter,emptyOrganization,emptyTiming,validFieldValue} from './contracts.ts';
+import type {Command,EntityRow,WorkspaceId,TaskRow,FieldRow} from './contracts.ts';
+import type {Decision,Lookup} from './task-domain.ts';
+import type {BusinessLookup} from './life-domain.ts';
+export function extensionDecision(c:Command,space:WorkspaceId,get:Lookup,at:string,business:BusinessLookup):Decision|null{
+ const row=get(c.id),base={id:c.id,workspaceId:space,revision:counter('1','revision')};
+ const ok=(...rows:EntityRow[]):Decision=>({status:'accepted',rows});
+ const reject=(reason:string):Decision=>({status:'rejected',reason});
+ const conflict=(reason:string):Decision=>({status:'conflict',reason});
+ const changed=(old:EntityRow,n:EntityRow)=>canonical(old)===canonical(n)?ok():ok({...n,revision:nextCounter(old.revision,'revision')});
+ switch(c.type){
+ case 'calendar.create':case 'calendar.edit':{
+  const {title,start,end}=c;
+  if(c.type==='calendar.create')return row?conflict('identity-reserved'):ok({...base,kind:'calendar',title,start,end,archived:false});
+  if(row?.kind!=='calendar')return reject('calendar-not-found');
+  if(row.revision!==c.baseRevision)return conflict('revision-conflict');
+  return changed(row,{...row,title,start,end,archived:c.archived});
+ }
+ case 'template.create':case 'template.edit':{
+  const {name,listId,title,notes,priority,durationMinutes,points}=c;
+  if(get(listId)?.kind!=='list')return reject('list-not-found');
+  const fields={name,listId,title,notes,priority,durationMinutes,points};
+  if(c.type==='template.create')return row?conflict('identity-reserved'):ok({...base,kind:'template',...fields,archived:false});
+  if(row?.kind!=='template')return reject('template-not-found');
+  if(row.revision!==c.baseRevision)return conflict('revision-conflict');
+  return changed(row,{...row,...fields,archived:c.archived});
+ }
+ case 'template.instantiate':{
+  if(row)return conflict('identity-reserved');
+  const t=get(c.templateId);if(t?.kind!=='template'||t.archived)return reject('template-not-active');
+  if(t.revision!==c.templateRevision)return conflict('template-revision-conflict');
+  if(get(t.listId)?.kind!=='list')return reject('list-not-found');
+  const task:TaskRow={...base,kind:'task',...emptyOrganization(t.listId),...emptyTiming,title:t.title,notes:t.notes,priority:t.priority,durationMinutes:t.durationMinutes,points:t.points,occurrence:null,status:'pending',createdAt:at,updatedAt:at,completedAt:null,deletedAt:null};
+  return ok(task);
+ }
+ case 'field.create':
+  if(row)return conflict('identity-reserved');
+  if(get(c.listId)?.kind!=='list')return reject('list-not-found');
+  return ok({...base,kind:'field',listId:c.listId,name:c.name,fieldType:c.fieldType,options:[...c.options],archived:false});
+ case 'field.edit':{
+  if(row?.kind!=='field')return reject('field-not-found');
+  if(row.revision!==c.baseRevision)return conflict('revision-conflict');
+  if(row.options.some(o=>!c.options.includes(o))||!['select','multi'].includes(row.fieldType)&&c.options.length)return reject('field-options-immutable');
+  const n:FieldRow={...row,name:c.name,options:[...c.options],archived:c.archived};
+  return changed(row,n);
+ }
+ case 'field-value.create':case 'field-value.edit':{
+  if(c.type==='field-value.create'&&(row||business('field-value:'+c.taskId+':'+c.fieldId)))return conflict('field-value-exists');
+  if(c.type==='field-value.edit'&&row?.kind!=='field-value')return reject('field-value-not-found');
+  if(c.type==='field-value.edit'&&row?.revision!==c.baseRevision)return conflict('revision-conflict');
+  const prior=row?.kind==='field-value'?row:null;
+  const task=get(c.type==='field-value.create'?c.taskId:prior!.taskId),field=get(c.type==='field-value.create'?c.fieldId:prior!.fieldId);
+  if(task?.kind!=='task'||task.status!=='pending'||field?.kind!=='field'||field.archived||field.listId!==task.listId)return reject('field-not-active');
+  if(field.revision!==c.fieldRevision)return conflict('field-revision-conflict');
+  if(!validFieldValue(field,c.value))return reject('invalid-field-value');
+  const selected=c.value;const value=Array.isArray(selected)?field.options.filter(o=>selected.includes(o)):selected;
+  return prior?changed(prior,{...prior,value}):ok({...base,kind:'field-value',taskId:task.id,fieldId:field.id,value});
+ }
+ case 'attachment.create':{
+  if(row)return conflict('identity-reserved');
+  const t=get(c.taskId);if(t?.kind!=='task'||t.status==='deleted')return reject('task-not-active');
+  return ok({...base,kind:'attachment',taskId:c.taskId,name:c.name,size:c.size,sha256:c.sha256,archived:false});
+ }
+ case 'attachment.archive':
+  if(row?.kind!=='attachment')return reject('attachment-not-found');
+  if(row.revision!==c.baseRevision)return conflict('revision-conflict');
+  if(!c.archived){const t=get(row.taskId);if(t?.kind!=='task'||t.status==='deleted')return reject('task-not-active')}
+  return changed(row,{...row,archived:c.archived});
+ default:return null;
+ }
+}

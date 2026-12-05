@@ -10,6 +10,8 @@ import {fileURLToPath} from 'node:url';
 import {createV3Repository} from '../../src/services/v3/repository.ts';
 import {createV3Transport,handshakeV3} from '../../src/services/v3/transport.ts';
 import {createSyncEngine} from '../../src/services/v3/sync-engine.ts';
+import {createAttachmentHandler} from '../../server/v3/attachment-handler.ts';
+import {createV3AttachmentTransport} from '../../src/services/v3/attachment-transport.ts';
 import {createSyncHandler,AccessDenied} from '../../server/v3/handler.ts';
 import {sqliteFixture} from './sqlite-fixture.mjs';
 const w='10000000-0000-4000-8000-000000000001',other='10000000-0000-4000-8000-000000000002';
@@ -22,7 +24,7 @@ const q=v=>"'"+String(v).replaceAll("'","''")+"'";
 function sql(statement,backend=false){
  // Hard fence: the runner supplies only a newly-created private Unix socket.
  if(!/^\/tmp\/todo-v3-pg-fixture\.[A-Za-z0-9]+\/socket$/.test(process.env.PGHOST??'')||process.env.PGPORT!=='55439'||process.env.PGDATABASE!=='postgres')throw Error('private V3 database required');
- try{return execFileSync('psql',['-X','-qAt','-v','ON_ERROR_STOP=1','-c',(backend?'SET ROLE todo_v3_backend; ':'')+statement],{encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim()}catch(e){if(/device or membership unauthorized|unknown workspace|permission denied/.test(String(e.stderr)))throw new AccessDenied('forbidden');throw Error(String(e.stderr))}
+ try{return execFileSync('psql',['-X','-qAt','-v','ON_ERROR_STOP=1','-c',(backend?'SET ROLE todo_v3_backend; ':'')+statement],{encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim()}catch(e){if(/device or membership unauthorized|unknown workspace|permission denied|attachment unavailable/.test(String(e.stderr)))throw new AccessDenied('forbidden');throw Error(String(e.stderr))}
 }
 const pgJson=(statement)=>JSON.parse(sql(statement,true));
 const db={
@@ -36,12 +38,28 @@ const db={
 const ident=(n,space=w)=>({workspaceId:space,deviceId:dev(n),generation:'1'});
 test('real PostgreSQL, HTTP transport and five persistent SQLite devices converge',async()=>{
  sql("INSERT INTO todo_v3.workspaces(id) VALUES("+q(w)+"),("+q(other)+"); INSERT INTO todo_v3.members VALUES("+q(w)+","+q(user(1))+",'owner'),("+q(other)+","+q(user(2))+",'owner'),("+q(w)+","+q(user(3))+",'reader'); INSERT INTO todo_v3.devices(workspace_id,device_id,user_id) VALUES "+[1,2,3,4,5,8,9].map(n=>'('+[w,dev(n),user(1)].map(q).join(',')+')').join(',')+',('+[other,dev(6),user(2)].map(q).join(',')+'),('+[w,dev(7),user(3)].map(q).join(',')+')');
- const handler=createSyncHandler(db,async token=>({one:user(1),two:user(2),reader:user(3)})[token]??null);
+ // Restrictive policy must block this bucket even if prior policies allow
+ // all objects; ordinary buckets remain untouched.
+ for(const role of ['anon','authenticated']){
+  assert.equal(sql('SET ROLE '+role+'; SELECT name FROM storage.objects ORDER BY name'),'ordinary');
+  assert.throws(()=>sql("SET ROLE "+role+"; INSERT INTO storage.objects VALUES('todo-v3-attachments','forbidden')"),/row-level security/);
+  assert.throws(()=>sql("SET ROLE "+role+"; UPDATE storage.objects SET bucket_id='todo-v3-attachments' WHERE name='ordinary'"),/row-level security/);
+ }
+ console.log('V3_STORAGE_POLICY_FIXTURE_OK');
+ const verify=async token=>({one:user(1),two:user(2),reader:user(3)})[token]??null;
+ const handler=createSyncHandler(db,verify);
+ // Private isolated binary provider. Deliberately no real Storage or network
+ // credentials; real HTTP and real PostgreSQL authorize every transfer.
+ const objectFixture=new Map();let afterObjectRead=null;
+ const binaryHandler=createAttachmentHandler({
+  async get(key){const bytes=objectFixture.get(key)?.slice(0)??null;if(afterObjectRead){const hook=afterObjectRead;afterObjectRead=null;hook()}return bytes},
+  async putIfAbsent(key,bytes){if(!objectFixture.has(key))objectFixture.set(key,bytes.slice(0))}
+ },async(actor,scope,attachment,writing)=>pgJson('SELECT todo_v3.attachment_authorize('+[actor,scope.workspaceId,scope.deviceId].map(q).join(',')+','+q(scope.generation)+'::bigint,'+q(attachment)+','+writing+')'),verify);
  const http=createServer(async(req,res)=>{
   try{
    if(req.method==='GET'&&req.url==='/'){res.writeHead(200,{'content-type':'text/html'});res.end('<!doctype html><title>Isolated V3 test</title>');return}
    const body=Readable.toWeb(req),request=new Request('http://127.0.0.1'+req.url,{method:req.method,headers:req.headers,body,duplex:'half'});
-   const reply=await handler(request);res.writeHead(reply.status,Object.fromEntries(reply.headers));res.end(Buffer.from(await reply.arrayBuffer()));
+   const reply=await (new URL(request.url).pathname.split('/').at(-1).startsWith('attachment-')?binaryHandler(request):handler(request));res.writeHead(reply.status,Object.fromEntries(reply.headers));res.end(Buffer.from(await reply.arrayBuffer()));
   }catch{res.writeHead(500);res.end()}
  });
  await new Promise(r=>http.listen(0,'127.0.0.1',r));
@@ -285,6 +303,94 @@ test('real PostgreSQL, HTTP transport and five persistent SQLite devices converg
   assert.equal(race.find(r=>r.status==='rejected').reason,'insufficient-points');
   assert.equal((await ftransport.bootstrap()).rows.filter(r=>r.kind==='redemption').length,1);
   console.log('V3_CONCURRENT_REDEEM_OK');
+  // Extensions share the same authoritative revision and receipt pipeline.
+  const cal=id(500),template=id(502),field=id(505),fv=id(506),attachment=id(510);
+  const day=date=>({kind:'date',date});
+  await stage(500,{type:'calendar.create',id:cal,title:'Conference',start:day('2026-12-05'),end:day('2026-12-07')});
+  await stage(501,{type:'calendar.edit',id:cal,baseRevision:'1',title:'Conference updated',start:day('2026-12-05'),end:day('2026-12-08'),archived:false});
+  const badCalendar={type:'calendar.create',id:id(599),title:'invalid',start:day('2026-12-05'),end:day('2026-12-05')};
+  assert.throws(()=>direct(599,badCalendar),/calendar end/);
+  const rawCal={protocolVersion:1,...ident(1),operationId:op(599),predecessor:null,command:badCalendar};
+  assert.equal((await fetch(url.href+'/push',{method:'POST',headers:{authorization:'Bearer one','content-type':'application/json'},body:JSON.stringify(rawCal)})).status,400);
+  assert.throws(()=>sql('SELECT todo_v3.push('+q(user(1))+','+q(JSON.stringify(rawCal))+'::jsonb)',true),/invalid calendar range/);
+  const templateFields={name:'Review',listId:id(1),title:'Draft review',notes:'Check details',priority:2,durationMinutes:45,points:0};
+  await stage(502,{type:'template.create',id:template,...templateFields});
+  await stage(503,{type:'template.instantiate',id:id(503),templateId:template,templateRevision:'1'});
+  await stage(504,{type:'template.edit',id:template,baseRevision:'1',...templateFields,title:'Updated template',archived:false});
+  assert.equal((await repos[0].find(id(503))).title,'Draft review');
+  assert.equal((await repos[0].find(id(503))).durationMinutes,45);
+  assert.equal((await direct(505,{type:'template.instantiate',id:id(599),templateId:template,templateRevision:'1'})).reason,'template-revision-conflict');
+  // Stable option identities and order, including supplementary Unicode.
+  await stage(506,{type:'field.create',id:field,listId:id(1),name:'Category',fieldType:'multi',options:['😀','中','A']});
+  for(let i=1;i<5;i++)await engines[i].sync();
+  const createValue=(n,value)=>({type:'field-value.create',id:id(n),taskId:id(503),fieldId:field,fieldRevision:'1',value});
+  await repos[0].execute(op(507),createValue(506,['A','😀']),iso);
+  await repos[1].execute(op(508),createValue(507,['中']),iso);
+  await engines[0].sync();await engines[1].sync();
+  assert.equal((await repos[1].status()).pending[0].receipt.reason,'field-value-exists');
+  assert.deepEqual((await repos[1].listChildren(id(503),'field-value'))[0].value,['😀','A']);
+  await repos[1].discardRejected();
+  assert.equal((await direct(509,{type:'field.edit',id:field,baseRevision:'1',name:'Changed',options:['A'],archived:false})).reason,'field-options-immutable');
+  await stage(510,{type:'field.edit',id:field,baseRevision:'1',name:'Category',options:['😀','中','A','B'],archived:false});
+  assert.equal((await direct(511,{type:'field-value.edit',id:fv,baseRevision:'1',fieldRevision:'1',value:['A']})).reason,'field-revision-conflict');
+  assert.equal((await direct(512,{type:'field-value.edit',id:fv,baseRevision:'1',fieldRevision:'2',value:['Unknown']})).reason,'invalid-field-value');
+  await stage(513,{type:'field-value.edit',id:fv,baseRevision:'1',fieldRevision:'2',value:null});
+  await stage(514,{type:'field-value.edit',id:fv,baseRevision:'2',fieldRevision:'2',value:['B']});
+  await stage(515,organize(id(503),'1',{listId:id(210),sectionId:null,parentId:null,tagIds:[],dependsOn:[]}));
+  assert.equal((await direct(516,{type:'field-value.edit',id:fv,baseRevision:'3',fieldRevision:'2',value:null})).reason,'field-not-active');
+  assert.deepEqual((await repos[0].listChildren(id(503),'field-value'))[0].value,['B']);
+  const actualSha=(await import('node:crypto')).createHash('sha256').update('hello').digest('hex');
+  await stage(517,{type:'attachment.create',id:attachment,taskId:id(503),name:'note.txt',size:5,sha256:actualSha});
+  assert.equal((await repos[0].listChildren(id(503),'attachment'))[0].sha256,actualSha);
+  await stage(518,{type:'attachment.archive',id:attachment,baseRevision:'1',archived:true});
+  await stage(519,{type:'attachment.archive',id:attachment,baseRevision:'2',archived:false});
+  assert.throws(()=>direct(520,{type:'attachment.create',id:id(599),taskId:id(503),name:'../escape',size:5,sha256:actualSha}),/invalid attachment/);
+  assert.throws(()=>sql('SET ROLE authenticated; SELECT * FROM todo_v3.attachment_manifests'),/forbidden|permission denied/);
+  assert.throws(()=>sql('SET ROLE authenticated; SELECT * FROM todo_v3.field_values'),/forbidden|permission denied/);
+  for(let i=1;i<5;i++)await engines[i].sync();
+  final=await transports[0].bootstrap();for(const r of repos)assert.deepEqual(sorted(await r.list()),sorted(final.rows));
+  // Real HTTP binary round-trip, exact bytes, no key injection, authorization
+  // verified through the same private PostgreSQL schema.
+  const manifest=await repos[0].find(attachment);
+  const files=createV3AttachmentTransport(url,ident(1),async()=>'one');
+  const remoteFiles=createV3AttachmentTransport(url,ident(2),async()=>'one');
+  await assert.rejects(files.download(manifest),/404/);
+  await assert.rejects(files.upload(manifest,new Blob(['wrong'])),/integrity/);
+  const uploadUrl=new URL(url.href+'/attachment-upload');
+  for(const [k,v] of Object.entries({...ident(1),attachmentId:attachment}))uploadUrl.searchParams.set(k,v);
+  const rawUpload=(url,body)=>fetch(url,{method:'POST',headers:{authorization:'Bearer one','content-type':'application/octet-stream'},body});
+  assert.equal((await rawUpload(uploadUrl,'wrong')).status,400);
+  assert.equal((await rawUpload(uploadUrl,'hello!')).status,400);
+  const injected=new URL(uploadUrl);injected.searchParams.set('key','other/private');
+  assert.equal((await rawUpload(injected,'hello')).status,400);
+  assert.equal(objectFixture.size,0);
+  await Promise.all([files.upload(manifest,new Blob(['hello'])),remoteFiles.upload(manifest,new Blob(['hello']))]);
+  assert.equal(objectFixture.size,1);
+  assert.equal(await (await remoteFiles.download(manifest)).text(),'hello');
+  const readerFiles=createV3AttachmentTransport(url,ident(7),async()=>'reader');
+  assert.equal(await (await readerFiles.download(manifest)).text(),'hello');
+  await assert.rejects(readerFiles.upload(manifest,new Blob(['hello'])),/403/);
+  await assert.rejects(createV3AttachmentTransport(url,ident(1),async()=>'two').download(manifest),/403/);
+  const objectKey=w+'/'+attachment+'/'+actualSha,stored=objectFixture.get(objectKey);
+  objectFixture.set(objectKey,new TextEncoder().encode('wrong').buffer);
+  await assert.rejects(remoteFiles.download(manifest),/503/);objectFixture.set(objectKey,stored);
+  afterObjectRead=()=>sql("UPDATE todo_v3.devices SET revoked=true WHERE workspace_id="+q(w)+" AND device_id="+q(dev(2)));
+  try{await assert.rejects(remoteFiles.download(manifest),/403/)}finally{sql("UPDATE todo_v3.devices SET revoked=false WHERE workspace_id="+q(w)+" AND device_id="+q(dev(2)))}
+  await stage(521,{type:'attachment.archive',id:attachment,baseRevision:'3',archived:true});
+  await assert.rejects(remoteFiles.download(manifest),/403/);
+  await stage(522,{type:'attachment.archive',id:attachment,baseRevision:'4',archived:false});
+  await stage(523,{type:'task.delete',id:id(503),baseRevision:'2'});
+  await assert.rejects(remoteFiles.download(manifest),/403/);
+  await stage(524,{type:'task.restore',id:id(503),baseRevision:'3'});
+  assert.equal(await (await remoteFiles.download(await repos[0].find(attachment))).text(),'hello');
+  // Authority caps retained manifests in a separate fixture workspace.
+  const quota=(n)=>fpush(n,{type:'attachment.create',id:id(n),taskId:id(400),name:'synthetic.bin',size:10485760,sha256:actualSha});
+  for(let n=530;n<535;n++)assert.equal((await quota(n)).status,'accepted');
+  assert.equal((await quota(535)).reason,'attachment-quota');
+  for(let i=1;i<5;i++)await engines[i].sync();
+  final=await transports[0].bootstrap();for(const r of repos)assert.deepEqual(sorted(await r.list()),sorted(final.rows));
+  console.log('V3_EXTENSIONS_OK cursor='+final.cursor+' rows='+final.rows.length);
+  console.log('V3_ATTACHMENT_HTTP_OK');
   const bundle=(await build({entryPoints:[fileURLToPath(new URL('./browser-entry.ts',import.meta.url))],bundle:true,write:false,format:'iife',globalName:'TodoV3',platform:'browser',target:'es2022'})).outputFiles[0].text;
   for(const [n,engine] of [[8,chromium],[9,webkit]]){
    const browser=await engine.launch({headless:true});browsers.push({browser});
@@ -298,9 +404,34 @@ test('real PostgreSQL, HTTP transport and five persistent SQLite devices converg
      window.repo=TodoV3.createV3Repository(wrapped,scope);
      window.transport=TodoV3.createV3Transport(new URL(location.origin+'/v3/sync'),scope,async()=>'one');
      window.engine=TodoV3.createSyncEngine(window.repo,window.transport);
+     window.files=TodoV3.createV3AttachmentTransport(new URL(location.origin+'/v3/sync'),scope,async()=>'one');
     },ident(n))};
     await init();await page.evaluate(async()=>window.repo.bootstrap(await window.transport.bootstrap()));
     const call=(method,...args)=>page.evaluate(({method,args})=>window.repo[method](...args),{method,args});
+    // Actual IDB binary cache, separate from metadata. Other account and
+    // workspace caches cannot read this file even with the same attachment ID.
+    const blobCheck=await page.evaluate(async ({workspace,attachment})=>{
+     const row=await window.repo.find(attachment),cache=await TodoV3.openV3AttachmentCache('20000000-0000-4000-8000-000000000001',workspace);
+     const wrongAccount=await TodoV3.openV3AttachmentCache('20000000-0000-4000-8000-000000000002',workspace);
+     const wrongSpace=await TodoV3.openV3AttachmentCache('20000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000099');
+     try{
+      const initial=await cache.availability(row);
+      let mismatch=false,scopeDenied=false,archiveDenied=false;
+      try{await cache.put(row,new Blob(['wrong']))}catch{mismatch=true}
+      await cache.put(row,await window.files.download(row));
+      await cache.put(row,new Blob(['hello']));
+      const text=await (await cache.read(row)).text();
+      const accountMissing=await wrongAccount.availability(row);
+      try{await wrongSpace.read(row)}catch{scopeDenied=true}
+      try{await cache.read({...row,archived:true})}catch{archiveDenied=true}
+      // 20 per task: real cache quota check using independent synthetic IDs.
+      for(let i=1;i<20;i++)await cache.put({...row,id:'60000000-0000-4000-8000-'+String(i).padStart(12,'0')},new Blob(['hello']));
+      let quotaDenied=false;
+      try{await cache.put({...row,id:'60000000-0000-4000-8000-000000000020'},new Blob(['hello']))}catch(e){quotaDenied=String(e).includes('quota')}
+      return {initial,mismatch,text,accountMissing,scopeDenied,archiveDenied,quotaDenied};
+     }finally{cache.close();wrongAccount.close();wrongSpace.close()}
+    },{workspace:w,attachment});
+    assert.deepEqual(blobCheck,{initial:'missing',mismatch:true,text:'hello',accountMissing:'missing',scopeDenied:true,archiveDenied:true,quotaDenied:true});
     const create={type:'task.create',id:id(100+n),listId:id(1),title:'browser '+n,notes:'',priority:0};
     await page.evaluate(()=>{window.fail=true});
     await assert.rejects(call('execute',op(100+n),create,iso),/injected browser abort/);
@@ -308,10 +439,14 @@ test('real PostgreSQL, HTTP transport and five persistent SQLite devices converg
     const request=await call('execute',op(100+n),create,iso);
     await page.evaluate(()=>window.store.close());await page.reload();await init();
     assert.deepEqual(await call('nextPush'),request);
+    assert.equal(await page.evaluate(async ({workspace,attachment})=>{
+     const cache=await TodoV3.openV3AttachmentCache('20000000-0000-4000-8000-000000000001',workspace);
+     try{const row=await window.repo.find(attachment);return await (await cache.read(row)).text()}finally{cache.close()}
+    },{workspace:w,attachment}),'hello');
     await page.evaluate(()=>window.engine.sync());assert.equal((await call('status')).pending.length,0);
     final=await transports[0].bootstrap();assert.deepEqual(sorted(await call('list')),sorted(final.rows));
     Object.assign(browsers.at(-1),{page,call});
-    console.log('V3_BROWSER_OK '+engine.name());
+    console.log('V3_BROWSER_OK '+engine.name()+' binary-cache-ok');
    }
   }
   // Both browser engines apply a new multi-entity frame after initial bootstrap.
@@ -336,6 +471,7 @@ test('real PostgreSQL, HTTP transport and five persistent SQLite devices converg
   await transports[4].bootstrap();
   await transports[0].revoke(dev(5));
   await assert.rejects(transports[4].bootstrap(),/403/);
+  await assert.rejects(createV3AttachmentTransport(url,ident(5),async()=>'one').download(await repos[0].find(attachment)),/403/);
   // Expired pull history resets confirmed data without erasing pending intent.
   assert.equal(sql('SELECT todo_v3.compact('+q(w)+','+final.cursor+')'),'0'); // unread reader pins the log
   sql('SELECT todo_v3.revoke_device('+[user(1),w,dev(1)].map(q).join(',')+',1,'+q(dev(7))+')',true);

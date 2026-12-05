@@ -17,6 +17,10 @@ export async function openV3Application(store:RecordStore,scope:Scope,transport:
   async execute(command:Command,operationId:OperationId=uuid(crypto.randomUUID(),'operation')){
    const result=await repository.execute(operationId,command,clock());notify();return result;
   },
+  async capture(command:Command,operationId:OperationId){
+   const result=await repository.execute(operationId,command,clock(),'capture');notify();return result;
+  },
+  captureStatus:repository.captureStatus,
   async sync(){try{await engine.sync()}finally{notify()}},
   async discardRejected(){await repository.discardRejected();notify()},
   subscribe(listener:()=>void){listeners.add(listener);return()=>{listeners.delete(listener)}},

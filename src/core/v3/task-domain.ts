@@ -1,5 +1,7 @@
 import {counter,nextCounter,validateCommand,validateRow,instant,emptyOrganization,emptyTiming,canonical} from './contracts.ts';
 import type {Command,EntityRow,EntityId,WorkspaceId,TaskRow,DeviceId} from './contracts.ts';
+import {extensionDecision} from './extension-domain.ts';
+import {validFieldValue} from './contracts.ts';
 import {lifeDecision} from './life-domain.ts';
 import type {BusinessLookup} from './life-domain.ts';
 export type Decision={status:'accepted';rows:EntityRow[]}|{status:'conflict'|'rejected';reason:string};
@@ -13,6 +15,9 @@ export const multiEntityCommand=(c:Command)=>c.type==='task.completeBatch'||c.ty
  */
 export function relationshipError(row:EntityRow,lookup:Lookup,visited=new Set<EntityId>()):string|null{
  const kind=(id:EntityId,k:EntityRow['kind'])=>{const r=lookup(id);return r?.kind===k&&r.workspaceId===row.workspaceId};
+ if(row.kind==='template'||row.kind==='field')return !kind(row.listId,'list')?'list-not-found':null;
+ if(row.kind==='attachment')return !kind(row.taskId,'task')?'task-not-found':null;
+ if(row.kind==='field-value'){const f=lookup(row.fieldId);return !kind(row.taskId,'task')||f?.kind!=='field'||f.workspaceId!==row.workspaceId||!validFieldValue(f,row.value)?'invalid-field-reference':null}
  if(row.kind==='series')return !kind(row.listId,'list')?'list-not-found':null;
  if(row.kind==='checkin'){const h=lookup(row.habitId);return h?.kind!=='habit'||h.workspaceId!==row.workspaceId||h.mode==='binary'&&row.amount>1?'invalid-habit-reference':null}
  if(row.kind==='focus')return row.taskId&&!kind(row.taskId,'task')?'task-not-found':null;
@@ -48,6 +53,7 @@ export function decide(command:Command,space:WorkspaceId,lookup:Lookup,at:string
  const rejected=(reason:string):Decision=>({status:'rejected',reason});
  const conflict=(reason:string):Decision=>({status:'conflict',reason});
  const get=(id:EntityId)=>{const r=lookup(id);return r?.workspaceId===space?r:undefined};
+ const extension=extensionDecision(c,space,get,at,business);if(extension)return extension.status==='accepted'?accepted(...extension.rows):extension;
  const special=lifeDecision(c,space,get,at,device,business,balance);if(special)return special.status==='accepted'?accepted(...special.rows):special;
  const next=(r:TaskRow)=>({...r,updatedAt:at<r.updatedAt?r.updatedAt:at,revision:nextCounter(r.revision,'revision')});
  const base={id:c.id,workspaceId:space,revision:one};

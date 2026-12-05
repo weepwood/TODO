@@ -2,7 +2,7 @@ import {civilDay,validRule} from './recurrence.ts';
 import type {FixedRule} from './recurrence.ts';
 import {exact,isRecord,instant} from './primitives.ts';
 export {exact,isRecord,instant} from './primitives.ts';
-import {nullableTemporal,validateTemporal} from './temporal.ts';
+import {nullableTemporal,validateTemporal,validateCalendarRange} from './temporal.ts';
 import type {TemporalValue} from './temporal.ts';
 // Stable V3 wire contract. No dependency on the legacy workspace or a platform.
 declare const brand:unique symbol;
@@ -44,7 +44,35 @@ export type FocusRow=BaseRow&{kind:'focus';taskId:EntityId|null;ownerDeviceId:De
 export type SeriesRow=BaseRow&FixedRule&TaskFields&{kind:'series';listId:EntityId;archived:boolean};
 export type RewardRow=BaseRow&{kind:'reward';name:string;cost:number;archived:boolean};
 export type RedemptionRow=BaseRow&{kind:'redemption';rewardId:EntityId;name:string;cost:number;createdAt:string;refundedAt:string|null};
-export type EntityRow=TaskRow|ListRow|CatalogRow|ChecklistRow|ReminderRow|HabitRow|CheckinRow|FocusRow|SeriesRow|RewardRow|RedemptionRow;
+export type FieldType='text'|'number'|'select'|'multi'|'date'|'boolean'|'url';
+export type FieldValue=string|number|boolean|string[]|null;
+export type CalendarRow=BaseRow&{kind:'calendar';title:string;start:TemporalValue;end:TemporalValue;archived:boolean};
+export type TemplateRow=BaseRow&TaskFields&{kind:'template';name:string;listId:EntityId;durationMinutes:number;points:number;archived:boolean};
+export type FieldRow=BaseRow&{kind:'field';listId:EntityId;name:string;fieldType:FieldType;options:string[];archived:boolean};
+export type FieldValueRow=BaseRow&{kind:'field-value';taskId:EntityId;fieldId:EntityId;value:FieldValue};
+export type AttachmentRow=BaseRow&{kind:'attachment';taskId:EntityId;name:string;size:number;sha256:string;archived:boolean};
+export const ATTACHMENT_LIMIT=10*1024*1024;
+export const validAttachmentName=(v:unknown):v is string=>validText(v,255,true)&&v!=='.'&&v!=='..'&&!/[\/\\\x00-\x1f\x7f]/.test(v);
+export const validAttachmentHash=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{64}$/.test(v);
+const attachmentFields=(v:Record<string,unknown>)=>validAttachmentName(v.name)&&typeof v.size==='number'&&Number.isSafeInteger(v.size)&&v.size>0&&v.size<=ATTACHMENT_LIMIT&&validAttachmentHash(v.sha256);
+const fieldTypes=['text','number','select','multi','date','boolean','url'];
+const fieldOptions=(v:unknown):v is string[]=>Array.isArray(v)&&v.length<=30&&new Set(v).size===v.length&&v.every(x=>validText(x,60,true)&&x.trim()===x);
+const fieldDefinition=(v:Record<string,unknown>)=>validText(v.name,40,true)&&typeof v.fieldType==='string'&&fieldTypes.includes(v.fieldType)&&fieldOptions(v.options)&&(['select','multi'].includes(v.fieldType)?v.options.length>0:v.options.length===0);
+const rawFieldValue=(v:unknown):v is FieldValue=>v===null||typeof v==='boolean'||typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<=1e12||validText(v,2048)||fieldOptions(v)&&v.length>0;
+export function validFieldValue(field:FieldRow,v:FieldValue):boolean{
+ if(v===null)return true;
+ switch(field.fieldType){
+ case 'text':return validText(v,500,true);
+ case 'number':return typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<=1e12;
+ case 'date':return civilDay(v);
+ case 'boolean':return typeof v==='boolean';
+ case 'select':return typeof v==='string'&&field.options.includes(v);
+ case 'multi':return fieldOptions(v)&&v.length>0&&v.every(x=>field.options.includes(x));
+ case 'url':return validText(v,2048,true)&&!v.includes(String.fromCharCode(92))&&/^https?:\/\/[A-Za-z0-9.-]+(?::[0-9]{1,5})?(?:[/?#][^\s]*)?$/.test(v);
+ }
+}
+const templateFields=(v:Record<string,unknown>)=>validText(v.name,200,true)&&validText(v.title,1000,true)&&validText(v.notes,100000)&&validPriority(v.priority)&&Number.isInteger(v.durationMinutes)&&Number(v.durationMinutes)>=1&&Number(v.durationMinutes)<=10080&&pointsValue(v.points);
+export type EntityRow=CalendarRow|TemplateRow|FieldRow|FieldValueRow|AttachmentRow|TaskRow|ListRow|CatalogRow|ChecklistRow|ReminderRow|HabitRow|CheckinRow|FocusRow|SeriesRow|RewardRow|RedemptionRow;
 export const pointsValue=(v:unknown):v is number=>typeof v==='number'&&Number.isInteger(v)&&Math.abs(v)<=99999;
 const positivePoints=(v:unknown):v is number=>pointsValue(v)&&v>0;
 export const quantityValue=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0&&v<=1000000000;
@@ -67,6 +95,17 @@ function organization(v:Record<string,unknown>){
 }
 export type BatchMember={id:EntityId;baseRevision:Revision};
 export type Command=
+ |{type:'calendar.create';id:EntityId;title:string;start:TemporalValue;end:TemporalValue}
+ |{type:'calendar.edit';id:EntityId;baseRevision:Revision;title:string;start:TemporalValue;end:TemporalValue;archived:boolean}
+ |({type:'template.create';id:EntityId;name:string;listId:EntityId;durationMinutes:number;points:number}&TaskFields)
+ |({type:'template.edit';id:EntityId;baseRevision:Revision;name:string;listId:EntityId;durationMinutes:number;points:number;archived:boolean}&TaskFields)
+ |{type:'template.instantiate';id:EntityId;templateId:EntityId;templateRevision:Revision}
+ |{type:'field.create';id:EntityId;listId:EntityId;name:string;fieldType:FieldType;options:string[]}
+ |{type:'field.edit';id:EntityId;baseRevision:Revision;name:string;options:string[];archived:boolean}
+ |{type:'field-value.create';id:EntityId;taskId:EntityId;fieldId:EntityId;fieldRevision:Revision;value:FieldValue}
+ |{type:'field-value.edit';id:EntityId;baseRevision:Revision;fieldRevision:Revision;value:FieldValue}
+ |{type:'attachment.create';id:EntityId;taskId:EntityId;name:string;size:number;sha256:string}
+ |{type:'attachment.archive';id:EntityId;baseRevision:Revision;archived:boolean}
  |{type:'habit.create';id:EntityId;name:string;mode:'binary'|'quantity';target:number;unit:string}
  |{type:'habit.edit';id:EntityId;baseRevision:Revision;name:string;target:number;archived:boolean}
  |{type:'habit.checkin';id:EntityId;habitId:EntityId;day:string;amount:number}
@@ -117,6 +156,25 @@ export function validateCommand(value:unknown):asserts value is Command{
  const c=value;
  uuid(c.id,'entity');
  switch(c.type){
+ case 'calendar.create':case 'calendar.edit':
+  if(!exact(c,['type','id','title','start','end',...(c.type==='calendar.edit'?['baseRevision','archived']:[])])||!validText(c.title,1000,true)||c.type==='calendar.edit'&&typeof c.archived!=='boolean')throw Error('invalid calendar');
+  validateCalendarRange(c.start,c.end);if(c.type==='calendar.edit')counter(c.baseRevision,'revision');return;
+ case 'template.create':case 'template.edit':
+  if(!exact(c,['type','id','name','listId','title','notes','priority','durationMinutes','points',...(c.type==='template.edit'?['baseRevision','archived']:[])])||!templateFields(c)||c.type==='template.edit'&&typeof c.archived!=='boolean')throw Error('invalid template');
+  uuid(c.listId,'entity');if(c.type==='template.edit')counter(c.baseRevision,'revision');return;
+ case 'template.instantiate':
+  if(!exact(c,['type','id','templateId','templateRevision']))throw Error('invalid template instance');uuid(c.templateId,'entity');counter(c.templateRevision,'revision');return;
+ case 'field.create':
+  if(!exact(c,['type','id','listId','name','fieldType','options'])||!fieldDefinition(c))throw Error('invalid field');uuid(c.listId,'entity');return;
+ case 'field.edit':
+  if(!exact(c,['type','id','baseRevision','name','options','archived'])||!validText(c.name,40,true)||!fieldOptions(c.options)||typeof c.archived!=='boolean')throw Error('invalid field edit');counter(c.baseRevision,'revision');return;
+ case 'field-value.create':case 'field-value.edit':
+  if(!exact(c,['type','id','fieldRevision','value',...(c.type==='field-value.create'?['taskId','fieldId']:['baseRevision'])])||!rawFieldValue(c.value))throw Error('invalid field value');
+  counter(c.fieldRevision,'revision');if(c.type==='field-value.create'){uuid(c.taskId,'entity');uuid(c.fieldId,'entity')}else counter(c.baseRevision,'revision');return;
+ case 'attachment.create':
+  if(!exact(c,['type','id','taskId','name','size','sha256'])||!attachmentFields(c))throw Error('invalid attachment');uuid(c.taskId,'entity');return;
+ case 'attachment.archive':
+  if(!exact(c,['type','id','baseRevision','archived'])||typeof c.archived!=='boolean')throw Error('invalid attachment archive');counter(c.baseRevision,'revision');return;
  case 'habit.create':
   if(!exact(c,['type','id','name','mode','target','unit'])||!habitFields(c))throw Error('invalid habit');return;
  case 'habit.edit':
@@ -189,6 +247,21 @@ export function validateOperation(v:unknown):asserts v is Operation{
 export function validateRow(v:unknown,space:WorkspaceId):asserts v is EntityRow{
  if(!isRecord(v)||v.workspaceId!==space)throw Error('row scope mismatch');
  uuid(v.id,'entity');counter(v.revision,'revision');
+ if(v.kind==='calendar'){
+  if(!exact(v,['kind','id','workspaceId','revision','title','start','end','archived'])||!validText(v.title,1000,true)||typeof v.archived!=='boolean')throw Error('invalid calendar row');validateCalendarRange(v.start,v.end);return;
+ }
+ if(v.kind==='template'){
+  if(!exact(v,['kind','id','workspaceId','revision','name','listId','title','notes','priority','durationMinutes','points','archived'])||!templateFields(v)||typeof v.archived!=='boolean')throw Error('invalid template row');uuid(v.listId,'entity');return;
+ }
+ if(v.kind==='field'){
+  if(!exact(v,['kind','id','workspaceId','revision','listId','name','fieldType','options','archived'])||!fieldDefinition(v)||typeof v.archived!=='boolean')throw Error('invalid field row');uuid(v.listId,'entity');return;
+ }
+ if(v.kind==='field-value'){
+  if(!exact(v,['kind','id','workspaceId','revision','taskId','fieldId','value'])||!rawFieldValue(v.value))throw Error('invalid field value row');uuid(v.taskId,'entity');uuid(v.fieldId,'entity');return;
+ }
+ if(v.kind==='attachment'){
+  if(!exact(v,['kind','id','workspaceId','revision','taskId','name','size','sha256','archived'])||!attachmentFields(v)||typeof v.archived!=='boolean')throw Error('invalid attachment row');uuid(v.taskId,'entity');return;
+ }
  if(v.kind==='habit'){
   if(!exact(v,['kind','id','workspaceId','revision','name','mode','target','unit','archived'])||!habitFields(v)||typeof v.archived!=='boolean')throw Error('invalid habit row');return;
  }

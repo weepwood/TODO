@@ -152,3 +152,56 @@ test('wallet projection commits and rolls back with task and redemption facts',(
  await store.transact(canonical([w,d,'1']),'readwrite',tx=>tx.remove('wallet:balance'));
  await assert.rejects(repo.isInitialized(),/invalid wallet balance/);
 }));
+
+test('capture port rejects scope injection and disallowed actions, persists exact request retries and terminal evidence',async()=>{
+ const {createV3CapturePort}=await import('../../src/services/v3/capture-port.ts');
+ const store=sqliteFixture();try{
+  const repo=createV3Repository(store,scope);await repo.bootstrap(initial);
+  const offline={bootstrap(){throw Error('offline')},push(){throw Error('offline')},pull(){throw Error('offline')},ack(){throw Error('offline')}};
+  const app=await openV3Application(store,scope,offline,()=>at);
+  let allowed=true;
+  const port=createV3CapturePort(app,async()=>allowed);
+  const command={type:'task.create',id:id(10),listId:id(1),title:'Captured',notes:'',priority:1};
+  const input={requestId:op(10),command};
+  await assert.rejects(port.submit({...input,workspaceId:w}),/invalid capture request/);
+  await assert.rejects(port.submit({requestId:op(11),command:{type:'task.delete',id:id(2),baseRevision:'1'}}),/capture denied/);
+  const first=await port.submit(input);assert.equal(first.phase,'queued');
+  const retry=await port.submit(input);assert.deepEqual(retry,first);assert.equal((await repo.status()).pending.length,1);
+  await assert.rejects(port.submit({...input,command:{...command,title:'Changed'}}),/operation identity already used/);
+  allowed=false;await assert.rejects(port.submit(input),/capture denied/);await assert.rejects(port.status(input.requestId),/capture denied/);
+  allowed=true;store.close();store.reopen();assert.deepEqual(await port.submit(input),first);
+  const request=await repo.nextPush();const projected=await repo.find(id(10));
+  await repo.receiveReceipt(ack(request,'1','1'));assert.equal((await port.status(input.requestId)).phase,'awaiting-confirmation');
+  await repo.receiveCommit({workspaceId:w,from:'0',to:'1',changes:[projected]});
+  assert.equal((await port.submit(input)).phase,'confirmed');
+  await app.execute({type:'task.edit',id:id(2),baseRevision:'1',patch:{title:'UI'}},op(20));
+  assert.equal(await port.status(op(20)),null);
+  await assert.rejects(port.submit({requestId:op(20),command:{type:'task.edit',id:id(2),baseRevision:'1',patch:{title:'UI'}}}),/operation identity already used/);
+ }finally{store.destroy()}
+});
+test('calendar semantic ranges and typed field values reject malformed data',async()=>{
+ const {validateCalendarRange}=await import('../../src/core/v3/temporal.ts');
+ const {validateCommand,validFieldValue}=await import('../../src/core/v3/contracts.ts');
+ const day=date=>({kind:'date',date});
+ validateCalendarRange(day('2026-12-05'),day('2026-12-06'));
+ assert.throws(()=>validateCalendarRange(day('2026-12-05'),day('2026-12-05')),/end/);
+ assert.throws(()=>validateCalendarRange(day('2026-12-05'),{kind:'floating',dateTime:'2026-12-06T00:00'}),/kinds/);
+ const field=(fieldType,options=[])=>({kind:'field',id:id(7),workspaceId:w,revision:'1',listId:id(1),name:'field',fieldType,options,archived:false});
+ for(const [kind,valid,invalid,options] of [
+  ['text','text','',[]],['number',1.25,Infinity,[]],['date','2024-02-29','2026-02-29',[]],['boolean',false,'false',[]],
+  ['select','A','B',['A']],['multi',['A','B'],['A','A'],['A','B']],['url','https://example.org/a','javascript:alert(1)',[]]
+ ]){
+  assert.ok(validFieldValue(field(kind,options),valid));assert.ok(!validFieldValue(field(kind,options),invalid));assert.ok(validFieldValue(field(kind,options),null));
+ }
+ for(const name of ['../a','a/b','a'+String.fromCharCode(92)+'b','..','a'+String.fromCharCode(0)]){
+  assert.throws(()=>validateCommand({type:'attachment.create',id:id(8),taskId:id(2),name,size:1,sha256:'a'.repeat(64)}),/invalid attachment/);
+ }
+});
+test('field definitions and attachment identities are immutable across received frames',async()=>use(async(repo)=>{
+ const field={kind:'field',id:id(7),workspaceId:w,revision:'1',listId:id(1),name:'Choice',fieldType:'select',options:['A','B'],archived:false};
+ const attachment={kind:'attachment',id:id(8),workspaceId:w,revision:'1',taskId:id(2),name:'x.txt',sha256:'a'.repeat(64),size:1,archived:false};
+ await repo.receiveCommit({workspaceId:w,from:'0',to:'1',changes:[field,attachment]});
+ await assert.rejects(repo.receiveCommit({workspaceId:w,from:'1',to:'2',changes:[{...field,revision:'2',options:['A']}]}),/immutable field changed/);
+ await assert.rejects(repo.receiveCommit({workspaceId:w,from:'1',to:'2',changes:[{...attachment,revision:'2',sha256:'b'.repeat(64)}]}),/immutable attachment changed/);
+ assert.equal((await repo.status()).cursor,'1');
+}));

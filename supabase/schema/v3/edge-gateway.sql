@@ -15,6 +15,7 @@ BEGIN
  CASE p_action
  WHEN 'handshake' THEN RETURN todo_v3.handshake(p_actor,w,d,(p_payload->>'createWorkspace')::boolean);
  WHEN 'revoke' THEN PERFORM todo_v3.revoke_device(p_actor,w,d,g,(p_payload->>'targetDeviceId')::uuid);RETURN '{"ok":true}'::jsonb;
+ WHEN 'attachment-authorize' THEN RETURN todo_v3.attachment_authorize(p_actor,w,d,g,(p_payload->>'attachmentId')::uuid,(p_payload->>'writing')::boolean);
  WHEN 'bootstrap' THEN RETURN todo_v3.bootstrap(p_actor,w,d,g);
  WHEN 'pull' THEN RETURN todo_v3.pull(p_actor,w,d,g,(p_payload->>'cursor')::bigint,(p_payload->>'limit')::integer);
  WHEN 'ack' THEN PERFORM todo_v3.ack(p_actor,w,d,g,(p_payload->>'cursor')::bigint);RETURN '{"ok":true}'::jsonb;

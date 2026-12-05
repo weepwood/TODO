@@ -17,4 +17,8 @@ export PGHOST="$base/socket" PGPORT=55439 PGDATABASE=postgres PGUSER="$(id -un)"
 psql -X -v ON_ERROR_STOP=1 -c "CREATE ROLE todo_v3_backend NOLOGIN NOBYPASSRLS; CREATE ROLE v3_untrusted NOLOGIN NOBYPASSRLS; CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN; CREATE ROLE service_role NOLOGIN NOBYPASSRLS;"
 psql -X -v ON_ERROR_STOP=1 -f "$(dirname "$0")/../../supabase/schema/v3/backend-role.sql"
 psql -X -v ON_ERROR_STOP=1 -f "$(dirname "$0")/../../supabase/schema/v3/edge-gateway.sql"
+# Verify restrictive policy against an intentionally broad synthetic prior
+# storage policy; this is NOT the actual Supabase Storage schema/service.
+psql -X -v ON_ERROR_STOP=1 -c "CREATE SCHEMA storage; CREATE TABLE storage.objects(bucket_id text NOT NULL,name text NOT NULL); ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY; GRANT USAGE ON SCHEMA storage TO anon,authenticated; GRANT SELECT,INSERT,UPDATE,DELETE ON storage.objects TO anon,authenticated; CREATE POLICY synthetic_broad ON storage.objects FOR ALL TO anon,authenticated USING(true) WITH CHECK(true); INSERT INTO storage.objects VALUES('todo-v3-attachments','private'),('other','ordinary');"
+psql -X -v ON_ERROR_STOP=1 -f "$(dirname "$0")/../../supabase/schema/v3/attachment-storage-policy.sql"
 node --import=tsx --test "$(dirname "$0")/pg-integration.test.mjs"
