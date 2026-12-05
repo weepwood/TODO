@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test tests/*.test.js",
+    "test": "node scripts/test-unit.mjs",
     "test:e2e": "playwright test",
     "desktop:dev": "tauri dev",
     "desktop:build": "tauri build",
@@ -19,7 +19,9 @@
     "preandroid:init": "npm run android:icons",
     "preandroid:build": "npm run android:icons",
     "check:contracts": "node scripts/check-agent-contracts.mjs",
-    "check:scope": "node scripts/ci-scope.mjs --level daily --working"
+    "check:scope": "node scripts/ci-scope.mjs --level daily --working",
+    "typecheck": "tsc --noEmit",
+    "pretest": "npm run typecheck"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
@@ -60,7 +62,12 @@
     "@babel/parser": "7.29.15",
     "@playwright/test": "^1.65.1",
     "@tauri-apps/cli": "2.12.6",
+    "@types/node": "22.20.7",
+    "@types/react": "19.3.1",
+    "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "^4.3.4",
+    "tsx": "4.21.0",
+    "typescript": "5.9.3",
     "vite": "^6.0.0"
   }
 }

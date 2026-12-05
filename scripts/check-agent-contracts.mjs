@@ -15,7 +15,7 @@ function walk(node,fn){
 export function inspectCoreImports(source,file){
  const violations=[];
  const fail=(node,reason)=>violations.push({file:relative(root,file),line:node.loc?.start.line??1,reason});
- const ast=parse(source,{sourceType:'module',plugins:['jsx'],createImportExpressions:true});
+ const ast=parse(source,{sourceType:'module',plugins:/\.[cm]?tsx?$/.test(file)?(file.endsWith('.tsx')?['typescript','jsx']:['typescript']):['jsx'],createImportExpressions:true});
  const check=(node,spec)=>{
   if(spec?.type!=='StringLiteral'){fail(node,'nonliteral module dependency');return}
   const value=spec.value;
@@ -26,6 +26,8 @@ export function inspectCoreImports(source,file){
  walk(ast,node=>{
   if(['ImportDeclaration','ExportNamedDeclaration','ExportAllDeclaration'].includes(node.type)&&node.source)check(node,node.source);
   if(node.type==='ImportExpression')check(node,node.source);
+  if(node.type==='TSImportType')check(node,node.argument??node.source);
+  if(node.type==='TSImportEqualsDeclaration'&&node.moduleReference.type==='TSExternalModuleReference')check(node,node.moduleReference.expression);
   if(node.type==='CallExpression'&&(node.callee.type==='Import'||node.callee.type==='Identifier'&&node.callee.name==='require'))check(node,node.arguments[0]);
  });
  return violations;
@@ -36,7 +38,7 @@ export function checkAgentContracts(){
   const path=resolve(dir,ent.name);
   if(ent.isSymbolicLink()){violations.push({file:relative(root,path),line:1,reason:'symlink not allowed in core'});continue}
   if(ent.isDirectory())scan(path);
-  else if(/\.[cm]?jsx?$/.test(ent.name)){violations.push(...inspectCoreImports(readFileSync(path,'utf8'),path))}
+  else if(/\.[cm]?[jt]sx?$/.test(ent.name)){violations.push(...inspectCoreImports(readFileSync(path,'utf8'),path))}
  }};
  scan(core);
  return violations;

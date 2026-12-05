@@ -8,3 +8,9 @@ test('import policy parses syntax, not comments, and guards reexports and dynami
  assert.deepEqual(inspectCoreImports("// import x from 'react'\nimport './domain.js'; export {digest} from '../services/cloud-core.js';",path),[]);
  for(const source of ["import 'react'","import {invoke} from '@tauri-apps/api/core'","export * from '../components/TaskDetail.jsx'","import('../ui.jsx')","import(path)","require('../native.js')"])assert.equal(inspectCoreImports(source,path).length,1,source);
 });
+
+test('TypeScript imports, reexports and import types cannot bypass domain boundaries',()=>{
+ const ts=fileURLToPath(new URL('../src/core/fixture.ts',import.meta.url));
+ assert.deepEqual(inspectCoreImports("import type {Task} from './task.types.ts'; type T = import('./task.types.ts').Task;",ts),[]);
+ for(const source of ["import type {ComponentProps} from 'react'","export type {T} from '../components/props.ts'","type T = import('../platform/types.ts').T","import X = require('../native.js')"])assert.equal(inspectCoreImports(source,ts).length,1,source);
+});
