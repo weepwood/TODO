@@ -231,7 +231,7 @@ export function validateCommand(value:unknown):asserts value is Command{
  case 'focus.takeover':case 'reward.refund':
   if(!exact(c,['type','id','baseRevision']))throw Error('invalid command');counter(c.baseRevision,'revision');return;
  case 'series.create':case 'series.edit':
-  if(!exact(c,['type','id','listId','frequency','interval','startsOn','endsOn','title','notes','priority',...(c.type==='series.edit'?['baseRevision','archived']:[])])||!seriesFields(c)||c.type==='series.edit'&&typeof c.archived!=='boolean')throw Error('invalid series');
+  if(!exact(c,['type','id','listId','frequency','interval','startsOn','endsOn','title','notes','priority',...(Object.hasOwn(c,'options')?['options']:[]),...(c.type==='series.edit'?['baseRevision','archived']:[])])||!seriesFields(c)||c.type==='series.edit'&&typeof c.archived!=='boolean')throw Error('invalid series');
   uuid(c.listId,'entity');if(c.type==='series.edit')counter(c.baseRevision,'revision');return;
  case 'series.advance':
   if(!exact(c,['type','id','baseRevision','seriesRevision','completedOn','nextId'])||!civilDay(c.completedOn)||c.nextId===c.id)throw Error('invalid advance');counter(c.baseRevision,'revision');counter(c.seriesRevision,'revision');nullableId(c.nextId);return;
@@ -321,7 +321,7 @@ export function validateRow(v:unknown,space:WorkspaceId):asserts v is EntityRow{
   if(v.status==='running'?v.endedAt!==null:!instant(v.endedAt)||!civilDay(v.endedAt.slice(0,10))||v.endedAt<v.startedAt||v.status==='finished'&&!durationValid(v.startedAt,v.endedAt))throw Error('invalid focus duration');return;
  }
  if(v.kind==='series'){
-  if(!exact(v,['kind','id','workspaceId','revision','listId','frequency','interval','startsOn','endsOn','title','notes','priority','archived'])||!seriesFields(v)||typeof v.archived!=='boolean')throw Error('invalid series row');uuid(v.listId,'entity');return;
+  if(!exact(v,['kind','id','workspaceId','revision','listId','frequency','interval','startsOn','endsOn','title','notes','priority','archived',...(Object.hasOwn(v,'options')?['options']:[])])||!seriesFields(v)||typeof v.archived!=='boolean')throw Error('invalid series row');uuid(v.listId,'entity');return;
  }
  if(v.kind==='reward'){
   if(!exact(v,['kind','id','workspaceId','revision','name','cost','archived'])||!validText(v.name,100,true)||!positivePoints(v.cost)||typeof v.archived!=='boolean')throw Error('invalid reward row');return;

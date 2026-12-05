@@ -21,6 +21,7 @@ BEGIN
  WHEN 'attachment-authorize' THEN RETURN todo_v3.attachment_authorize(p_actor,w,d,g,(p_payload->>'attachmentId')::uuid,(p_payload->>'writing')::boolean);
  WHEN 'bootstrap-page' THEN RETURN todo_v3.bootstrap_page(p_actor,w,d,g,(p_payload->>'expected')::bigint,(p_payload->>'afterId')::uuid,(p_payload->>'limit')::integer);
  WHEN 'bootstrap' THEN RETURN todo_v3.bootstrap(p_actor,w,d,g);
+ WHEN 'schedule' THEN RETURN todo_v3.schedule_due(p_actor,w,d,g);
  WHEN 'pull' THEN RETURN todo_v3.pull(p_actor,w,d,g,(p_payload->>'cursor')::bigint,(p_payload->>'limit')::integer);
  WHEN 'ack' THEN PERFORM todo_v3.ack(p_actor,w,d,g,(p_payload->>'cursor')::bigint);RETURN '{"ok":true}'::jsonb;
  ELSE RAISE EXCEPTION 'unsupported gateway action' USING ERRCODE='22023';

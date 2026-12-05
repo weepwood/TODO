@@ -3,8 +3,9 @@
 import {exact,uuid,counter,validateOperation} from '../../src/core/v3/contracts.ts';
 import type {Bootstrap,BootstrapPage,Cursor,EntityId,Operation,Receipt} from '../../src/core/v3/contracts.ts';
 import {checkScope} from '../../src/services/v3/transport.ts';
-import type {Scope,Pull,HandshakeRequest,Handshake,AccountHandshake} from '../../src/services/v3/transport.ts';
+import type {Scope,Pull,HandshakeRequest,Handshake,AccountHandshake,ScheduleResult} from '../../src/services/v3/transport.ts';
 export interface SyncDatabase{
+ schedule(actor:string,scope:Scope):Promise<ScheduleResult>;
  connectAccount(actor:string,deviceId:string):Promise<AccountHandshake>;
  handshake(actor:string,input:HandshakeRequest):Promise<Handshake>;
  revoke(actor:string,scope:Scope,targetDeviceId:string):Promise<void>;
@@ -49,6 +50,7 @@ export function createSyncHandler(db:SyncDatabase,verify:(token:string)=>Promise
     const scope={workspaceId:input.workspaceId,deviceId:input.deviceId,generation:input.generation};checkScope(scope);
     const target=uuid(input.targetDeviceId,'device');call=async()=>{await db.revoke(actor,scope,target);return {ok:true}};
    }else if(route==='push'){validateOperation(input);const op=input;call=()=>db.push(actor,op)}
+   else if(route==='schedule'){checkScope(input);const scope=input;call=()=>db.schedule(actor,scope)}
    else if(route==='bootstrap'){checkScope(input);const scope=input;call=()=>db.bootstrap(actor,scope)}
    else if(route==='bootstrap-page'){
     if(!exact(input,['workspaceId','deviceId','generation','expected','afterId','limit']))throw Error('invalid bootstrap page');

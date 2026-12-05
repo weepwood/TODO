@@ -25,6 +25,7 @@ const listIndex=(row:EntityRow)=>row.kind==='task'?'view-list:'+row.listId+':'+r
 const childIndex=(row:EntityRow)=>row.kind==='checklist'?'view-child:'+row.taskId+':checklist:'+row.sortKey+':'+row.id:row.kind==='reminder'||row.kind==='field-value'||row.kind==='attachment'?'view-child:'+row.taskId+':'+row.kind+':'+row.id:null;
 const catalogIndex=(row:EntityRow)=>['list','folder','tag','section','habit','focus','series','reward','redemption','calendar','template','field','smart-list'].includes(row.kind)?'view-kind:'+row.kind+':'+row.id:row.kind==='checkin'?'view-checkin:'+row.habitId+':'+row.day+':'+row.id:null;
 const lifecycleIndex=(row:EntityRow)=>row.kind==='task'?(row.status==='deleted'?'view-trash:'+row.deletedAt+':'+row.id:'view-active:'+row.listId+':'+row.sortKey+':'+row.id):null;
+const autoSeriesIndex=(r:EntityRow)=>r.kind==='series'&&!r.archived&&r.options?.automatic?'view-auto-series:'+r.id:null;
 const viewIndex=(row:EntityRow)=>listIndex(row)??childIndex(row)??catalogIndex(row);
 function checkImmutable(old:EntityRow,row:EntityRow){
  if(retiredKind(row.kind)===old.kind&&old.kind!=='task'){
@@ -66,6 +67,8 @@ async function updateWallet(t:RecordTransaction,old:EntityRow|undefined,row:Enti
 }
 async function writeView(t:RecordTransaction,row:EntityRow){
  const old=await get<EntityRow>(t,key('view:',row.id)),oldIndex=old?viewIndex(old):null,index=viewIndex(row);
+ const priorAuto=old?autoSeriesIndex(old):null,auto=autoSeriesIndex(row);
+ if(priorAuto&&priorAuto!==auto)await t.remove(priorAuto);if(auto&&priorAuto!==auto)await put(t,auto,row.id);
  const priorLife=old?lifecycleIndex(old):null,life=lifecycleIndex(row);
  if(priorLife&&priorLife!==life)await t.remove(priorLife);if(life&&priorLife!==life)await put(t,life,row.id);
  await updateBusiness(t,'view-business:',old,row);await updateWallet(t,old,row);
@@ -78,7 +81,7 @@ async function removeView(t:RecordTransaction,id:EntityId){
  if(!old)return;
  await updateBusiness(t,'view-business:',old,undefined);await updateWallet(t,old,undefined);
  if(index)await t.remove(index);
- const life=lifecycleIndex(old);if(life)await t.remove(life);
+ const life=lifecycleIndex(old);if(life)await t.remove(life);const auto=autoSeriesIndex(old);if(auto)await t.remove(auto);
  await t.remove(key('view:',id));
 }
 const meta=async(t:RecordTransaction):Promise<Meta>=>{
@@ -91,7 +94,7 @@ function checkReceipt(r:unknown,op:Operation):asserts r is Receipt{
  if(r.status==='accepted')counter(r.entityRevision,'revision');else if(r.entityRevision!==null)throw Error('invalid rejection revision');
 }
 async function requireEmpty(t:RecordTransaction){
- for(const prefix of ['confirmed:','view:','view-list:','view-child:','view-kind:','view-checkin:','view-active:','view-trash:','view-business:','confirmed-business:','wallet:','outbox:','identity:','tail:','finished:','conflict:','batch-lock:','history:','prediction:']){
+ for(const prefix of ['confirmed:','view:','view-list:','view-child:','view-kind:','view-checkin:','view-auto-series:','view-active:','view-trash:','view-business:','confirmed-business:','wallet:','outbox:','identity:','tail:','finished:','conflict:','batch-lock:','history:','prediction:']){
   if((await t.scan(prefix,1)).length)throw Error('incomplete local workspace');
  }
 }
@@ -270,7 +273,7 @@ export function createV3Repository(store:RecordStore,identity:Identity){
    }
    for(const [k] of await t.scan('confirmed:'))await t.remove(k);
    for(const [k] of await t.scan('view:'))await t.remove(k);
-   for(const prefix of ['view-list:','view-child:','view-kind:','view-checkin:','view-active:','view-trash:','view-business:','confirmed-business:'])for(const [k] of await t.scan(prefix))await t.remove(k);
+   for(const prefix of ['view-list:','view-child:','view-kind:','view-checkin:','view-auto-series:','view-active:','view-trash:','view-business:','confirmed-business:'])for(const [k] of await t.scan(prefix))await t.remove(k);
    await put(t,'wallet:balance',0);
    for(const r of rows.values()){await put(t,key('confirmed:',r.id),r);await updateBusiness(t,'confirmed-business:',undefined,r);await writeView(t,r)}
    const m:Meta={format:3,cursor,sequence:old?.sequence??counter('0','cursor'),viewVersion:nextCounter(old?.viewVersion??counter('0','cursor'),'cursor'),pendingCount:old?.pendingCount??0};await rebuild(t,identity,m);await put(t,'meta',m);
@@ -381,6 +384,11 @@ export function createV3Repository(store:RecordStore,identity:Identity){
    m.cursor=commit.to;await rebuild(t,identity,m,commit.changes.map(r=>r.id));m.viewVersion=nextCounter(m.viewVersion,'cursor');await put(t,'meta',m);
   });
  }
+ const hasAutomaticSeries=()=>read(async t=>{
+  const [entry]=await t.scan('view-auto-series:',1);if(!entry)return false;
+  const [k,raw]=entry,id=uuid(JSON.parse(raw),'entity'),row=await get<EntityRow>(t,key('view:',id));validateRow(row,space);
+  if(autoSeriesIndex(row)!==k)throw Error('invalid automatic series index');return true;
+ });
  const isInitialized=()=>read(async t=>{const raw=await t.get('meta');if(raw!==undefined){const m=await meta(t);await wallet(t);await firstPending(t,identity,m);return true}await requireEmpty(t);return false});
  const find=(id:EntityId)=>read(async t=>{uuid(id,'entity');const r=await get<EntityRow>(t,key('view:',id));if(r)validateRow(r,space);return r});
  const list=()=>read(async t=>(await entries<EntityRow>(t,'view:')).map(([,r])=>{validateRow(r,space);return r}));
@@ -687,5 +695,5 @@ export function createV3Repository(store:RecordStore,identity:Identity){
   }
   return result;
  });
- return {isInitialized,bootstrap,execute,nextPush,receiveReceipt,receiveCommit,find,list,listTasks,listCatalog,listChildren,listCheckins,listActiveTasks,listTrash,taskPage,taskWorkspace,planningPage,smartLists,taskDetail,taskOrganization,taskExtensions,modulePage,reorderContext,history,pruneConfirmedHistory,prepareUndoEdit,pointsBalance,captureStatus,status,syncState,discardRejected,conflicts};
+ return {isInitialized,hasAutomaticSeries,bootstrap,execute,nextPush,receiveReceipt,receiveCommit,find,list,listTasks,listCatalog,listChildren,listCheckins,listActiveTasks,listTrash,taskPage,taskWorkspace,planningPage,smartLists,taskDetail,taskOrganization,taskExtensions,modulePage,reorderContext,history,pruneConfirmedHistory,prepareUndoEdit,pointsBalance,captureStatus,status,syncState,discardRejected,conflicts};
 }

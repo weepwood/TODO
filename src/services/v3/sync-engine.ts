@@ -21,6 +21,7 @@ export function createSyncEngine(repo:Repo,transport:Transport,policy:{sleep?:(m
 
  let running:Promise<void>|null=null;
  const run=async()=>{
+  let scheduled=false;
   for(let step=0;step<1000;step++){
    const state=await repo.syncState();
    const first=state.first,op=first&&!first.receipt&&!first.blocked?first.operation:null;
@@ -29,6 +30,11 @@ export function createSyncEngine(repo:Repo,transport:Transport,policy:{sleep?:(m
    if(page.status==='reset-required'){const b=await retry(()=>transport.bootstrap());if(BigInt(counter(b.cursor,'cursor'))<BigInt(page.head))throw Error('stale recovery bootstrap');await repo.bootstrap(b);continue}
    if(page.commits.length===0){
     if(page.head!==state.cursor||state.first?.receipt?.status==='accepted')throw Error('missing committed changes');
+    // Only after user outbox has settled. A server maintenance call is not
+    // a speculative local command and cannot block a user's outbox.
+    if(!scheduled&&!state.first&&transport.schedule&&await repo.hasAutomaticSeries()){
+     scheduled=true;await retry(()=>transport.schedule!());continue;
+    }
     await retry(()=>transport.ack(state.cursor));return;
    }
    for(const frame of page.commits){

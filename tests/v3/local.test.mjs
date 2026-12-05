@@ -771,3 +771,52 @@ test('smart list definitions participate in normal transactions, live query and 
  assert.equal((await repo.taskPage(query)).rows.length,0);assert.equal((await repo.taskWorkspace(query)).selectedSmart.archived,true);
  assert.throws(()=>validateCommand({...command,filter:{...filter,view:'unknown'}}),/smart filter/);
 }));
+
+test('advanced recurrence follows civil calendar intervals and strict exceptions',async()=>{
+ const {defaultRecurrenceOptions,validRule}=await import('../../src/core/v3/recurrence.ts');
+ const rule={frequency:'workdays',interval:2,startsOn:'2026-12-02',endsOn:null};
+ assert.equal(occursOn(rule,'2026-12-04'),true);
+ assert.equal(occursOn(rule,'2026-12-05'),false);
+ assert.equal(occursOn(rule,'2026-12-07'),false);
+ assert.equal(occursOn(rule,'2026-12-14'),true);
+ const weekdays={...rule,frequency:'weekdays',options:{...defaultRecurrenceOptions(),weekdays:[0,3],excludedDays:['2026-12-06']}};
+ assert.ok(occursOn(weekdays,'2026-12-02'));assert.ok(!occursOn(weekdays,'2026-12-06'));assert.ok(occursOn(weekdays,'2026-12-20'));
+ const monthly={...rule,frequency:'monthly-rule',interval:1,startsOn:'2024-01-01',options:{...defaultRecurrenceOptions(),monthlyRule:{mode:'weekday',weekday:1,ordinal:5}}};
+ assert.ok(occursOn(monthly,'2024-01-29'));assert.ok(!Array.from({length:29},(_,i)=>'2024-02-'+String(i+1).padStart(2,'0')).some(d=>occursOn(monthly,d)));
+ assert.ok(occursOn({...monthly,options:{...monthly.options,monthlyRule:{mode:'last-day',ordinal:2}}},'2024-02-28'));
+ assert.ok(!validRule({...weekdays,options:{...weekdays.options,weekdays:[3,3]}}));
+ assert.ok(!validRule({...weekdays,options:{...weekdays.options,excludedDays:['2026-02-30']}}));
+ assert.ok(!validRule({...weekdays,options:{...weekdays.options,timeZone:'Invalid/Zone'}}));
+ assert.ok(!validRule({...monthly,options:{...monthly.options,reset:'24:00'}}));
+ assert.ok(!validRule({...rule,frequency:'completion',options:{...defaultRecurrenceOptions(),miss:'skip'}}));
+});
+test('automatic series eligibility follows optimistic changes, rollback, confirmation and reopen',()=>use(async(repo,store)=>{
+ const options={weekdays:[1,3],monthlyRule:null,automatic:true,miss:'skip',timeZone:'UTC',reset:'00:00',excludedDays:[]};
+ const fields={listId:list.id,frequency:'weekdays',interval:1,startsOn:'2026-12-01',endsOn:null,title:'Series',notes:'',priority:0,options};
+ const c={type:'series.create',id:id(19),...fields};
+ assert.equal(await repo.hasAutomaticSeries(),false);
+ store.failNext();await assert.rejects(repo.execute(op(19),c,at),/injected/);assert.equal(await repo.hasAutomaticSeries(),false);
+ const request=await repo.execute(op(19),c,at);assert.equal(await repo.hasAutomaticSeries(),true);
+ const row=await repo.find(c.id);
+ await repo.receiveReceipt(ack(request,'1','1'));
+ await repo.receiveCommit({workspaceId:w,from:'0',to:'1',changes:[row]});
+ store.close();store.reopen();assert.equal(await repo.hasAutomaticSeries(),true);
+ await repo.receiveCommit({workspaceId:w,from:'1',to:'2',changes:[{...row,revision:'2',archived:true}]});
+ assert.equal(await repo.hasAutomaticSeries(),false);
+ await repo.receiveCommit({workspaceId:w,from:'2',to:'3',changes:[{...row,revision:'3'}]});
+ assert.equal(await repo.hasAutomaticSeries(),true);
+ await repo.bootstrap({workspaceId:w,cursor:'4',rows:[list,task,{...row,revision:'4',options:{...options,automatic:false}}]});
+ assert.equal(await repo.hasAutomaticSeries(),false);
+}));
+
+test('recurrence reset uses configured civil time across DST gaps, folds and device zones',async()=>{
+ const {effectiveRecurrenceDay}=await import('../../src/core/v3/recurrence.ts');
+ const tokyo={timeZone:'Asia/Tokyo',reset:'04:00'};
+ assert.equal(effectiveRecurrenceDay(new Date('2026-12-05T18:59:00Z'),tokyo),'2026-12-05');
+ assert.equal(effectiveRecurrenceDay(new Date('2026-12-05T19:00:00Z'),tokyo),'2026-12-06');
+ const ny={timeZone:'America/New_York',reset:'02:30'};
+ assert.equal(effectiveRecurrenceDay(new Date('2026-03-08T06:59:00Z'),ny),'2026-03-07');
+ assert.equal(effectiveRecurrenceDay(new Date('2026-03-08T07:00:00Z'),ny),'2026-03-08');
+ assert.equal(effectiveRecurrenceDay(new Date('2026-11-01T05:45:00Z'),ny),'2026-10-31');
+ assert.equal(effectiveRecurrenceDay(new Date('2026-11-01T06:45:00Z'),ny),'2026-10-31');
+});

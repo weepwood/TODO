@@ -59,12 +59,13 @@ export function lifeDecision(c:Command,space:WorkspaceId,get:Lookup,at:string,de
  case 'series.create':case 'series.edit':{
   const {listId,frequency,interval,startsOn,endsOn,title,notes,priority}=c;
   if(get(listId)?.kind!=='list')return reject('list-not-found');
-  const fields={listId,frequency,interval,startsOn,endsOn,title,notes,priority};
+  const fields={listId,frequency,interval,startsOn,endsOn,title,notes,priority,...(c.options?{options:structuredClone(c.options)}:{})};
   if(c.type==='series.create')return row?conflict('identity-reserved'):ok({...base,kind:'series',...fields,archived:false});
   if(row?.kind!=='series')return reject('series-not-found');
   if(row.revision!==c.baseRevision)return conflict('revision-conflict');
   if((row.frequency==='completion')!==(c.frequency==='completion'))return reject('series-mode-immutable');
-  const next:SeriesRow={...row,...fields,archived:c.archived};
+  const {options:_priorOptions,...previous}=row;
+  const next:SeriesRow={...previous,...fields,archived:c.archived};
   return canonical(row)===canonical(next)?ok():ok({...next,revision:version(row)});
  }
  case 'series.materialize':{

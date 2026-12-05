@@ -5,7 +5,7 @@ import {createAttachmentHandler} from '../../../server/v3/attachment-handler.ts'
 import {readAttachmentBytes} from '../../../src/services/v3/attachment-binary.ts';
 import {ATTACHMENT_LIMIT} from '../../../src/core/v3/contracts.ts';
 import type {Bootstrap,BootstrapPage,Receipt,AttachmentRow} from '../../../src/core/v3/contracts.ts';
-import type {Pull,Handshake,AccountHandshake} from '../../../src/services/v3/transport.ts';
+import type {Pull,Handshake,AccountHandshake,ScheduleResult} from '../../../src/services/v3/transport.ts';
 const url=Deno.env.get('SUPABASE_URL'),key=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
 if(!url||!key)throw Error('server credentials unavailable');
 const client=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
@@ -20,6 +20,7 @@ async function verify(token:string){
  return data.user?.id??null;
 }
 const handler=createSyncHandler({
+ schedule:(actor,scope)=>rpc<ScheduleResult>(actor,'schedule',scope),
  connectAccount:(actor,deviceId)=>rpc<AccountHandshake>(actor,'connect-account',{protocolVersion:1,deviceId}),
  handshake:(actor,request)=>rpc<Handshake>(actor,'handshake',request),
  revoke:async(actor,scope,targetDeviceId)=>{await rpc(actor,'revoke',{...scope,targetDeviceId})},

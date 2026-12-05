@@ -1,7 +1,7 @@
 import {useEffect,useState,useCallback} from 'react';
 import type {Command,Cursor,EntityId,TaskRow,FieldRow,FieldValueRow,FieldValue} from '../../../core/v3/contracts.ts';
 import type {V3Application} from '../../../services/v3/web-session.ts';
-import {nextCompletionDay} from '../../../core/v3/recurrence.ts';
+import {nextCompletionDay,effectiveRecurrenceDay} from '../../../core/v3/recurrence.ts';
 import {validFieldValue,canonical} from '../../../core/v3/contracts.ts';
 import {newEntityId,temporalLabel} from './task-intents.ts';
 import {localDay} from './BusinessWorkspace.tsx';
@@ -41,7 +41,7 @@ export function TaskExtensionsEditor({app,task,version,disabled,run,onDirty}:{ap
  useEffect(()=>{onDirty(dirtyFields.length>0);return()=>onDirty(false)},[dirtyFields.length,onDirty]);
  const [data,setResult]=useState<Extensions|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState('');
  const [reminderAfter,setReminderAfter]=useState<EntityId>(),[fieldAfter,setFieldAfter]=useState<EntityId>(),[attachmentAfter,setAttachmentAfter]=useState<EntityId>();
- const [reminder,setReminder]=useState(localDay()+'T09:00'),[completedOn,setCompletedOn]=useState(localDay);
+ const [reminder,setReminder]=useState(localDay()+'T09:00'),[completedOn,setCompletedOn]=useState<string|null>(null);
  const [fieldName,setFieldName]=useState(''),[fieldType,setFieldType]=useState<FieldRow['fieldType']>('text'),[options,setOptions]=useState('');
  useEffect(()=>{
   let active=true;setLoading(true);setError('');
@@ -51,10 +51,11 @@ export function TaskExtensionsEditor({app,task,version,disabled,run,onDirty}:{ap
  const locked=disabled||loading||!!error||data?.viewVersion!==version;
  const execute:Execute=(fn,done)=>{if(!data||locked)return;void run(()=>app.executeFromView(fn(),data.viewVersion),done)};
  if(!data)return <p role={error?'alert':'status'}>{error||'正在读取高级属性…'}</p>;
+ const completionDay=completedOn??(data.series?.options?effectiveRecurrenceDay(new Date(),data.series.options):localDay());
  return <section aria-label="高级任务属性" className="v3-form">
   {error&&<div role="alert">{error}<button className="secondary" disabled={dirtyFields.length>0} onClick={()=>{setReminderAfter(undefined);setFieldAfter(undefined);setAttachmentAfter(undefined)}}>返回首批</button></div>}
   {data.series&&<div className="v3-form"><h3>重复实例</h3><small>{data.series.title} · {data.series.frequency} · 实例 {task.occurrence?.day}</small>
-   {task.occurrence?.mode==='completion'&&task.status==='pending'&&<><label>完成日期<input aria-label="重复完成日期" type="date" value={completedOn} onChange={e=>setCompletedOn(e.target.value)}/></label><button className="primary" disabled={locked||!completedOn} onClick={()=>execute(()=>advanceCommand(data,completedOn))}>完成并推进重复任务</button></>}
+   {task.occurrence?.mode==='completion'&&task.status==='pending'&&<><label>完成日期<input aria-label="重复完成日期" type="date" value={completionDay} onChange={e=>setCompletedOn(e.target.value)}/></label><button className="primary" disabled={locked||!completionDay} onClick={()=>execute(()=>advanceCommand(data,completionDay))}>完成并推进重复任务</button></>}
   </div>}
   <div className="v3-form"><h3>提醒设置</h3><small>同步提醒配置；系统通知投递尚未接入。</small>
    {data.reminders.map(r=><div className="v3-actions" key={r.id}><span>{temporalLabel(r.when)}</span><button className="secondary" disabled={locked} onClick={()=>execute(()=>({type:'reminder.edit',id:r.id,baseRevision:r.revision,when:r.when,enabled:!r.enabled}))}>{r.enabled?'停用':'启用'}提醒 {temporalLabel(r.when)}</button></div>)}

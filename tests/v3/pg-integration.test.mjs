@@ -29,6 +29,7 @@ function sql(statement,backend=false){
 }
 const pgJson=(statement)=>JSON.parse(sql(statement,true));
 const db={
+ async schedule(actor,s){return pgJson('SELECT todo_v3.schedule_due('+[actor,s.workspaceId,s.deviceId].map(q).join(',')+','+q(s.generation)+'::bigint)')},
  async connectAccount(actor,d){return pgJson('SELECT todo_v3.connect_account('+[actor,d].map(q).join(',')+')')},
  async handshake(actor,input){return pgJson('SELECT todo_v3.handshake('+[actor,input.workspaceId,input.deviceId].map(q).join(',')+','+(input.createWorkspace?'true':'false')+')')},
  async revoke(actor,s,target){sql('SELECT todo_v3.revoke_device('+[actor,s.workspaceId,s.deviceId].map(q).join(',')+','+q(s.generation)+'::bigint,'+q(target)+')',true)},
@@ -896,6 +897,46 @@ test('real PostgreSQL, HTTP transport and five persistent SQLite devices converg
     await page.locator('.task-body').filter({hasText:'Atomic UI first'}).waitFor({state:'detached'});
     assert.equal(await page.getByRole('heading',{name:'Atomic filter',exact:true}).count(),1);
     console.log('V3_REACT_PLANNING_SMART_LIST_OK '+engine.name());
+    // Exercise the real advanced recurrence editor, then turn a manual
+    // rule into an automatic one without rewriting existing instances.
+    const recurrencePanel=await selectModule('重复规则');
+    await recurrencePanel.getByLabel('业务名称').fill('Advanced repeat UI');
+    await recurrencePanel.getByLabel('业务目标清单').selectOption({label:'UI Project'});
+    await recurrencePanel.getByLabel('重复频率',{exact:true}).selectOption('monthly-rule');
+    await recurrencePanel.getByLabel('业务开始日期').fill('2024-01-01');
+    await recurrencePanel.getByLabel('月度规则',{exact:true}).selectOption('weekday');
+    await recurrencePanel.getByLabel('月度序号').fill('5');
+    await recurrencePanel.getByLabel('月度星期').selectOption('1');
+    await recurrencePanel.getByRole('button',{name:'创建重复规则',exact:true}).click();
+    await recurrencePanel.getByLabel('实例日期 Advanced repeat UI').fill('2024-02-26');
+    assert.ok(await recurrencePanel.getByRole('button',{name:'生成实例 Advanced repeat UI',exact:true}).isDisabled());
+    await recurrencePanel.getByLabel('实例日期 Advanced repeat UI').fill('2024-01-29');
+    await recurrencePanel.getByRole('button',{name:'生成实例 Advanced repeat UI',exact:true}).click();await syncUi();
+    let recurrenceRows=(await remote.bootstrap()).rows;
+    const rule=recurrenceRows.find(r=>r.kind==='series'&&r.title==='Advanced repeat UI');
+    const original=recurrenceRows.find(r=>r.kind==='task'&&r.occurrence?.seriesId===rule.id);
+    assert.equal(original.occurrence.day,'2024-01-29');
+    const today=sql("SELECT (clock_timestamp() AT TIME ZONE 'UTC')::date");
+    await recurrencePanel.getByRole('button',{name:'编辑规则 Advanced repeat UI',exact:true}).click();
+    await recurrencePanel.getByLabel('编辑重复频率').selectOption('daily');
+    await recurrencePanel.getByLabel('编辑重复开始日期').fill(today);
+    // The page also contains the create form. Scope to the active edit form.
+    const editForm=recurrencePanel.locator('form').filter({has:page.getByLabel('编辑规则标题')});
+    await editForm.getByLabel('自动生成重复实例').check();
+    await editForm.getByLabel('重复时区').fill('UTC');
+    await editForm.getByLabel('重复漏执行策略').selectOption('skip');
+    await editForm.getByRole('button',{name:'保存重复规则',exact:true}).click();
+    await recurrencePanel.getByRole('button',{name:'编辑规则 Advanced repeat UI',exact:true}).waitFor();
+    await syncUi();
+    recurrenceRows=(await remote.bootstrap()).rows;
+    const advanced=recurrenceRows.find(r=>r.id===rule.id);
+    assert.equal(advanced.frequency,'daily');assert.equal(advanced.options.automatic,true);assert.equal(advanced.options.miss,'skip');
+    const instances=recurrenceRows.filter(r=>r.kind==='task'&&r.occurrence?.seriesId===rule.id);
+    assert.equal(instances.length,2);assert.deepEqual(instances.find(r=>r.id===original.id),original);
+    assert.ok(instances.some(r=>r.occurrence.day===today&&r.occurrence.ruleRevision===advanced.revision));
+    await syncUi();assert.equal((await remote.bootstrap()).rows.filter(r=>r.kind==='task'&&r.occurrence?.seriesId===rule.id).length,2);
+    console.log('V3_REACT_ADVANCED_RECURRENCE_OK '+engine.name());
+
 
     // Once the first application closes, another tab can acquire its lease.
     await page.evaluate(()=>window.ui.close());const replacement=await context.newPage();await init(replacement);await mount(replacement);
@@ -1222,6 +1263,92 @@ test('real PostgreSQL, HTTP transport and five persistent SQLite devices converg
     const unauthorized=createV3Transport(url,a,async()=>'two');
     await assert.rejects(unauthorized.push(request(13006,command)),/403/);
     console.log('V3_MIXED_TRANSACTION_OK');
+   }finally{store.destroy()}
+  }
+  // Automatic rules are server-owned maintenance, not local speculative
+  // commands. Compare both date implementations and run isolated devices.
+  {
+   const {occursOn,defaultRecurrenceOptions,effectiveRecurrenceDay}=await import('../../src/core/v3/recurrence.ts');
+   const {shiftDay}=await import('../../src/core/civil-date.ts');
+   const defaults=defaultRecurrenceOptions('UTC'),rules=[
+    {frequency:'daily',interval:3,startsOn:'2024-01-31',endsOn:'2024-04-10',options:{...defaults,excludedDays:['2024-02-03']}},
+    {frequency:'weekly',interval:2,startsOn:'2024-01-31',endsOn:null},
+    {frequency:'monthly',interval:1,startsOn:'2024-01-31',endsOn:null},
+    {frequency:'workdays',interval:2,startsOn:'2024-01-31',endsOn:null},
+    {frequency:'weekdays',interval:2,startsOn:'2024-01-31',endsOn:null,options:{...defaults,weekdays:[0,3,5]}},
+    {frequency:'monthly-rule',interval:1,startsOn:'2024-01-01',endsOn:null,options:{...defaults,monthlyRule:{mode:'weekday',ordinal:5,weekday:1}}},
+    {frequency:'monthly-rule',interval:1,startsOn:'2024-01-01',endsOn:null,options:{...defaults,monthlyRule:{mode:'last-day',ordinal:2}}},
+    {frequency:'completion',interval:3,startsOn:'2024-01-31',endsOn:null}
+   ];
+   const candidates=rules.flatMap(rule=>Array.from({length:150},(_,i)=>({rule,day:shiftDay('2024-01-01',i)})));
+   // Avoid ARG_MAX: send compact per-rule date series, then compare booleans.
+   for(const rule of rules){
+    const dates=candidates.filter(c=>c.rule===rule);
+    const opts=rule.options?q(JSON.stringify(rule.options))+'::jsonb':'NULL';
+    const matches=JSON.parse(sql("SELECT jsonb_agg(todo_v3.occurs_on("+[q(rule.frequency),rule.interval,q(rule.startsOn)+'::date',rule.endsOn?q(rule.endsOn)+'::date':'NULL',"day::date",opts].join(',')+") ORDER BY day) FROM generate_series(DATE '2024-01-01',DATE '2024-05-29',interval '1 day') day"));
+    assert.deepEqual(matches,dates.map(c=>occursOn(rule,c.day)));
+   }
+   for(const [stamp,zone,reset] of [['2026-12-05T18:59:00Z','Asia/Tokyo','04:00'],['2026-12-05T19:00:00Z','Asia/Tokyo','04:00'],['2026-03-08T06:59:00Z','America/New_York','02:30'],['2026-03-08T07:00:00Z','America/New_York','02:30'],['2026-11-01T06:45:00Z','America/New_York','02:30']]){
+    const options={timeZone:zone,reset};
+    assert.equal(sql('SELECT todo_v3.effective_series_day('+q(stamp)+'::timestamptz,'+q(JSON.stringify(options))+'::jsonb)'),effectiveRecurrenceDay(new Date(stamp),options));
+   }
+   const space='10000000-0000-4000-8000-000000000150',a=ident(150,space),b=ident(151,space);
+   for(const s of [a,b])await handshakeV3(url,{protocolVersion:1,workspaceId:space,deviceId:s.deviceId,createWorkspace:true},async()=>'one');
+   const t=createV3Transport(url,a,async()=>'one'),otherDevice=createV3Transport(url,b,async()=>'one');
+   const store=sqliteFixture();try{
+    const repo=createV3Repository(store,a);await repo.bootstrap(await t.bootstrap());
+    const ls=(await repo.listCatalog('list'))[0].id,day=sql("SELECT (clock_timestamp() AT TIME ZONE 'UTC')::date");
+    const start=shiftDay(day,-32),last=shiftDay(day,-1),exclude=shiftDay(start,1);
+    const base={type:'series.create',listId:ls,frequency:'daily',interval:1,startsOn:start,endsOn:last,title:'Backlog fixture',notes:'',priority:0};
+    const keep={...base,id:id(15001),options:{...defaults,automatic:true,excludedDays:[exclude]}};
+    const skip={...base,id:id(15002),title:'Skip fixture',endsOn:shiftDay(day,3),options:{...defaults,automatic:true,miss:'skip'}};
+    const chain={...base,id:id(15003),title:'Completion initial fixture',frequency:'completion',startsOn:shiftDay(day,-3),endsOn:shiftDay(day,3),options:{...defaults,automatic:true}};
+    for(const [i,c] of [keep,skip,chain].entries())assert.equal((await t.push({protocolVersion:1,...a,operationId:op(15000+i),predecessor:null,command:c})).status,'accepted');
+    const invalid={...keep,id:id(15004),options:{...keep.options,weekdays:[1]}};
+    const malformed={protocolVersion:1,...a,operationId:op(15004),predecessor:null,command:invalid};
+    assert.throws(()=>sql('SELECT todo_v3.push('+q(user(1))+','+q(JSON.stringify(malformed))+'::jsonb)',true),/invalid series rule/);
+    const head=(await t.bootstrap()).cursor;
+    // Failure after a generated task insert must roll back both task rows
+    // and the internal schedule cursor, leaving the visible head unchanged.
+    sql("CREATE FUNCTION todo_v3.fail_schedule_fixture() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.series_id="+q(keep.id)+"::uuid THEN RAISE EXCEPTION 'injected auto failure'; END IF; RETURN NEW; END $$; CREATE TRIGGER fail_schedule_fixture AFTER INSERT ON todo_v3.tasks FOR EACH ROW EXECUTE FUNCTION todo_v3.fail_schedule_fixture()");
+    await assert.rejects(t.schedule(),/503/);
+    assert.equal((await t.bootstrap()).cursor,head);
+    assert.equal(sql('SELECT auto_next_day FROM todo_v3.series WHERE workspace_id='+q(space)+' AND id='+q(keep.id)),start);
+    sql('DROP TRIGGER fail_schedule_fixture ON todo_v3.tasks; DROP FUNCTION todo_v3.fail_schedule_fixture()');
+    // True independent PostgreSQL connections contend on the workspace lock.
+    const runSchedule=async s=>{
+     const statement='BEGIN; SET ROLE todo_v3_backend; SELECT todo_v3.schedule_due('+[user(1),space,s.deviceId].map(q).join(',')+',1); SELECT pg_sleep(0.05); COMMIT';
+     const {stdout}=await promisify(execFile)('psql',['-X','-qAt','-v','ON_ERROR_STOP=1','-c',statement],{encoding:'utf8',timeout:10000});
+     return JSON.parse(stdout.split('\n').find(line=>line.startsWith('{')));
+    };
+    const results=await Promise.all([runSchedule(a),runSchedule(b)]);assert.ok(results.every(r=>r.created<=20&&r.examined<=140));
+    // Drain remaining bounded backlog and receive actual authoritative rows.
+    const engine=createSyncEngine(repo,t);
+    for(let i=0;i<5;i++)await engine.sync();
+    const image=await t.bootstrap(),tasks=image.rows.filter(r=>r.kind==='task');
+    assert.equal(tasks.filter(r=>r.occurrence?.seriesId===keep.id).length,31);
+    assert.deepEqual(tasks.filter(r=>r.occurrence?.seriesId===keep.id).map(r=>r.occurrence.day).sort(),Array.from({length:32},(_,i)=>shiftDay(start,i)).filter(d=>d!==exclude));
+    assert.deepEqual(tasks.filter(r=>r.occurrence?.seriesId===skip.id).map(r=>r.occurrence.day),[day]);
+    assert.deepEqual(tasks.filter(r=>r.occurrence?.seriesId===chain.id).map(r=>r.occurrence.day),[chain.startsOn]);
+    assert.equal(new Set(tasks.map(r=>r.id)).size,tasks.length);
+    assert.deepEqual(sorted(await repo.list()),sorted(image.rows));
+    const quiet=await t.schedule();assert.deepEqual(quiet,{created:0,examined:0});assert.equal((await t.bootstrap()).cursor,image.cursor);
+    // Deleting an instance is not permission to re-create it. Reset the
+    // rule's schedule position by editing its exceptions; identity wins.
+    const removed=tasks.find(r=>r.occurrence?.seriesId===keep.id);
+    assert.equal((await t.push({protocolVersion:1,...a,operationId:op(15010),predecessor:null,command:{type:'task.delete',id:removed.id,baseRevision:removed.revision}})).status,'accepted');
+    const {type:_type,id:keepId,...fields}=keep;
+    const edit={type:'series.edit',id:keepId,baseRevision:'1',...fields,archived:false,options:{...keep.options,excludedDays:[]}};
+    assert.equal((await t.push({protocolVersion:1,...a,operationId:op(15011),predecessor:null,command:edit})).status,'accepted');
+    for(let i=0;i<4;i++)await engine.sync();
+    const updated=(await t.bootstrap()).rows.filter(r=>r.kind==='task'&&r.occurrence?.seriesId===keep.id);
+    assert.equal(updated.length,32);assert.equal(updated.find(r=>r.id===removed.id).status,'deleted');assert.equal(updated.filter(r=>r.occurrence.day===exclude).length,1);
+    // Scheduler uses verified member/device scope; no client clock or target.
+    await assert.rejects(createV3Transport(url,a,async()=>'two').schedule(),/403/);
+    const raw=await fetch(url.href+'/schedule',{method:'POST',headers:{authorization:'Bearer one','content-type':'application/json'},body:JSON.stringify({...a,day:'2099-01-01'})});assert.equal(raw.status,400);
+    assert.throws(()=>sql('SET ROLE authenticated; SELECT * FROM todo_v3.series'),/forbidden|permission denied/);
+    await t.revoke(b.deviceId);await assert.rejects(otherDevice.schedule(),/403/);
+    console.log('V3_AUTOMATIC_RECURRENCE_OK parity=1200 created='+tasks.length+' bounded-retry-rollback-concurrency');
    }finally{store.destroy()}
   }
   // Default personal workspace provisioning is serialized even when

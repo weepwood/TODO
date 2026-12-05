@@ -58,8 +58,9 @@ CREATE TABLE todo_v3.sections(
 );
 CREATE TABLE todo_v3.series(
  workspace_id uuid NOT NULL,id uuid NOT NULL,kind text GENERATED ALWAYS AS ('series'::text) STORED,list_id uuid NOT NULL,
- frequency text NOT NULL CHECK(frequency IN('daily','weekly','monthly','completion')),interval_days integer NOT NULL CHECK(interval_days BETWEEN 1 AND 365),
+ frequency text NOT NULL CHECK(frequency IN('daily','weekly','monthly','completion','workdays','weekdays','monthly-rule')),interval_days integer NOT NULL CHECK(interval_days BETWEEN 1 AND 365),
  starts_on date NOT NULL,ends_on date,archived boolean NOT NULL DEFAULT false,
+ rule_options jsonb,auto_next_day date,auto_checked_at timestamptz,
  title text NOT NULL CHECK(char_length(title) BETWEEN 1 AND 1000 AND title ~ '[^[:space:]]'),
  notes text NOT NULL CHECK(char_length(notes)<=100000),priority smallint NOT NULL CHECK(priority BETWEEN 0 AND 3),
  revision bigint NOT NULL DEFAULT 1 CHECK(revision>0),PRIMARY KEY(workspace_id,id),
@@ -391,7 +392,7 @@ CREATE FUNCTION todo_v3.life_json(w uuid,target uuid) RETURNS jsonb LANGUAGE sql
  SELECT id,jsonb_build_object('kind','habit','workspaceId',workspace_id,'id',id,'revision',revision::text,'name',name,'mode',mode,'target',h.target,'unit',unit,'archived',archived) body FROM todo_v3.habits h WHERE workspace_id=w
  UNION ALL SELECT id,jsonb_build_object('kind','checkin','workspaceId',workspace_id,'id',id,'revision',revision::text,'habitId',habit_id,'day',day,'amount',amount) FROM todo_v3.checkins WHERE workspace_id=w
  UNION ALL SELECT id,jsonb_build_object('kind','focus','workspaceId',workspace_id,'id',id,'revision',revision::text,'taskId',task_id,'ownerDeviceId',owner_device_id,'startedAt',todo_v3.iso(started_at),'endedAt',todo_v3.iso(ended_at),'status',status) FROM todo_v3.focus_sessions WHERE workspace_id=w
- UNION ALL SELECT id,jsonb_build_object('kind','series','workspaceId',workspace_id,'id',id,'revision',revision::text,'listId',list_id,'frequency',frequency,'interval',interval_days,'startsOn',starts_on,'endsOn',ends_on,'title',title,'notes',notes,'priority',priority,'archived',archived) FROM todo_v3.series WHERE workspace_id=w
+ UNION ALL SELECT id,jsonb_build_object('kind','series','workspaceId',workspace_id,'id',id,'revision',revision::text,'listId',list_id,'frequency',frequency,'interval',interval_days,'startsOn',starts_on,'endsOn',ends_on,'title',title,'notes',notes,'priority',priority,'archived',archived)||CASE WHEN rule_options IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('options',rule_options) END FROM todo_v3.series WHERE workspace_id=w
  UNION ALL SELECT id,jsonb_build_object('kind','reward','workspaceId',workspace_id,'id',id,'revision',revision::text,'name',name,'cost',cost,'archived',archived) FROM todo_v3.rewards WHERE workspace_id=w
  UNION ALL SELECT id,jsonb_build_object('kind','redemption','workspaceId',workspace_id,'id',id,'revision',revision::text,'rewardId',reward_id,'name',name,'cost',cost,'createdAt',todo_v3.iso(created_at),'refundedAt',todo_v3.iso(refunded_at)) FROM todo_v3.redemptions WHERE workspace_id=w
  ) x WHERE x.id=target
@@ -430,12 +431,42 @@ CREATE FUNCTION todo_v3.wire_instant(v jsonb) RETURNS timestamptz LANGUAGE plpgs
 BEGIN
  IF NOT coalesce(todo_v3.valid_temporal(jsonb_build_object('kind','instant','timestamp',v)),false) THEN RAISE EXCEPTION 'invalid instant';END IF;RETURN (v#>>'{}')::timestamptz;
 END $$;
-CREATE FUNCTION todo_v3.occurs_on(freq text,n integer,start_day date,end_day date,day date) RETURNS boolean LANGUAGE sql IMMUTABLE SET search_path='' AS $$
- SELECT day>=start_day AND (end_day IS NULL OR day<=end_day) AND CASE freq
+CREATE FUNCTION todo_v3.valid_series_options(freq text,o jsonb) RETURNS boolean LANGUAGE plpgsql STABLE SET search_path='' AS $$
+DECLARE v jsonb; m jsonb; n integer; z text;
+BEGIN
+ IF o IS NULL THEN RETURN freq NOT IN('weekdays','monthly-rule');END IF;
+ IF NOT coalesce(todo_v3.exact(o,ARRAY['weekdays','monthlyRule','automatic','miss','timeZone','reset','excludedDays']),false) THEN RETURN false;END IF;
+ IF jsonb_typeof(o->'automatic') IS DISTINCT FROM 'boolean' OR jsonb_typeof(o->'miss') IS DISTINCT FROM 'string' OR o->>'miss' NOT IN('keep','skip') OR jsonb_typeof(o->'reset') IS DISTINCT FROM 'string' OR o->>'reset' !~ '^([01][0-9]|2[0-3]):[0-5][0-9]$' THEN RETURN false;END IF;
+ z:=todo_v3.wire_text(o->'timeZone',100,true);
+ IF (z<>'UTC' AND z !~ '^[A-Za-z_]+(/[A-Za-z0-9_+\-]+)+$') OR NOT EXISTS(SELECT 1 FROM pg_catalog.pg_timezone_names WHERE name=z) THEN RETURN false;END IF;
+ IF jsonb_typeof(o->'weekdays') IS DISTINCT FROM 'array' OR jsonb_typeof(o->'excludedDays') IS DISTINCT FROM 'array' THEN RETURN false;END IF;
+ IF jsonb_array_length(o->'weekdays')>7 OR jsonb_array_length(o->'excludedDays')>100 THEN RETURN false;END IF;
+ IF (freq='weekdays') IS DISTINCT FROM (jsonb_array_length(o->'weekdays')>0) THEN RETURN false;END IF;
+ IF (SELECT count(DISTINCT x) FROM jsonb_array_elements(o->'weekdays') x)<>jsonb_array_length(o->'weekdays') OR (SELECT count(DISTINCT x) FROM jsonb_array_elements(o->'excludedDays') x)<>jsonb_array_length(o->'excludedDays') THEN RETURN false;END IF;
+ FOR v IN SELECT value FROM jsonb_array_elements(o->'weekdays') LOOP n:=todo_v3.wire_int(v,0,6);END LOOP;
+ FOR v IN SELECT value FROM jsonb_array_elements(o->'excludedDays') LOOP PERFORM todo_v3.wire_day(v);END LOOP;
+ IF freq='completion' AND (jsonb_array_length(o->'excludedDays')<>0 OR o->>'miss'<>'keep') THEN RETURN false;END IF;
+ m:=o->'monthlyRule';
+ IF freq<>'monthly-rule' THEN RETURN m='null'::jsonb;END IF;
+ IF coalesce(todo_v3.exact(m,ARRAY['mode','ordinal']),false) AND m->>'mode'='last-day' THEN n:=todo_v3.wire_int(m->'ordinal',1,31);RETURN true;END IF;
+ IF coalesce(todo_v3.exact(m,ARRAY['mode','ordinal','weekday']),false) AND m->>'mode'='weekday' THEN n:=todo_v3.wire_int(m->'ordinal',1,5);n:=todo_v3.wire_int(m->'weekday',0,6);RETURN true;END IF;
+ RETURN false;
+EXCEPTION WHEN data_exception OR raise_exception THEN RETURN false;
+END $$;
+ALTER TABLE todo_v3.series ADD CHECK(coalesce(todo_v3.valid_series_options(frequency,rule_options),false));
+ALTER TABLE todo_v3.series ADD CHECK((coalesce((rule_options->>'automatic')::boolean,false))=(auto_next_day IS NOT NULL));
+CREATE INDEX series_auto_schedule ON todo_v3.series(workspace_id,auto_checked_at NULLS FIRST,id) WHERE auto_next_day IS NOT NULL AND NOT archived;
+CREATE FUNCTION todo_v3.occurs_on(freq text,n integer,start_day date,end_day date,day date,o jsonb DEFAULT NULL) RETURNS boolean LANGUAGE sql IMMUTABLE SET search_path='' AS $$
+ SELECT day>=start_day AND (end_day IS NULL OR day<=end_day) AND NOT coalesce((o->'excludedDays') @> jsonb_build_array(day),false) AND CASE freq
  WHEN 'completion' THEN day=start_day
  WHEN 'daily' THEN (day-start_day)%n=0
  WHEN 'weekly' THEN (day-start_day)%(7*n)=0
+ WHEN 'workdays' THEN ((day-start_day+extract(isodow FROM start_day)::int-1)/7)%n=0 AND extract(isodow FROM day) BETWEEN 1 AND 5
+ WHEN 'weekdays' THEN ((day-start_day+extract(isodow FROM start_day)::int-1)/7)%n=0 AND (o->'weekdays') @> jsonb_build_array(extract(dow FROM day)::int)
  WHEN 'monthly' THEN ((extract(year FROM day)::int-extract(year FROM start_day)::int)*12+extract(month FROM day)::int-extract(month FROM start_day)::int)%n=0 AND extract(day FROM day)=least(extract(day FROM start_day),extract(day FROM (date_trunc('month',day::timestamp)+interval '1 month - 1 day')))
+ WHEN 'monthly-rule' THEN ((extract(year FROM day)::int-extract(year FROM start_day)::int)*12+extract(month FROM day)::int-extract(month FROM start_day)::int)%n=0 AND extract(day FROM day)=CASE o->'monthlyRule'->>'mode'
+ WHEN 'last-day' THEN extract(day FROM (date_trunc('month',day::timestamp)+interval '1 month - 1 day'))-(o->'monthlyRule'->>'ordinal')::int+1
+ WHEN 'weekday' THEN 1+((o->'monthlyRule'->>'weekday')::int-extract(dow FROM date_trunc('month',day::timestamp))::int+7)%7+((o->'monthlyRule'->>'ordinal')::int-1)*7 END
  ELSE false END
 $$;
 -- This is an internal command executor, called only by push after the
@@ -443,7 +474,7 @@ $$;
 CREATE FUNCTION todo_v3.life_apply(w uuid,d uuid,c jsonb,now_at timestamptz) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
 DECLARE typ text:=c->>'type'; command_id uuid:=todo_v3.wire_id(c->'id'); br bigint; rev bigint; parent uuid; day_value date;
  name_value text; mode_value text; amount_value integer; unit_value text; flag boolean; body jsonb; old jsonb;
- focus_start timestamptz; focus_end timestamptz; freq text; interval_value integer; first_day date; last_day date; title_value text; notes_value text; priority_value integer;
+ focus_start timestamptz; focus_end timestamptz; opts jsonb; freq text; interval_value integer; first_day date; last_day date; title_value text; notes_value text; priority_value integer;
  h todo_v3.habits%ROWTYPE; ck todo_v3.checkins%ROWTYPE; f todo_v3.focus_sessions%ROWTYPE; sr todo_v3.series%ROWTYPE; rw todo_v3.rewards%ROWTYPE; rd todo_v3.redemptions%ROWTYPE; t todo_v3.tasks%ROWTYPE; successor todo_v3.tasks%ROWTYPE; next_id uuid; next_day date; completed_day date;
 BEGIN
  IF typ IN('habit.create','habit.edit') THEN
@@ -509,16 +540,17 @@ BEGIN
    UPDATE todo_v3.focus_sessions SET ended_at=focus_end,status=CASE WHEN typ='focus.finish' THEN 'finished' ELSE 'cancelled' END,revision=revision+1 WHERE workspace_id=w AND id=command_id RETURNING revision INTO rev;body:=todo_v3.life_json(w,command_id);
   END IF;
  ELSIF typ IN('series.create','series.edit') THEN
-  IF NOT todo_v3.exact(c,CASE WHEN typ='series.create' THEN ARRAY['type','id','listId','frequency','interval','startsOn','endsOn','title','notes','priority'] ELSE ARRAY['type','id','baseRevision','listId','frequency','interval','startsOn','endsOn','title','notes','priority','archived'] END) THEN RAISE EXCEPTION 'invalid series';END IF;
-  parent:=todo_v3.wire_id(c->'listId');freq:=todo_v3.wire_text(c->'frequency',10,true);interval_value:=todo_v3.wire_int(c->'interval',1,365);
+  IF NOT todo_v3.exact(c,CASE WHEN typ='series.create' THEN ARRAY['type','id','listId','frequency','interval','startsOn','endsOn','title','notes','priority'] ELSE ARRAY['type','id','baseRevision','listId','frequency','interval','startsOn','endsOn','title','notes','priority','archived'] END || CASE WHEN c?'options' THEN ARRAY['options'] ELSE '{}'::text[] END) THEN RAISE EXCEPTION 'invalid series';END IF;
+  parent:=todo_v3.wire_id(c->'listId');freq:=todo_v3.wire_text(c->'frequency',20,true);interval_value:=todo_v3.wire_int(c->'interval',1,365);
   first_day:=todo_v3.wire_day(c->'startsOn');last_day:=CASE WHEN c->'endsOn'='null'::jsonb THEN NULL ELSE todo_v3.wire_day(c->'endsOn') END;
   title_value:=todo_v3.wire_text(c->'title',1000,true);notes_value:=todo_v3.wire_text(c->'notes',100000,false);priority_value:=todo_v3.wire_int(c->'priority',0,3);
-  IF freq NOT IN('daily','weekly','monthly','completion') OR last_day<first_day THEN RAISE EXCEPTION 'invalid series rule';END IF;
+  opts:=c->'options';
+  IF freq NOT IN('daily','weekly','monthly','completion','workdays','weekdays','monthly-rule') OR last_day<first_day OR NOT coalesce(todo_v3.valid_series_options(freq,opts),false) THEN RAISE EXCEPTION 'invalid series rule' USING ERRCODE='22023';END IF;
   IF NOT EXISTS(SELECT 1 FROM todo_v3.lists WHERE workspace_id=w AND id=parent) THEN RETURN todo_v3.life_result('rejected','list-not-found',NULL,NULL);END IF;
   IF typ='series.create' THEN
    IF EXISTS(SELECT 1 FROM todo_v3.entity_ids WHERE workspace_id=w AND id=command_id) THEN RETURN todo_v3.life_result('conflict','identity-reserved',NULL,NULL);END IF;
    INSERT INTO todo_v3.entity_ids VALUES(w,command_id,'series');
-   INSERT INTO todo_v3.series(workspace_id,id,list_id,frequency,interval_days,starts_on,ends_on,title,notes,priority) VALUES(w,command_id,parent,freq,interval_value,first_day,last_day,title_value,notes_value,priority_value) RETURNING revision INTO rev;body:=todo_v3.life_json(w,command_id);
+   INSERT INTO todo_v3.series(workspace_id,id,list_id,frequency,interval_days,starts_on,ends_on,title,notes,priority,rule_options,auto_next_day) VALUES(w,command_id,parent,freq,interval_value,first_day,last_day,title_value,notes_value,priority_value,opts,CASE WHEN coalesce((opts->>'automatic')::boolean,false) THEN first_day ELSE NULL END) RETURNING revision INTO rev;body:=todo_v3.life_json(w,command_id);
   ELSE
    br:=todo_v3.wire_revision(c->'baseRevision');IF jsonb_typeof(c->'archived') IS DISTINCT FROM 'boolean' THEN RAISE EXCEPTION 'invalid archive';END IF;flag:=(c->>'archived')::boolean;
    SELECT * INTO sr FROM todo_v3.series WHERE workspace_id=w AND id=command_id;
@@ -526,8 +558,8 @@ BEGIN
    IF sr.revision<>br THEN RETURN todo_v3.life_result('conflict','revision-conflict',NULL,NULL);END IF;
    IF (sr.frequency='completion') IS DISTINCT FROM (freq='completion') THEN RETURN todo_v3.life_result('rejected','series-mode-immutable',NULL,NULL);END IF;
    rev:=sr.revision;
-   IF (sr.list_id,sr.frequency,sr.interval_days,sr.starts_on,sr.ends_on,sr.title,sr.notes,sr.priority,sr.archived) IS DISTINCT FROM (parent,freq,interval_value,first_day,last_day,title_value,notes_value,priority_value,flag) THEN
-    UPDATE todo_v3.series SET list_id=parent,frequency=freq,interval_days=interval_value,starts_on=first_day,ends_on=last_day,title=title_value,notes=notes_value,priority=priority_value,archived=flag,revision=revision+1 WHERE workspace_id=w AND id=command_id RETURNING revision INTO rev;body:=todo_v3.life_json(w,command_id);
+   IF (sr.list_id,sr.frequency,sr.interval_days,sr.starts_on,sr.ends_on,sr.title,sr.notes,sr.priority,sr.archived,sr.rule_options) IS DISTINCT FROM (parent,freq,interval_value,first_day,last_day,title_value,notes_value,priority_value,flag,opts) THEN
+    UPDATE todo_v3.series SET list_id=parent,frequency=freq,interval_days=interval_value,starts_on=first_day,ends_on=last_day,title=title_value,notes=notes_value,priority=priority_value,archived=flag,rule_options=opts,auto_next_day=CASE WHEN NOT coalesce((opts->>'automatic')::boolean,false) THEN NULL WHEN (sr.frequency,sr.interval_days,sr.starts_on,sr.ends_on,sr.rule_options) IS DISTINCT FROM (freq,interval_value,first_day,last_day,opts) OR sr.auto_next_day IS NULL THEN first_day ELSE sr.auto_next_day END,revision=revision+1 WHERE workspace_id=w AND id=command_id RETURNING revision INTO rev;body:=todo_v3.life_json(w,command_id);
    END IF;
   END IF;
  ELSIF typ='series.materialize' THEN
@@ -537,7 +569,7 @@ BEGIN
   SELECT * INTO sr FROM todo_v3.series WHERE workspace_id=w AND id=parent;
   IF NOT FOUND OR sr.archived THEN RETURN todo_v3.life_result('rejected','series-not-active',NULL,NULL);END IF;
   IF sr.revision<>br THEN RETURN todo_v3.life_result('conflict','series-revision-conflict',NULL,NULL);END IF;
-  IF NOT todo_v3.occurs_on(sr.frequency,sr.interval_days,sr.starts_on,sr.ends_on,day_value) THEN RETURN todo_v3.life_result('rejected','invalid-occurrence-date',NULL,NULL);END IF;
+  IF NOT todo_v3.occurs_on(sr.frequency,sr.interval_days,sr.starts_on,sr.ends_on,day_value,sr.rule_options) THEN RETURN todo_v3.life_result('rejected','invalid-occurrence-date',NULL,NULL);END IF;
   INSERT INTO todo_v3.entity_ids VALUES(w,command_id,'task');
   INSERT INTO todo_v3.tasks(workspace_id,id,list_id,title,notes,priority,status,created_at,updated_at,start_value,series_id,occurrence_day,rule_revision,occurrence_mode)
    VALUES(w,command_id,sr.list_id,sr.title,sr.notes,sr.priority,'pending',now_at,now_at,jsonb_build_object('kind','date','date',day_value),parent,day_value,br,CASE WHEN sr.frequency='completion' THEN 'completion' ELSE 'fixed' END) RETURNING * INTO t;
@@ -1145,6 +1177,54 @@ BEGIN
  SELECT coalesce(jsonb_agg(body ORDER BY id),'[]'::jsonb),(SELECT count(*)>page_size FROM selected),(SELECT id FROM page ORDER BY id DESC LIMIT 1) INTO rows,more,next_id FROM page;
  RETURN jsonb_build_object('status','ok','workspaceId',w,'cursor',h::text,'rows',rows,'next',CASE WHEN more THEN next_id ELSE NULL END);
 END $$;
+-- Automatic scheduling is a bounded authoritative maintenance command.
+-- Clients never submit a clock, a target series or a generated task ID.
+-- The existing workspace lock fences both manual generation and revocation.
+CREATE FUNCTION todo_v3.effective_series_day(now_at timestamptz,o jsonb) RETURNS date LANGUAGE sql STABLE STRICT SET search_path='' AS $$
+ SELECT ((now_at AT TIME ZONE (o->>'timeZone'))-((o->>'reset')::time-TIME '00:00'))::date
+$$;
+CREATE FUNCTION todo_v3.schedule_due(actor uuid,w uuid,d uuid,g bigint) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
+DECLARE h bigint;now_at timestamptz;sr todo_v3.series%ROWTYPE;effective date;last_day date;candidate date;next_day date;target uuid;r jsonb;changes jsonb:='[]'::jsonb;created integer:=0;examined integer:=0;
+BEGIN
+ SELECT head INTO h FROM todo_v3.workspaces WHERE id=w FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'unknown workspace' USING ERRCODE='42501';END IF;
+ PERFORM todo_v3.authorize(actor,w,d,g,false);
+ -- A read-only member can sync but cannot trigger any mutations.
+ IF NOT EXISTS(SELECT 1 FROM todo_v3.members WHERE workspace_id=w AND user_id=actor AND role IN('owner','editor')) THEN RETURN jsonb_build_object('created',0,'examined',0);END IF;
+ now_at:=date_trunc('milliseconds',clock_timestamp());
+ FOR sr IN SELECT s.* FROM todo_v3.series s
+  WHERE s.workspace_id=w AND NOT s.archived AND s.auto_next_day IS NOT NULL
+  AND (s.ends_on IS NULL OR s.auto_next_day<=s.ends_on)
+  AND (s.frequency<>'completion' OR s.auto_next_day<=s.starts_on)
+  AND s.auto_next_day<=todo_v3.effective_series_day(now_at,s.rule_options)
+  ORDER BY s.auto_checked_at NULLS FIRST,s.id LIMIT 10
+ LOOP
+  effective:=todo_v3.effective_series_day(now_at,sr.rule_options);
+  candidate:=CASE WHEN sr.frequency='completion' THEN sr.starts_on WHEN sr.rule_options->>'miss'='skip' THEN greatest(sr.auto_next_day,effective) ELSE sr.auto_next_day END;
+  last_day:=least(effective,coalesce(sr.ends_on,effective),candidate+CASE WHEN sr.frequency='completion' THEN 0 ELSE 13 END,DATE '9998-12-31');
+  next_day:=candidate;
+  WHILE candidate<=last_day LOOP
+   EXIT WHEN created>=20;
+   examined:=examined+1;
+   IF todo_v3.occurs_on(sr.frequency,sr.interval_days,sr.starts_on,sr.ends_on,candidate,sr.rule_options)
+    AND NOT EXISTS(SELECT 1 FROM todo_v3.tasks t WHERE t.workspace_id=w AND t.series_id=sr.id AND ((t.occurrence_mode='fixed' AND t.occurrence_day=candidate) OR (t.occurrence_mode='completion' AND t.previous_id IS NULL))) THEN
+    target:=gen_random_uuid();
+    r:=todo_v3.life_apply(w,d,jsonb_build_object('type','series.materialize','id',target,'seriesId',sr.id,'seriesRevision',sr.revision::text,'day',candidate),now_at);
+    IF r->>'status'<>'accepted' OR r->'change' IS NULL OR r->'change'='null'::jsonb THEN RAISE EXCEPTION 'automatic occurrence failed';END IF;
+    changes:=changes||jsonb_build_array(r->'change');created:=created+1;
+   END IF;
+   candidate:=candidate+1;next_day:=candidate;
+  END LOOP;
+  UPDATE todo_v3.series SET auto_next_day=next_day,auto_checked_at=now_at WHERE workspace_id=w AND id=sr.id;
+  EXIT WHEN created>=20;
+ END LOOP;
+ IF created>0 THEN
+  h:=h+1;UPDATE todo_v3.workspaces SET head=h WHERE id=w;
+  INSERT INTO todo_v3.commits VALUES(w,h,changes);
+ END IF;
+ RETURN jsonb_build_object('created',created,'examined',examined);
+END $$;
+
 CREATE FUNCTION todo_v3.pull(actor uuid,w uuid,d uuid,g bigint,after_cursor bigint,page_size integer) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
 DECLARE h bigint;f bigint; frames jsonb;
 BEGIN

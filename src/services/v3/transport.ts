@@ -5,7 +5,9 @@ export type HandshakeRequest={protocolVersion:1;workspaceId:WorkspaceId;deviceId
 export type Handshake=Scope&{protocolVersion:1};
 export type AccountHandshake=Handshake&{owner:string};
 export type Pull={status:'ok';head:Cursor;commits:Commit[]}|{status:'reset-required';head:Cursor};
+export type ScheduleResult={created:number;examined:number};
 export interface Transport{
+ schedule?():Promise<ScheduleResult>;
  bootstrap():Promise<Bootstrap>;
  push(op:Operation):Promise<Receipt>;
  pull(cursor:Cursor,limit:number):Promise<Pull>;
@@ -75,6 +77,11 @@ export function createV3Transport(base:URL,scope:Scope,token:()=>Promise<string>
     }
    }
    throw Error('workspace changed during bootstrap');
+  },
+  async schedule(){
+   const result=await call<ScheduleResult>('schedule',scope);
+   if(!exact(result,['created','examined'])||!Number.isInteger(result.created)||result.created<0||result.created>20||!Number.isInteger(result.examined)||result.examined<result.created||result.examined>140)throw Error('invalid schedule result');
+   return result;
   },
   async ack(cursor){counter(cursor,'cursor');await call('ack',{...scope,cursor})},
   push(op){validateOperation(op);if(op.workspaceId!==scope.workspaceId||op.deviceId!==scope.deviceId||op.generation!==scope.generation)throw Error('scope mismatch');return call<Receipt>('push',op)},
