@@ -9,6 +9,15 @@ export function extensionDecision(c:Command,space:WorkspaceId,get:Lookup,at:stri
  const conflict=(reason:string):Decision=>({status:'conflict',reason});
  const changed=(old:EntityRow,n:EntityRow)=>canonical(old)===canonical(n)?ok():ok({...n,revision:nextCounter(old.revision,'revision')});
  switch(c.type){
+ case 'smart-list.create':case 'smart-list.edit':{
+  if(c.filter.listId&&get(c.filter.listId)?.kind!=='list')return reject('list-not-found');
+  if(c.filter.tagId&&get(c.filter.tagId)?.kind!=='tag')return reject('tag-not-found');
+  const fields={name:c.name,filter:structuredClone(c.filter)};
+  if(c.type==='smart-list.create')return row?conflict('identity-reserved'):ok({...base,kind:'smart-list',...fields,archived:false});
+  if(row?.kind!=='smart-list')return reject('smart-list-not-found');
+  if(row.revision!==c.baseRevision)return conflict('revision-conflict');
+  return changed(row,{...row,...fields,archived:c.archived});
+ }
  case 'calendar.create':case 'calendar.edit':{
   const {title,start,end}=c;
   if(c.type==='calendar.create')return row?conflict('identity-reserved'):ok({...base,kind:'calendar',title,start,end,archived:false});

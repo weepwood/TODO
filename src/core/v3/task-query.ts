@@ -1,18 +1,22 @@
-import {exact,uuid,validText} from './contracts.ts';
+import {exact,uuid,smartViews,validateSmartFilter} from './contracts.ts';
 import type {EntityId,TaskRow,Priority} from './contracts.ts';
 import {civilDay} from './recurrence.ts';
 import {shiftDay} from '../civil-date.ts';
 import type {TemporalValue} from './temporal.ts';
-export const taskViews=['all','today','upcoming','overdue','someday','completed','recurring'] as const;
+export const taskViews=smartViews;
 export type TaskView=typeof taskViews[number];
 export type BrowseQuery={kind:'browse';view:TaskView;day:string;timeZone:string;text:string;priority:Priority|null;listId:EntityId|null;tagId:EntityId|null};
-export type TaskPageQuery={kind:'list';listId:EntityId}|{kind:'trash'}|BrowseQuery;
+export type SmartQuery={kind:'smart';id:EntityId;day:string;timeZone:string};
+export type TaskPageQuery={kind:'list';listId:EntityId}|{kind:'trash'}|BrowseQuery|SmartQuery;
 export const BROWSE_BUDGET=200;
 export function validateTaskQuery(q:unknown):asserts q is TaskPageQuery{
  if(exact(q,['kind','listId'])&&q.kind==='list'){uuid(q.listId,'entity');return}
  if(exact(q,['kind'])&&q.kind==='trash')return;
- if(!exact(q,['kind','view','day','timeZone','text','priority','listId','tagId'])||q.kind!=='browse'||!taskViews.includes(q.view as TaskView)||!civilDay(q.day)||typeof q.timeZone!=='string'||q.timeZone.length>100||!validText(q.text,200)||q.priority!==null&&![0,1,2,3].includes(q.priority as number))throw Error('invalid task query');
- if(q.listId!==null)uuid(q.listId,'entity');if(q.tagId!==null)uuid(q.tagId,'entity');
+ if(exact(q,['kind','id','day','timeZone'])&&q.kind==='smart'){
+  uuid(q.id,'entity');if(!civilDay(q.day)||typeof q.timeZone!=='string'||q.timeZone.length>100)throw Error('invalid smart query');formatter(q.timeZone);return;
+ }
+ if(!exact(q,['kind','view','day','timeZone','text','priority','listId','tagId'])||q.kind!=='browse'||!civilDay(q.day)||typeof q.timeZone!=='string'||q.timeZone.length>100)throw Error('invalid task query');
+ validateSmartFilter({view:q.view,text:q.text,priority:q.priority,listId:q.listId,tagId:q.tagId});
  formatter(q.timeZone);
 }
 function formatter(timeZone:string){

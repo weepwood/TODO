@@ -705,3 +705,69 @@ test('auto sync pauses offline and hidden, debounces local changes, and stops af
   assert.equal(listener,null);assert.equal(wake,null);const n=attempts;await new Promise(r=>setTimeout(r,40));assert.equal(attempts,n);
  }finally{if(typeof release==='function')release();await auto.close()}
 });
+
+test('planning dates and spans preserve civil, floating and exclusive instant semantics',async()=>{
+ const {planningDays,dayProjector,taskSpan,calendarSpan,matrixGroup,planningMatcher}=await import('../../src/core/v3/planning.ts');
+ const base={mode:'month',day:'2026-12-06',timeZone:'Asia/Tokyo',listId:null};
+ const days=planningDays(base);
+ assert.equal(days.length,42);assert.equal(days[0],'2026-11-30');assert.equal(days.at(-1),'2027-01-10');
+ assert.deepEqual(planningDays({...base,mode:'week'}),days.slice(0,7));
+ const day=dayProjector(base.timeZone),date=d=>({kind:'date',date:d}),instant=timestamp=>({kind:'instant',timestamp});
+ assert.equal(day(instant('2026-12-05T16:00:00.000Z')),'2026-12-06');
+ const event={start:instant('2026-12-05T15:00:00.000Z'),end:instant('2026-12-06T15:00:00.000Z'),archived:false};
+ assert.deepEqual(calendarSpan(event,day),{from:'2026-12-06',to:'2026-12-06'});
+ assert.deepEqual(calendarSpan({...event,start:date('2026-12-06'),end:date('2026-12-08')},day),{from:'2026-12-06',to:'2026-12-07'});
+ assert.deepEqual(calendarSpan({...event,start:{kind:'floating',dateTime:'2026-12-06T23:00'},end:{kind:'floating',dateTime:'2026-12-07T00:00'}},day),{from:'2026-12-06',to:'2026-12-06'});
+ assert.equal(taskSpan({...task,deadline:date('2026-12-06')},day).span,null);
+ assert.equal(taskSpan({...task,start:date('2026-12-08'),deadline:date('2026-12-06')},day).span,null);
+ assert.deepEqual(taskSpan({...task,start:date('2026-12-05'),deadline:date('2026-12-07')},day).span,{from:'2026-12-05',to:'2026-12-07'});
+ const match=planningMatcher({...base,mode:'day'});
+ assert.equal(match.task({...task,start:date('2026-12-05'),deadline:date('2026-12-07')}),true);
+ assert.equal(match.task({...task,status:'deleted',start:date('2026-12-06')}),false);
+ assert.equal(match.event(event),true);assert.equal(match.event({...event,archived:true}),false);
+ assert.equal(matrixGroup({...task,priority:3,deadline:date('2026-12-06')},base.day,day),'important-urgent');
+ assert.equal(matrixGroup({...task,priority:2,deadline:null},base.day,day),'important-later');
+ assert.equal(matrixGroup({...task,priority:0,deadline:date('2026-12-05')},base.day,day),'other-urgent');
+ assert.throws(()=>planningDays({...base,timeZone:'Invalid/Zone'}),/time zone/);
+});
+test('planning uses two bounded streams, preserves sparse continuations and invalidates old view tokens',async()=>{
+ const store=sqliteFixture(),scans=[];
+ try{
+  const instrument={transact:(s,m,fn)=>store.transact(s,m,tx=>fn({...tx,scan:(prefix,limit,after)=>{scans.push([prefix,limit]);return tx.scan(prefix,limit,after)}}))};
+  const repo=createV3Repository(instrument,scope),date=d=>({kind:'date',date:d});
+  const rows=Array.from({length:451},(_,i)=>({...task,id:id(i+2),start:date(i===205||i===450?'2026-12-06':'2025-01-01')}));
+  const events=Array.from({length:251},(_,i)=>({kind:'calendar',workspaceId:w,id:id(i+1000),revision:'1',title:'Event '+i,start:date(i===250?'2026-12-06':'2025-01-01'),end:date(i===250?'2026-12-07':'2025-01-02'),archived:false}));
+  await repo.bootstrap({...initial,rows:[list,...rows,...events]});
+  scans.length=0;
+  const q={mode:'day',day:'2026-12-06',timeZone:'UTC',listId:null},a=await repo.planningPage(q);
+  assert.equal(a.tasks.length,0);assert.equal(a.events.length,0);assert.equal(a.examinedTasks,200);assert.equal(a.examinedEvents,200);assert.ok(a.next);
+  const b=await repo.planningPage(q,a.next);assert.deepEqual(b.tasks.map(r=>r.id),[id(207)]);assert.deepEqual(b.events.map(r=>r.id),[id(1250)]);assert.ok(b.next);assert.equal(b.next.eventsDone,true);
+  const c=await repo.planningPage(q,b.next);assert.deepEqual(c.tasks.map(r=>r.id),[id(452)]);assert.equal(c.examinedEvents,0);assert.equal(c.next,null);
+  assert.ok(scans.every(([,limit])=>limit===201));
+  await assert.rejects(repo.planningPage({...q,day:'2026-12-07'},a.next),/invalid planning token/);
+  await repo.execute(op(1),{type:'task.edit',id:id(2),baseRevision:'1',patch:{title:'changed'}},at);
+  assert.equal((await repo.planningPage(q,a.next)).status,'restart');
+  const board=await repo.planningPage({...q,mode:'board'});assert.equal(board.tasks.length,50);assert.equal(board.examinedEvents,0);assert.ok(board.next);
+ }finally{store.destroy()}
+});
+test('smart list definitions participate in normal transactions, live query and reference validation',()=>use(async(repo,store)=>{
+ const filter={view:'all',text:'Task',priority:null,listId:list.id,tagId:null};
+ const command={type:'smart-list.create',id:id(10),name:'Matching',filter};
+ validateCommand(command);
+ await assert.rejects(repo.execute(op(1),{...command,filter:{...filter,tagId:id(99)}},at),/tag-not-found/);
+ await assert.rejects(repo.execute(op(2),{...command,filter:{...filter,listId:id(99)}},at),/list-not-found/);
+ store.failNext();await assert.rejects(repo.execute(op(3),command,at),/injected/);
+ assert.equal((await repo.smartLists()).rows.length,0);
+ const request=await repo.execute(op(3),command,at);
+ const smart=await repo.find(id(10)),query={kind:'smart',id:id(10),day:'2026-12-06',timeZone:'UTC'};
+ assert.equal((await repo.taskPage(query)).rows[0].id,task.id);
+ assert.equal((await repo.taskWorkspace(query)).selectedSmart.name,'Matching');
+ await repo.receiveReceipt(ack(request,'1','1'));await repo.receiveCommit({workspaceId:w,from:'0',to:'1',changes:[smart]});
+ store.close();store.reopen();assert.deepEqual((await repo.smartLists()).rows,[smart]);
+ await repo.receiveCommit({workspaceId:w,from:'1',to:'2',changes:[{...smart,revision:'2',filter:{...filter,text:'unmatched'}}]});
+ assert.equal((await repo.taskPage(query)).rows.length,0);
+ await assert.rejects(repo.receiveCommit({workspaceId:w,from:'2',to:'3',changes:[{...smart,revision:'3',filter:{...filter,tagId:id(99)}}]}),/tag-not-found/);
+ await repo.receiveCommit({workspaceId:w,from:'2',to:'3',changes:[{...smart,revision:'3',archived:true}]});
+ assert.equal((await repo.taskPage(query)).rows.length,0);assert.equal((await repo.taskWorkspace(query)).selectedSmart.archived,true);
+ assert.throws(()=>validateCommand({...command,filter:{...filter,view:'unknown'}}),/smart filter/);
+}));

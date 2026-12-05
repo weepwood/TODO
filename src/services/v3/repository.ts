@@ -1,13 +1,16 @@
+import {planningMatcher,validatePlanningQuery} from '../../core/v3/planning.ts';
+import type {PlanningQuery} from '../../core/v3/planning.ts';
 import {civilDay} from '../../core/v3/recurrence.ts';
 import {validateTaskQuery,browseMatcher,BROWSE_BUDGET} from '../../core/v3/task-query.ts';
 import type {TaskPageQuery} from '../../core/v3/task-query.ts';
 export type {TaskPageQuery} from '../../core/v3/task-query.ts';
 import {canonical,counter,exact,nextCounter,uuid,validateCommand,validateCommit,validateOperation,validateRow,instant,retiredKind} from '../../core/v3/contracts.ts';
-import type {Bootstrap,Command,Commit,Cursor,DeviceId,EntityId,EntityRow,Operation,OperationId,Receipt,WorkspaceId,TaskFields,TaskRow,ListRow,ChecklistRow,SeriesRow,ReminderRow,FocusRow,CheckinRow,HabitRow,FieldRow,FieldValueRow,AttachmentRow} from '../../core/v3/contracts.ts';
+import type {Bootstrap,Command,Commit,Cursor,DeviceId,EntityId,EntityRow,Operation,OperationId,Receipt,WorkspaceId,TaskFields,TaskRow,ListRow,ChecklistRow,SeriesRow,ReminderRow,FocusRow,CheckinRow,HabitRow,FieldRow,FieldValueRow,AttachmentRow,CalendarRow} from '../../core/v3/contracts.ts';
 import {businessKey,requestedBusinessKey,walletContribution} from '../../core/v3/life-domain.ts';
 import {decide,relationshipError,commandTargets,multiEntityCommand} from '../../core/v3/task-domain.ts';
 import type {RecordStore,RecordTransaction} from './record-store.ts';
 type Meta={format:3;cursor:Cursor;sequence:Cursor;viewVersion:Cursor;pendingCount:number};
+export type PlanningToken={viewVersion:Cursor;query:PlanningQuery;taskAfter:EntityId|null;eventAfter:EntityId|null;tasksDone:boolean;eventsDone:boolean};
 export type TaskPageToken={viewVersion:Cursor;anchor:EntityId;query:TaskPageQuery};
 type Prediction=Pick<EntityRow,'id'|'kind'|'revision'>;
 type Pending={operation:Operation;at:string;receipt:Receipt|null;blocked:string|null;predicted:Prediction[];beforeEdit:Partial<TaskFields>|null};
@@ -20,7 +23,7 @@ const get=async<T>(t:RecordTransaction,k:string):Promise<T|undefined>=>{const ra
 const put=(t:RecordTransaction,k:string,value:unknown)=>t.put(k,canonical(value));
 const listIndex=(row:EntityRow)=>row.kind==='task'?'view-list:'+row.listId+':'+row.sortKey+':'+row.id:null;
 const childIndex=(row:EntityRow)=>row.kind==='checklist'?'view-child:'+row.taskId+':checklist:'+row.sortKey+':'+row.id:row.kind==='reminder'||row.kind==='field-value'||row.kind==='attachment'?'view-child:'+row.taskId+':'+row.kind+':'+row.id:null;
-const catalogIndex=(row:EntityRow)=>['list','folder','tag','section','habit','focus','series','reward','redemption','calendar','template','field'].includes(row.kind)?'view-kind:'+row.kind+':'+row.id:row.kind==='checkin'?'view-checkin:'+row.habitId+':'+row.day+':'+row.id:null;
+const catalogIndex=(row:EntityRow)=>['list','folder','tag','section','habit','focus','series','reward','redemption','calendar','template','field','smart-list'].includes(row.kind)?'view-kind:'+row.kind+':'+row.id:row.kind==='checkin'?'view-checkin:'+row.habitId+':'+row.day+':'+row.id:null;
 const lifecycleIndex=(row:EntityRow)=>row.kind==='task'?(row.status==='deleted'?'view-trash:'+row.deletedAt+':'+row.id:'view-active:'+row.listId+':'+row.sortKey+':'+row.id):null;
 const viewIndex=(row:EntityRow)=>listIndex(row)??childIndex(row)??catalogIndex(row);
 function checkImmutable(old:EntityRow,row:EntityRow){
@@ -138,6 +141,7 @@ async function commandContext(t:RecordTransaction,c:Command,space:WorkspaceId){
  if(c.type==='template.instantiate'){const r=await load(c.templateId);if(r?.kind==='template')await load(r.listId)}
  if(c.type==='field-value.create'){await load(c.fieldId);await load(c.taskId)}
  if(c.type==='field-value.edit'){const r=found.get(c.id);if(r?.kind==='field-value'){await load(r.fieldId);await load(r.taskId)}}
+ if(c.type==='smart-list.create'||c.type==='smart-list.edit'){if(c.filter.listId)await load(c.filter.listId);if(c.filter.tagId)await load(c.filter.tagId)}
  if(c.type==='attachment.create')await load(c.taskId);
  if(c.type==='attachment.archive'){const r=found.get(c.id);if(r?.kind==='attachment')await load(r.taskId)}
  if(c.type==='task.create'||c.type==='section.create'||c.type==='series.create'||c.type==='series.edit')await load(c.listId);
@@ -356,7 +360,7 @@ export function createV3Repository(store:RecordStore,identity:Identity){
     }else if(old&&(old.kind!==row.kind||row.revision!==nextCounter(old.revision,'revision'))||!old&&row.revision!=='1')throw Error('invalid entity revision');
     if(old)checkImmutable(old,row);
     const context=new Map<EntityId,EntityRow>(rows);
-    const refs=(r:EntityRow):EntityId[]=>r.kind==='task'?[r.listId,...(r.sectionId?[r.sectionId]:[]),...(r.parentId?[r.parentId]:[]),...r.tagIds,...r.dependsOn,...(r.occurrence?[r.occurrence.seriesId,...(r.occurrence.previousId?[r.occurrence.previousId]:[])]:[])]:r.kind==='list'?(r.folderId?[r.folderId]:[]):r.kind==='section'||r.kind==='series'||r.kind==='template'||r.kind==='field'?[r.listId]:r.kind==='field-value'?[r.taskId,r.fieldId]:r.kind==='checklist'||r.kind==='reminder'||r.kind==='attachment'?[r.taskId]:r.kind==='checkin'?[r.habitId]:r.kind==='focus'?(r.taskId?[r.taskId]:[]):r.kind==='redemption'?[r.rewardId]:[];
+    const refs=(r:EntityRow):EntityId[]=>r.kind==='task'?[r.listId,...(r.sectionId?[r.sectionId]:[]),...(r.parentId?[r.parentId]:[]),...r.tagIds,...r.dependsOn,...(r.occurrence?[r.occurrence.seriesId,...(r.occurrence.previousId?[r.occurrence.previousId]:[])]:[])]:r.kind==='smart-list'?[...(r.filter.listId?[r.filter.listId]:[]),...(r.filter.tagId?[r.filter.tagId]:[])]:r.kind==='list'?(r.folderId?[r.folderId]:[]):r.kind==='section'||r.kind==='series'||r.kind==='template'||r.kind==='field'?[r.listId]:r.kind==='field-value'?[r.taskId,r.fieldId]:r.kind==='checklist'||r.kind==='reminder'||r.kind==='attachment'?[r.taskId]:r.kind==='checkin'?[r.habitId]:r.kind==='focus'?(r.taskId?[r.taskId]:[]):r.kind==='redemption'?[r.rewardId]:[];
     const queue=refs(row),seen=new Set<EntityId>([row.id]);
     for(let i=0;i<queue.length;i++){
      const id=queue[i];if(seen.has(id))continue;seen.add(id);
@@ -406,8 +410,8 @@ export function createV3Repository(store:RecordStore,identity:Identity){
   }
   return result;
  };
- const listCatalog=(kind:'list'|'folder'|'tag'|'section'|'habit'|'focus'|'series'|'reward'|'redemption'|'calendar'|'template'|'field',limit=100,afterId?:EntityId)=>read(t=>{
-  if(!['list','folder','tag','section','habit','focus','series','reward','redemption','calendar','template','field'].includes(kind))throw Error('invalid catalog kind');
+ const listCatalog=(kind:'list'|'folder'|'tag'|'section'|'habit'|'focus'|'series'|'reward'|'redemption'|'calendar'|'template'|'field'|'smart-list',limit=100,afterId?:EntityId)=>read(t=>{
+  if(!['list','folder','tag','section','habit','focus','series','reward','redemption','calendar','template','field','smart-list'].includes(kind))throw Error('invalid catalog kind');
   return queryIndex(t,'view-kind:'+kind+':',limit,afterId);
  });
  const listChildren=(taskId:EntityId,kind:'checklist'|'reminder'|'field-value'|'attachment',limit=100,afterId?:EntityId)=>read(t=>{
@@ -434,8 +438,14 @@ export function createV3Repository(store:RecordStore,identity:Identity){
   validateTaskQuery(query);
   if(!Number.isSafeInteger(limit)||limit<1||limit>499)throw Error('invalid task page size');
   if(token!==null){if(!exact(token,['viewVersion','anchor','query'])||canonical(token.query)!==canonical(query))throw Error('invalid page token');counter(token.viewVersion,'cursor');uuid(token.anchor,'entity');if(token.viewVersion!==m.viewVersion)return {status:'restart' as const,viewVersion:m.viewVersion}}
-  if(query.kind==='browse'){
-   const prefix='view-active:'+(query.listId===null?'':query.listId+':'),match=browseMatcher(query);
+  if(query.kind==='browse'||query.kind==='smart'){
+   let resolved:import('../../core/v3/task-query.ts').BrowseQuery;
+   if(query.kind==='smart'){
+    const row=await get<EntityRow>(t,key('view:',query.id));validateRow(row,space);
+    if(row.kind!=='smart-list'||row.archived)return {status:'ok' as const,viewVersion:m.viewVersion,cursor:m.cursor,rows:[] as TaskRow[],examined:0,next:null};
+    resolved={kind:'browse',day:query.day,timeZone:query.timeZone,...row.filter};
+   }else resolved=query;
+   const prefix='view-active:'+(resolved.listId===null?'':resolved.listId+':'),match=browseMatcher(resolved);
    // Continuation is the last EXAMINED task, not the last match. A sparse
    // search may return an empty page with a continuation; never claim that
    // the whole result is empty until the bounded scan has reached its end.
@@ -469,10 +479,51 @@ export function createV3Repository(store:RecordStore,identity:Identity){
   if(selected?.kind==='list'){
    const row=await get<EntityRow>(t,key('view:',selected.listId));validateRow(row,space);if(row.kind!=='list')throw Error('invalid selected list');selectedList=row;
   }
+  let selectedSmart:import('../../core/v3/contracts.ts').SmartListRow|null=null;
+  if(selected?.kind==='smart'){
+   const row=await get<EntityRow>(t,key('view:',selected.id));validateRow(row,space);if(row.kind!=='smart-list')throw Error('invalid selected smart list');selectedSmart=row;
+  }
   if(!selected&&token)throw Error('missing task query');
   const page=selected?await readTaskPage(t,selected,limit,token):null;
   const first=await firstPending(t,identity,m);
-  return {viewVersion:m.viewVersion,cursor:m.cursor,lists,nextList:catalog.length>100?lists.at(-1)!.id:null,query:selected,selectedList,page,pendingCount:m.pendingCount,rejection:first?.receipt&&first.receipt.status!=='accepted'?{operationId:first.operation.operationId,reason:first.receipt.reason}:null};
+  return {viewVersion:m.viewVersion,cursor:m.cursor,lists,nextList:catalog.length>100?lists.at(-1)!.id:null,query:selected,selectedList,selectedSmart,page,pendingCount:m.pendingCount,rejection:first?.receipt&&first.receipt.status!=='accepted'?{operationId:first.operation.operationId,reason:first.receipt.reason}:null};
+ });
+ // A single read transaction observes both streams and their fence. Each
+ // stream advances by last examined identity, never by last matching row.
+ const planningPage=(query:PlanningQuery,token:PlanningToken|null=null)=>read(async t=>{
+  validatePlanningQuery(query);const m=await meta(t),match=planningMatcher(query);
+  if(token!==null){
+   if(!exact(token,['viewVersion','query','taskAfter','eventAfter','tasksDone','eventsDone'])||canonical(token.query)!==canonical(query)||typeof token.tasksDone!=='boolean'||typeof token.eventsDone!=='boolean'||token.tasksDone&&token.eventsDone)throw Error('invalid planning token');
+   counter(token.viewVersion,'cursor');if(token.taskAfter!==null)uuid(token.taskAfter,'entity');if(token.eventAfter!==null)uuid(token.eventAfter,'entity');
+   if(token.viewVersion!==m.viewVersion)return {status:'restart' as const,viewVersion:m.viewVersion};
+  }
+  const taskPrefix='view-active:'+(query.listId===null?'':query.listId+':'),eventPrefix='view-kind:calendar:';
+  async function stream<K extends TaskRow|CalendarRow>(prefix:string,anchor:EntityId|null,done:boolean,kind:K['kind'],predicate:(r:K)=>boolean){
+   const rows:K[]=[];if(done)return {rows,examined:0,after:anchor,done:true};
+   let after:string|undefined;
+   if(anchor){const r=await get<EntityRow>(t,key('view:',anchor));after=r?(kind==='task'?lifecycleIndex(r):viewIndex(r))??undefined:undefined;if(!after||!after.startsWith(prefix)||r?.kind!==kind)throw Error('invalid planning anchor')}
+   const candidates=await t.scan(prefix,BROWSE_BUDGET+1,after);
+   let examined=0,last=anchor;
+   for(const [k,raw] of candidates.slice(0,BROWSE_BUDGET)){
+    const id=uuid(JSON.parse(raw),'entity'),r=await get<EntityRow>(t,key('view:',id));validateRow(r,space);
+    if(r.kind!==kind||(kind==='task'?lifecycleIndex(r):viewIndex(r))!==k)throw Error('invalid planning index');
+    examined++;last=id;if(predicate(r as K))rows.push(r as K);if(rows.length===50)break;
+   }
+   return {rows,examined,after:last,done:examined===candidates.length};
+  }
+  const a=await stream<TaskRow>(taskPrefix,token?.taskAfter??null,token?.tasksDone??false,'task',match.task);
+  const b=await stream<CalendarRow>(eventPrefix,token?.eventAfter??null,['board','matrix'].includes(query.mode)||!!token?.eventsDone,'calendar',match.event);
+  return {status:'ok' as const,viewVersion:m.viewVersion,tasks:a.rows,events:b.rows,examinedTasks:a.examined,examinedEvents:b.examined,next:a.done&&b.done?null:{viewVersion:m.viewVersion,query,taskAfter:a.after,eventAfter:b.after,tasksDone:a.done,eventsDone:b.done} satisfies PlanningToken};
+ });
+ const smartLists=(after?:EntityId)=>read(async t=>{
+  const m=await meta(t),rows=await queryIndex(t,'view-kind:smart-list:',51,after),tags=await queryIndex(t,'view-kind:tag:',101),lists=await queryIndex(t,'view-kind:list:',101);
+  const page=rows.slice(0,50).map(r=>{if(r.kind!=='smart-list')throw Error('invalid smart list index');return r});
+  // Resolve referenced catalog rows beyond the first picker page as well.
+  const refs=new Map<EntityId,EntityRow>();
+  for(const id of new Set(page.flatMap(r=>[r.filter.listId,r.filter.tagId].filter((id):id is EntityId=>id!==null)))){
+   const r=await get<EntityRow>(t,key('view:',id));validateRow(r,space);refs.set(id,r);
+  }
+  return {viewVersion:m.viewVersion,rows:page,next:rows.length>50?page.at(-1)!.id:null,tags:tags.slice(0,100),lists:lists.slice(0,100),tagsTruncated:tags.length>100,listsTruncated:lists.length>100,related:[...refs.values()]};
  });
  const taskDetail=(id:EntityId,checklistAfter?:EntityId)=>read(async t=>{
   uuid(id,'entity');const m=await meta(t);
@@ -499,8 +550,8 @@ export function createV3Repository(store:RecordStore,identity:Identity){
  });
  // All module pages read their data and view fence in a single transaction.
  // Explicit catalog kind and page anchor prevent unbounded workspace scans.
- const modulePage=(kind:'habit'|'series'|'focus'|'reward'|'redemption'|'calendar'|'template'|'field',day:string,after?:EntityId)=>read(async t=>{
-  if(!['habit','series','focus','reward','redemption','calendar','template','field'].includes(kind)||!civilDay(day))throw Error('invalid module query');
+ const modulePage=(kind:'habit'|'series'|'focus'|'reward'|'redemption'|'calendar'|'template'|'field'|'smart-list',day:string,after?:EntityId)=>read(async t=>{
+  if(!['habit','series','focus','reward','redemption','calendar','template','field','smart-list'].includes(kind)||!civilDay(day))throw Error('invalid module query');
   const m=await meta(t),rows=await queryIndex(t,'view-kind:'+kind+':',51,after),page=rows.slice(0,50);
   const lists=await queryIndex(t,'view-kind:list:',101);
   const checkins:CheckinRow[]=[];
@@ -636,5 +687,5 @@ export function createV3Repository(store:RecordStore,identity:Identity){
   }
   return result;
  });
- return {isInitialized,bootstrap,execute,nextPush,receiveReceipt,receiveCommit,find,list,listTasks,listCatalog,listChildren,listCheckins,listActiveTasks,listTrash,taskPage,taskWorkspace,taskDetail,taskOrganization,taskExtensions,modulePage,reorderContext,history,pruneConfirmedHistory,prepareUndoEdit,pointsBalance,captureStatus,status,syncState,discardRejected,conflicts};
+ return {isInitialized,bootstrap,execute,nextPush,receiveReceipt,receiveCommit,find,list,listTasks,listCatalog,listChildren,listCheckins,listActiveTasks,listTrash,taskPage,taskWorkspace,planningPage,smartLists,taskDetail,taskOrganization,taskExtensions,modulePage,reorderContext,history,pruneConfirmedHistory,prepareUndoEdit,pointsBalance,captureStatus,status,syncState,discardRejected,conflicts};
 }

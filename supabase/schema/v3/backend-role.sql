@@ -12,7 +12,7 @@ GRANT UPDATE ON todo_v3.lists TO todo_v3_backend;
 GRANT SELECT,INSERT,UPDATE ON todo_v3.folders,todo_v3.tags,todo_v3.sections,todo_v3.checklist_items,todo_v3.reminders TO todo_v3_backend;
 GRANT SELECT,INSERT,DELETE ON todo_v3.task_tags,todo_v3.task_dependencies TO todo_v3_backend;
 GRANT SELECT,INSERT,UPDATE ON todo_v3.series,todo_v3.habits,todo_v3.checkins,todo_v3.focus_sessions,todo_v3.rewards,todo_v3.redemptions TO todo_v3_backend;
-GRANT SELECT,INSERT,UPDATE ON todo_v3.calendar_events,todo_v3.templates,todo_v3.field_definitions,todo_v3.field_values,todo_v3.attachment_manifests TO todo_v3_backend;
+GRANT SELECT,INSERT,UPDATE ON todo_v3.smart_lists,todo_v3.calendar_events,todo_v3.templates,todo_v3.field_definitions,todo_v3.field_values,todo_v3.attachment_manifests TO todo_v3_backend;
 GRANT SELECT,INSERT,UPDATE ON todo_v3.tasks TO todo_v3_backend;
 CREATE POLICY backend_workspaces ON todo_v3.workspaces TO todo_v3_backend USING(true) WITH CHECK(true);
 CREATE POLICY backend_personal ON todo_v3.personal_workspaces TO todo_v3_backend USING(true) WITH CHECK(true);
@@ -33,6 +33,7 @@ CREATE POLICY backend_checkins ON todo_v3.checkins TO todo_v3_backend USING(true
 CREATE POLICY backend_focus_sessions ON todo_v3.focus_sessions TO todo_v3_backend USING(true) WITH CHECK(true);
 CREATE POLICY backend_rewards ON todo_v3.rewards TO todo_v3_backend USING(true) WITH CHECK(true);
 CREATE POLICY backend_redemptions ON todo_v3.redemptions TO todo_v3_backend USING(true) WITH CHECK(true);
+CREATE POLICY backend_smart_lists ON todo_v3.smart_lists TO todo_v3_backend USING(true) WITH CHECK(true);
 CREATE POLICY backend_calendar_events ON todo_v3.calendar_events TO todo_v3_backend USING(true) WITH CHECK(true);
 CREATE POLICY backend_templates ON todo_v3.templates TO todo_v3_backend USING(true) WITH CHECK(true);
 CREATE POLICY backend_field_definitions ON todo_v3.field_definitions TO todo_v3_backend USING(true) WITH CHECK(true);

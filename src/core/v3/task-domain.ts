@@ -16,6 +16,7 @@ export const multiEntityCommand=(c:Command)=>c.type==='transaction.apply'||c.typ
  */
 export function relationshipError(row:EntityRow,lookup:Lookup,visited=new Set<EntityId>()):string|null{
  const kind=(id:EntityId,k:EntityRow['kind'])=>{const r=lookup(id);return r?.kind===k&&r.workspaceId===row.workspaceId};
+ if(row.kind==='smart-list')return row.filter.listId&&!kind(row.filter.listId,'list')?'list-not-found':row.filter.tagId&&!kind(row.filter.tagId,'tag')?'tag-not-found':null;
  if(row.kind==='template'||row.kind==='field')return !kind(row.listId,'list')?'list-not-found':null;
  if(row.kind==='attachment')return !kind(row.taskId,'task')?'task-not-found':null;
  if(row.kind==='field-value'){const f=lookup(row.fieldId);return !kind(row.taskId,'task')||f?.kind!=='field'||f.workspaceId!==row.workspaceId||!validFieldValue(f,row.value)?'invalid-field-reference':null}

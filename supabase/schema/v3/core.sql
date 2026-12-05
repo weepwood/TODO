@@ -24,7 +24,7 @@ CREATE TABLE todo_v3.devices(
 );
 CREATE TABLE todo_v3.entity_ids(
  workspace_id uuid NOT NULL REFERENCES todo_v3.workspaces(id),
- id uuid NOT NULL, kind text NOT NULL CHECK(kind IN('list','task','folder','tag','section','checklist','reminder','habit','checkin','focus','series','reward','redemption','calendar','template','field','field-value','attachment')),
+ id uuid NOT NULL, kind text NOT NULL CHECK(kind IN('list','task','folder','tag','section','checklist','reminder','habit','checkin','focus','series','reward','redemption','calendar','template','field','field-value','attachment','smart-list')),
  PRIMARY KEY(workspace_id,id), UNIQUE(workspace_id,id,kind)
 );
 CREATE TABLE todo_v3.folders(
@@ -205,6 +205,17 @@ CREATE TABLE todo_v3.field_values(
  PRIMARY KEY(workspace_id,id),UNIQUE(workspace_id,task_id,field_id),FOREIGN KEY(workspace_id,id,kind) REFERENCES todo_v3.entity_ids(workspace_id,id,kind),
  FOREIGN KEY(workspace_id,task_id) REFERENCES todo_v3.tasks(workspace_id,id),FOREIGN KEY(workspace_id,field_id) REFERENCES todo_v3.field_definitions(workspace_id,id)
 );
+CREATE TABLE todo_v3.smart_lists(
+ workspace_id uuid NOT NULL,id uuid NOT NULL,kind text GENERATED ALWAYS AS ('smart-list'::text) STORED,
+ name text NOT NULL CHECK(char_length(name) BETWEEN 1 AND 200 AND name ~ '[^[:space:]]'),
+ view_name text NOT NULL CHECK(view_name IN('all','today','upcoming','overdue','someday','completed','recurring')),
+ search_text text NOT NULL CHECK(char_length(search_text)<=200),
+ priority integer CHECK(priority BETWEEN 0 AND 3),list_id uuid,tag_id uuid,
+ archived boolean NOT NULL DEFAULT false,revision bigint NOT NULL DEFAULT 1 CHECK(revision>0),
+ PRIMARY KEY(workspace_id,id),FOREIGN KEY(workspace_id,id,kind) REFERENCES todo_v3.entity_ids(workspace_id,id,kind),
+ FOREIGN KEY(workspace_id,list_id) REFERENCES todo_v3.lists(workspace_id,id),
+ FOREIGN KEY(workspace_id,tag_id) REFERENCES todo_v3.tags(workspace_id,id)
+);
 CREATE TABLE todo_v3.attachment_manifests(
  workspace_id uuid NOT NULL,id uuid NOT NULL,kind text GENERATED ALWAYS AS ('attachment'::text) STORED,task_id uuid NOT NULL,
  name text NOT NULL CHECK(char_length(name) BETWEEN 1 AND 255 AND name ~ '[^[:space:]]' AND name NOT IN('.','..') AND position('/' IN name)=0 AND position(chr(92) IN name)=0 AND name !~ '[[:cntrl:]]'),
@@ -279,6 +290,7 @@ ALTER TABLE todo_v3.calendar_events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE todo_v3.templates ENABLE ROW LEVEL SECURITY;
 ALTER TABLE todo_v3.field_definitions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE todo_v3.field_values ENABLE ROW LEVEL SECURITY;
+ALTER TABLE todo_v3.smart_lists ENABLE ROW LEVEL SECURITY;
 ALTER TABLE todo_v3.attachment_manifests ENABLE ROW LEVEL SECURITY;
 ALTER TABLE todo_v3.task_tombstones ENABLE ROW LEVEL SECURITY;
 ALTER TABLE todo_v3.child_tombstones ENABLE ROW LEVEL SECURITY;
@@ -631,6 +643,7 @@ CREATE FUNCTION todo_v3.extension_json(w uuid,target uuid) RETURNS jsonb LANGUAG
  UNION ALL SELECT id,jsonb_build_object('kind','template','id',id,'workspaceId',workspace_id,'revision',revision::text,'name',name,'listId',list_id,'title',title,'notes',notes,'priority',priority,'durationMinutes',duration_minutes,'points',points,'archived',archived) FROM todo_v3.templates WHERE workspace_id=w
  UNION ALL SELECT id,jsonb_build_object('kind','field','id',id,'workspaceId',workspace_id,'revision',revision::text,'listId',list_id,'name',name,'fieldType',field_type,'options',options,'archived',archived) FROM todo_v3.field_definitions WHERE workspace_id=w
  UNION ALL SELECT id,jsonb_build_object('kind','field-value','id',id,'workspaceId',workspace_id,'revision',revision::text,'taskId',task_id,'fieldId',field_id,'value',value) FROM todo_v3.field_values WHERE workspace_id=w
+ UNION ALL SELECT id,jsonb_build_object('kind','smart-list','id',id,'workspaceId',workspace_id,'revision',revision::text,'name',name,'archived',archived,'filter',jsonb_build_object('view',view_name,'text',search_text,'priority',priority,'listId',list_id,'tagId',tag_id)) FROM todo_v3.smart_lists WHERE workspace_id=w
  UNION ALL SELECT id,jsonb_build_object('kind','attachment','id',id,'workspaceId',workspace_id,'revision',revision::text,'taskId',task_id,'name',name,'size',size_bytes,'sha256',sha256,'archived',archived) FROM todo_v3.attachment_manifests WHERE workspace_id=w
  ) x WHERE x.id=target
 $$;
@@ -638,9 +651,35 @@ CREATE FUNCTION todo_v3.extension_apply(w uuid,c jsonb,now_at timestamptz) RETUR
 DECLARE typ text:=c->>'type'; command_id uuid:=todo_v3.wire_id(c->'id'); br bigint; rev bigint; parent uuid; field_id_value uuid;
  title_value text; name_value text; notes_value text; field_type_value text; hash_value text; priority_value integer; duration_value integer; points_value integer; size_value integer;
  a jsonb; b jsonb; opts jsonb; value_body jsonb; flag boolean; body jsonb;
- cal todo_v3.calendar_events%ROWTYPE; tpl todo_v3.templates%ROWTYPE; fld todo_v3.field_definitions%ROWTYPE; val todo_v3.field_values%ROWTYPE; att todo_v3.attachment_manifests%ROWTYPE; task todo_v3.tasks%ROWTYPE;
+ smart todo_v3.smart_lists%ROWTYPE; view_value text; tag_value uuid; cal todo_v3.calendar_events%ROWTYPE; tpl todo_v3.templates%ROWTYPE; fld todo_v3.field_definitions%ROWTYPE; val todo_v3.field_values%ROWTYPE; att todo_v3.attachment_manifests%ROWTYPE; task todo_v3.tasks%ROWTYPE;
 BEGIN
- IF typ IN('calendar.create','calendar.edit') THEN
+ IF typ IN('smart-list.create','smart-list.edit') THEN
+  IF NOT todo_v3.exact(c,CASE WHEN typ='smart-list.create' THEN ARRAY['type','id','name','filter'] ELSE ARRAY['type','id','name','filter','baseRevision','archived'] END) THEN RAISE EXCEPTION 'invalid smart list' USING ERRCODE='22023';END IF;
+  a:=c->'filter';
+  IF NOT todo_v3.exact(a,ARRAY['view','text','priority','listId','tagId']) OR jsonb_typeof(a->'view') IS DISTINCT FROM 'string' OR a->>'view' NOT IN('all','today','upcoming','overdue','someday','completed','recurring') THEN RAISE EXCEPTION 'invalid smart filter' USING ERRCODE='22023';END IF;
+  view_value:=a->>'view';name_value:=todo_v3.wire_text(c->'name',200,true);notes_value:=todo_v3.wire_text(a->'text',200,false);
+  priority_value:=CASE WHEN a->'priority'='null'::jsonb THEN NULL ELSE todo_v3.wire_int(a->'priority',0,3) END;
+  parent:=CASE WHEN a->'listId'='null'::jsonb THEN NULL ELSE todo_v3.wire_id(a->'listId') END;
+  tag_value:=CASE WHEN a->'tagId'='null'::jsonb THEN NULL ELSE todo_v3.wire_id(a->'tagId') END;
+  IF parent IS NOT NULL AND NOT EXISTS(SELECT 1 FROM todo_v3.lists WHERE workspace_id=w AND id=parent) THEN RETURN todo_v3.life_result('rejected','list-not-found',NULL,NULL);END IF;
+  IF tag_value IS NOT NULL AND NOT EXISTS(SELECT 1 FROM todo_v3.tags WHERE workspace_id=w AND id=tag_value) THEN RETURN todo_v3.life_result('rejected','tag-not-found',NULL,NULL);END IF;
+  IF typ='smart-list.create' THEN
+   IF EXISTS(SELECT 1 FROM todo_v3.entity_ids WHERE workspace_id=w AND id=command_id) THEN RETURN todo_v3.life_result('conflict','identity-reserved',NULL,NULL);END IF;
+   INSERT INTO todo_v3.entity_ids VALUES(w,command_id,'smart-list');
+   INSERT INTO todo_v3.smart_lists(workspace_id,id,name,view_name,search_text,priority,list_id,tag_id) VALUES(w,command_id,name_value,view_value,notes_value,priority_value,parent,tag_value) RETURNING revision INTO rev;
+   body:=todo_v3.extension_json(w,command_id);
+  ELSE
+   br:=todo_v3.wire_revision(c->'baseRevision');IF jsonb_typeof(c->'archived') IS DISTINCT FROM 'boolean' THEN RAISE EXCEPTION 'invalid archive' USING ERRCODE='22023';END IF;flag:=(c->>'archived')::boolean;
+   SELECT * INTO smart FROM todo_v3.smart_lists WHERE workspace_id=w AND id=command_id;
+   IF NOT FOUND THEN RETURN todo_v3.life_result('rejected','smart-list-not-found',NULL,NULL);END IF;
+   IF smart.revision<>br THEN RETURN todo_v3.life_result('conflict','revision-conflict',NULL,NULL);END IF;
+   rev:=smart.revision;
+   IF (smart.name,smart.view_name,smart.search_text,smart.priority,smart.list_id,smart.tag_id,smart.archived) IS DISTINCT FROM (name_value,view_value,notes_value,priority_value,parent,tag_value,flag) THEN
+    UPDATE todo_v3.smart_lists SET name=name_value,view_name=view_value,search_text=notes_value,priority=priority_value,list_id=parent,tag_id=tag_value,archived=flag,revision=revision+1 WHERE workspace_id=w AND id=command_id RETURNING revision INTO rev;
+    body:=todo_v3.extension_json(w,command_id);
+   END IF;
+  END IF;
+ ELSIF typ IN('calendar.create','calendar.edit') THEN
   IF NOT todo_v3.exact(c,CASE WHEN typ='calendar.create' THEN ARRAY['type','id','title','start','end'] ELSE ARRAY['type','id','title','start','end','baseRevision','archived'] END) THEN RAISE EXCEPTION 'invalid calendar';END IF;
   title_value:=todo_v3.wire_text(c->'title',1000,true);a:=c->'start';b:=c->'end';
   IF NOT coalesce(todo_v3.calendar_range(a,b),false) THEN RAISE EXCEPTION 'invalid calendar range';END IF;
@@ -806,7 +845,7 @@ BEGIN
    -- Roll back every member; keep only the terminal outer receipt.
    change:=NULL;entity_revision:=NULL;
   END;
- ELSIF typ IN('calendar.create','calendar.edit','template.create','template.edit','template.instantiate','field.create','field.edit','field-value.create','field-value.edit','attachment.create','attachment.archive') THEN
+ ELSIF typ IN('smart-list.create','smart-list.edit','calendar.create','calendar.edit','template.create','template.edit','template.instantiate','field.create','field.edit','field-value.create','field-value.edit','attachment.create','attachment.archive') THEN
   life:=todo_v3.extension_apply(w,c,now_at);
   status:=life->>'status';reason:=life->>'reason';entity_revision:=(life->>'revision')::bigint;change:=nullif(life->'change','null'::jsonb);
  ELSIF typ IN('habit.create','habit.edit','habit.checkin','habit.correct','focus.start','focus.finish','focus.cancel','focus.takeover','series.create','series.edit','series.materialize','series.advance','task.points','reward.create','reward.edit','reward.redeem','reward.refund') THEN
@@ -1066,7 +1105,7 @@ BEGIN
  UNION ALL SELECT id,todo_v3.checklist_json(ck) FROM todo_v3.checklist_items ck WHERE workspace_id=w
  UNION ALL SELECT id,todo_v3.reminder_json(rem) FROM todo_v3.reminders rem WHERE workspace_id=w
  UNION ALL SELECT id,todo_v3.life_json(w,id) FROM todo_v3.entity_ids WHERE workspace_id=w AND kind IN('habit','checkin','focus','series','reward','redemption')
- UNION ALL SELECT id,todo_v3.extension_json(w,id) FROM todo_v3.entity_ids WHERE workspace_id=w AND kind IN('calendar','template','field','field-value','attachment') AND NOT EXISTS(SELECT 1 FROM todo_v3.child_tombstones c WHERE c.workspace_id=w AND c.id=entity_ids.id)) q;
+ UNION ALL SELECT id,todo_v3.extension_json(w,id) FROM todo_v3.entity_ids WHERE workspace_id=w AND kind IN('calendar','template','field','field-value','attachment','smart-list') AND NOT EXISTS(SELECT 1 FROM todo_v3.child_tombstones c WHERE c.workspace_id=w AND c.id=entity_ids.id)) q;
  RETURN jsonb_build_object('workspaceId',w,'cursor',h::text,'rows',rows);
 END $$;
 CREATE FUNCTION todo_v3.entity_json(w uuid,target uuid,k text) RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path='' AS $$
@@ -1082,7 +1121,7 @@ BEGIN
  ELSE
   IF k IN('folder','tag','section') THEN body:=todo_v3.catalog_json(w,target);
   ELSIF k IN('habit','checkin','focus','series','reward','redemption') THEN body:=todo_v3.life_json(w,target);
-  ELSIF k IN('calendar','template','field','field-value','attachment') THEN body:=todo_v3.extension_json(w,target);
+  ELSIF k IN('calendar','template','field','field-value','attachment','smart-list') THEN body:=todo_v3.extension_json(w,target);
   ELSE RAISE EXCEPTION 'unknown entity kind';END IF;
  END CASE;
  IF body IS NULL THEN SELECT jsonb_build_object('kind',kind||'-tombstone','workspaceId',w,'id',id,'revision',revision::text) INTO body FROM todo_v3.child_tombstones WHERE workspace_id=w AND id=target AND kind=k;END IF;

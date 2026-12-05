@@ -46,6 +46,13 @@ export type RewardRow=BaseRow&{kind:'reward';name:string;cost:number;archived:bo
 export type RedemptionRow=BaseRow&{kind:'redemption';rewardId:EntityId;name:string;cost:number;createdAt:string;refundedAt:string|null};
 export type FieldType='text'|'number'|'select'|'multi'|'date'|'boolean'|'url';
 export type FieldValue=string|number|boolean|string[]|null;
+export const smartViews=['all','today','upcoming','overdue','someday','completed','recurring'] as const;
+export type SmartFilter={view:typeof smartViews[number];text:string;priority:Priority|null;listId:EntityId|null;tagId:EntityId|null};
+export function validateSmartFilter(v:unknown):asserts v is SmartFilter{
+ if(!exact(v,['view','text','priority','listId','tagId'])||!smartViews.includes(v.view as SmartFilter['view'])||!validText(v.text,200)||v.priority!==null&&!validPriority(v.priority))throw Error('invalid smart filter');
+ nullableId(v.listId);nullableId(v.tagId);
+}
+export type SmartListRow=BaseRow&{kind:'smart-list';name:string;filter:SmartFilter;archived:boolean};
 export type CalendarRow=BaseRow&{kind:'calendar';title:string;start:TemporalValue;end:TemporalValue;archived:boolean};
 export type TemplateRow=BaseRow&TaskFields&{kind:'template';name:string;listId:EntityId;durationMinutes:number;points:number;archived:boolean};
 export type FieldRow=BaseRow&{kind:'field';listId:EntityId;name:string;fieldType:FieldType;options:string[];archived:boolean};
@@ -76,7 +83,7 @@ export type TaskTombstone=BaseRow&{kind:'task-tombstone'};
 export const childTombstoneKinds=['checklist-tombstone','reminder-tombstone','field-value-tombstone','attachment-tombstone'] as const;
 export type ChildTombstone=BaseRow&{kind:typeof childTombstoneKinds[number]};
 export const retiredKind=(kind:string):string|null=>kind==='task-tombstone'?'task':childTombstoneKinds.some(k=>k===kind)?kind.slice(0,-10):null;
-export type EntityRow=TaskTombstone|ChildTombstone|CalendarRow|TemplateRow|FieldRow|FieldValueRow|AttachmentRow|TaskRow|ListRow|CatalogRow|ChecklistRow|ReminderRow|HabitRow|CheckinRow|FocusRow|SeriesRow|RewardRow|RedemptionRow;
+export type EntityRow=SmartListRow|TaskTombstone|ChildTombstone|CalendarRow|TemplateRow|FieldRow|FieldValueRow|AttachmentRow|TaskRow|ListRow|CatalogRow|ChecklistRow|ReminderRow|HabitRow|CheckinRow|FocusRow|SeriesRow|RewardRow|RedemptionRow;
 export const pointsValue=(v:unknown):v is number=>typeof v==='number'&&Number.isInteger(v)&&Math.abs(v)<=99999;
 const positivePoints=(v:unknown):v is number=>pointsValue(v)&&v>0;
 export const quantityValue=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0&&v<=1000000000;
@@ -100,6 +107,8 @@ function organization(v:Record<string,unknown>){
 export type BatchMember={id:EntityId;baseRevision:Revision};
 export type LeafCommand=
  |{type:'list.reorder';id:EntityId;baseRevision:Revision;members:BatchMember[]}
+ |{type:'smart-list.create';id:EntityId;name:string;filter:SmartFilter}
+ |{type:'smart-list.edit';id:EntityId;baseRevision:Revision;name:string;filter:SmartFilter;archived:boolean}
  |{type:'calendar.create';id:EntityId;title:string;start:TemporalValue;end:TemporalValue}
  |{type:'calendar.edit';id:EntityId;baseRevision:Revision;title:string;start:TemporalValue;end:TemporalValue;archived:boolean}
  |({type:'template.create';id:EntityId;name:string;listId:EntityId;durationMinutes:number;points:number}&TaskFields)
@@ -185,6 +194,9 @@ export function validateCommand(value:unknown):asserts value is Command{
   counter(c.baseRevision,'revision');const seen=new Set([c.id]);
   for(const m of c.members){if(!exact(m,['id','baseRevision']))throw Error('invalid member');uuid(m.id,'entity');counter(m.baseRevision,'revision');if(seen.has(m.id))throw Error('duplicate reorder member');seen.add(m.id)}return;
  }
+ case 'smart-list.create':case 'smart-list.edit':
+  if(!exact(c,['type','id','name','filter',...(c.type==='smart-list.edit'?['baseRevision','archived']:[])])||!validText(c.name,200,true)||c.type==='smart-list.edit'&&typeof c.archived!=='boolean')throw Error('invalid smart list');
+  validateSmartFilter(c.filter);if(c.type==='smart-list.edit')counter(c.baseRevision,'revision');return;
  case 'calendar.create':case 'calendar.edit':
   if(!exact(c,['type','id','title','start','end',...(c.type==='calendar.edit'?['baseRevision','archived']:[])])||!validText(c.title,1000,true)||c.type==='calendar.edit'&&typeof c.archived!=='boolean')throw Error('invalid calendar');
   validateCalendarRange(c.start,c.end);if(c.type==='calendar.edit')counter(c.baseRevision,'revision');return;
@@ -278,6 +290,10 @@ export function validateRow(v:unknown,space:WorkspaceId):asserts v is EntityRow{
  uuid(v.id,'entity');counter(v.revision,'revision');
  if(typeof v.kind==='string'&&childTombstoneKinds.some(k=>k===v.kind)){if(!exact(v,['kind','id','workspaceId','revision'])||BigInt(v.revision as string)<2n)throw Error('invalid child tombstone');return}
  if(v.kind==='task-tombstone'){if(!exact(v,['kind','id','workspaceId','revision'])||BigInt(v.revision as string)<3n)throw Error('invalid task tombstone');return}
+ if(v.kind==='smart-list'){
+  if(!exact(v,['kind','id','workspaceId','revision','name','filter','archived'])||!validText(v.name,200,true)||typeof v.archived!=='boolean')throw Error('invalid smart list row');
+  validateSmartFilter(v.filter);return;
+ }
  if(v.kind==='calendar'){
   if(!exact(v,['kind','id','workspaceId','revision','title','start','end','archived'])||!validText(v.title,1000,true)||typeof v.archived!=='boolean')throw Error('invalid calendar row');validateCalendarRange(v.start,v.end);return;
  }

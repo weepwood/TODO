@@ -1,0 +1,81 @@
+import {useEffect,useMemo,useState} from 'react';
+import type {V3Application} from '../../../services/v3/web-session.ts';
+import type {PlanningToken} from '../../../services/v3/repository.ts';
+import type {PlanningMode,PlanningQuery} from '../../../core/v3/planning.ts';
+import {calendarSpan,dayProjector,matrixGroup,planningDays,taskSpan,shiftDay} from '../../../core/v3/planning.ts';
+import type {CalendarRow,Cursor,EntityId,ListRow,TaskRow} from '../../../core/v3/contracts.ts';
+import {newEntityId,temporalLabel} from './task-intents.ts';
+import {browseQuery} from './TaskOrganization.tsx';
+import type {Run} from './TaskOrganization.tsx';
+
+export const planningNames={month:'月历',week:'周历',day:'每日规划',timeline:'项目时间线',board:'看板',matrix:'四象限'} as const;
+type Page=Extract<Awaited<ReturnType<V3Application['planningPage']>>,{status:'ok'}>;
+function EventEditor({row,disabled,save,cancel}:{row:CalendarRow;disabled:boolean;save:(title:string)=>void;cancel:()=>void}){
+ const [title,setTitle]=useState(row.title);
+ return <form className="v3-form" onSubmit={e=>{e.preventDefault();save(title.trim())}}>
+  <label>事件标题<input aria-label="编辑事件标题" value={title} onChange={e=>setTitle(e.target.value)} maxLength={1000}/></label>
+  <small>{temporalLabel(row.start)} → {temporalLabel(row.end)}</small>
+  <div className="v3-actions"><button className="primary" disabled={disabled||!title.trim()||title.trim()===row.title}>保存事件标题</button><button type="button" className="secondary" onClick={cancel}>取消</button></div>
+ </form>;
+}
+export function PlanningWorkspace({app,mode,version,lists,busy,run,onOpen,onDirty}:{app:V3Application;mode:PlanningMode;version:Cursor;lists:ListRow[];busy:boolean;run:Run;onOpen:(id:EntityId)=>void;onDirty:(dirty:boolean)=>void}){
+ const [anchor,setAnchor]=useState(()=>browseQuery().day),[listId,setListId]=useState<EntityId|null>(null);
+ const [timeZone,setZone]=useState(()=>browseQuery().timeZone);
+ const [tokens,setTokens]=useState<(PlanningToken|null)[]>([null]),[data,setPageResult]=useState<Page|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState('');
+ const [editEvent,setEditEvent]=useState<CalendarRow|null>(null),[eventTitle,setEventTitle]=useState(''),[eventStart,setEventStart]=useState(anchor),[eventEnd,setEventEnd]=useState(()=>shiftDay(anchor,1));
+ const dirty=!!editEvent||!!eventTitle.trim()||eventStart!==anchor||eventEnd!==shiftDay(anchor,1);
+ useEffect(()=>{onDirty(dirty);return()=>onDirty(false)},[dirty,onDirty]);
+ const query=useMemo<PlanningQuery>(()=>({mode,day:anchor,timeZone,listId}),[mode,anchor,timeZone,listId]);
+ const days=useMemo(()=>planningDays(query),[query]),day=useMemo(()=>dayProjector(timeZone),[timeZone]);
+ useEffect(()=>{
+  const update=()=>{const zone=browseQuery().timeZone;if(zone!==timeZone){setPageResult(null);setZone(zone);setTokens([null])}};
+  window.addEventListener('focus',update);return()=>window.removeEventListener('focus',update)
+ },[timeZone]);
+ useEffect(()=>{
+  let active=true;setLoading(true);setError('');
+  app.planningPage(query,tokens.at(-1)??null).then(p=>{
+   if(!active)return;if(p.status==='restart'){setPageResult(null);setTokens([null]);return}setPageResult(p)
+  }).catch(e=>{if(active){setPageResult(null);setError(String(e))}}).finally(()=>{if(active)setLoading(false)});
+  return()=>{active=false}
+ },[app,query,tokens,version]);
+ const locked=busy||loading||!!error||data?.viewVersion!==version;
+ const permitEvent=()=>!editEvent||window.confirm('放弃尚未保存的事件编辑？');
+ const jump=(next:string)=>{if(!next||dirty&&!window.confirm('放弃尚未保存的规划编辑？'))return;try{planningDays({...query,day:next});setEditEvent(null);setEventTitle('');setPageResult(null);setAnchor(next);setTokens([null]);setEventStart(next);setEventEnd(shiftDay(next,1))}catch(e){setError(String(e))}};
+ const move=(n:number)=>{
+  if(mode==='month'){
+   const [y,m]=anchor.split('-').map(Number),next=new Date(Date.UTC(y,m-1+n,1));jump(next.toISOString().slice(0,10));
+  }else jump(shiftDay(anchor,n*(mode==='week'?7:mode==='timeline'?14:1)));
+ };
+ const taskButton=(t:TaskRow,extra='')=><button className="v3-plan-task" type="button" key={t.id+extra} disabled={locked} onClick={()=>onOpen(t.id)}><span className={'v3-plan-dot p'+t.priority}/><span>{t.status==='completed'?'✓ ':''}{t.title}{extra}</span></button>;
+ const eventButton=(r:CalendarRow)=><button className="v3-plan-event" type="button" key={r.id} disabled={locked} onClick={()=>{if(permitEvent())setEditEvent(r)}}>{r.title}</button>;
+ const action=(t:TaskRow)=>void run(()=>{if(!data)throw Error('view-changed');return app.executeFromView({type:t.status==='completed'?'task.reopen':'task.complete',id:t.id,baseRevision:t.revision},data.viewVersion)});
+ const card=(t:TaskRow)=><div className="v3-plan-card" key={t.id}>{taskButton(t)}<small>{temporalLabel(t.start)} · 截止 {temporalLabel(t.deadline)}</small><button className="secondary" disabled={locked||t.occurrence?.mode==='completion'} onClick={()=>action(t)}>{t.status==='completed'?'取消完成':'完成'} {t.title}</button></div>;
+ const staleEvent=editEvent!==null&&(!data?.events.some(r=>r.id===editEvent.id&&r.revision===editEvent.revision)||data.viewVersion!==version);
+ const groups=mode==='board'?[['pending','待办'],['completed','已完成']]:[['important-urgent','重要且紧急'],['important-later','重要不紧急'],['other-urgent','紧急不重要'],['other-later','不紧急不重要']];
+ const first=days[0],last=days.at(-1)!;
+ return <section className="v3-planning" aria-label={planningNames[mode]}>
+  <h1>{planningNames[mode]}</h1>
+  <div className="v3-actions"><button className="secondary" onClick={()=>move(-1)} aria-label="上一时间范围">‹</button><input type="date" aria-label="规划日期" value={anchor} onChange={e=>jump(e.target.value)}/><button className="secondary" onClick={()=>move(1)} aria-label="下一时间范围">›</button><button className="secondary" onClick={()=>jump(browseQuery().day)}>回到今天</button>
+   <select aria-label="规划清单" value={listId??''} onChange={e=>{if(!permitEvent())return;setEditEvent(null);setPageResult(null);setListId((e.target.value||null) as EntityId|null);setTokens([null])}}><option value="">所有清单</option>{listId&&!lists.some(l=>l.id===listId)&&<option value={listId}>当前清单</option>}{lists.map(l=><option value={l.id} key={l.id}>{l.name}</option>)}</select>
+  </div>
+  <p className="muted">{mode==='board'?'按待办/已完成分组；每列仅显示当前读取批次。':mode==='matrix'?'重要：中、高优先级；紧急：截止日期不晚于所选日期。未设截止视为不紧急。':first+' 至 '+last+' · '+timeZone+'（清单筛选只影响任务，事件为全工作空间）'}</p>
+  {error&&<p role="alert">{error}<button className="secondary" onClick={()=>setTokens([null])}>重新读取</button></p>}
+  {loading&&<p role="status">正在读取规划…</p>}
+  {data&&<>
+   {mode==='board'||mode==='matrix'?<div className="v3-plan-groups">{groups.map(([key,name])=><section key={key}><h3>{name}</h3>{data.tasks.filter(t=>(mode==='board'?t.status:matrixGroup(t,anchor,day))===key).map(card)}</section>)}</div>:mode==='timeline'?<div className="v3-timeline">
+    <div className="v3-timeline-scale">{days.map(d=><span key={d}>{d.slice(8)}</span>)}</div>
+    {data.tasks.map(t=>{const {start,deadline,span}=taskSpan(t,day);const points=span?days.map((d,i)=>d>=span.from&&d<=span.to?i:-1).filter(i=>i>=0):days.map((d,i)=>d===start||d===deadline?i:-1).filter(i=>i>=0);return <div key={t.id} className="v3-timeline-row">{taskButton(t)}<div className="v3-timeline-track">{points.map(i=><span className="v3-timeline-cell" key={i} style={{gridColumn:i+1}}/>)}</div><small>{start??'未安排开始'} → {deadline??'未设截止'}</small></div>})}
+    {data.events.map(r=>{const s=calendarSpan(r,day);return <div className="v3-timeline-row" key={r.id}>{eventButton(r)}<div className="v3-timeline-track">{days.map((d,i)=>d>=s.from&&d<=s.to?<span key={d} className="v3-timeline-cell event" style={{gridColumn:i+1}}/>:null)}</div></div>})}
+   </div>:<div className={'v3-calendar-grid '+(mode==='day'?'single':'')} role="group" aria-label="日期网格">
+    {days.map(d=><section className={'v3-day '+(mode==='month'&&d.slice(0,7)!==anchor.slice(0,7)?'outside':'')} key={d} aria-label={d}><strong>{d}</strong>
+     {data.tasks.flatMap(t=>{const s=taskSpan(t,day);return s.start===d&&s.deadline===d?[taskButton(t,' · 开始/截止')]:[...(s.start===d?[taskButton(t,' · 开始')]:[]),...(s.deadline===d?[taskButton(t,' · 截止')]:[]),...(s.span&&d>s.span.from&&d<s.span.to?[taskButton(t,' · 计划区间')]:[])]})}
+     {data.events.filter(r=>{const s=calendarSpan(r,day);return d>=s.from&&d<=s.to}).map(eventButton)}
+    </section>)}
+   </div>}
+   <div className="v3-actions"><button className="secondary" disabled={locked||!!editEvent||tokens.length===1} onClick={()=>{setPageResult(null);setTokens(t=>t.slice(0,-1))}}>上一批规划</button><small>第 {tokens.length} 批 · 本批 {data.tasks.length} 个任务、{data.events.length} 个事件 · 检查 {data.examinedTasks+data.examinedEvents} 条记录</small><button className="secondary" disabled={locked||!!editEvent||!data.next} onClick={()=>{setPageResult(null);setTokens(t=>[...t,data.next!])}}>下一批规划</button></div>
+   {data.next&&<p className="muted">尚有记录未检查；本批空白不代表全部无任务。</p>}
+   {!['board','matrix'].includes(mode)&&<form className="v3-form" onSubmit={e=>{e.preventDefault();void run(()=>app.executeFromView({type:'calendar.create',id:newEntityId(),title:eventTitle.trim(),start:{kind:'date',date:eventStart},end:{kind:'date',date:eventEnd}},data.viewVersion),()=>{setEventTitle('');setEventStart(anchor);setEventEnd(shiftDay(anchor,1))})}}><h3>新增全天事件</h3><label>标题<input aria-label="规划事件标题" value={eventTitle} onChange={e=>setEventTitle(e.target.value)} maxLength={1000}/></label><label>开始<input type="date" aria-label="规划事件开始" value={eventStart} onChange={e=>setEventStart(e.target.value)}/></label><label>结束（不含当天）<input type="date" aria-label="规划事件结束" value={eventEnd} onChange={e=>setEventEnd(e.target.value)}/></label><button className="primary" disabled={locked||!eventTitle.trim()||!eventStart||eventEnd<=eventStart}>创建规划事件</button></form>}
+   {editEvent&&<><EventEditor key={editEvent.id+':'+editEvent.revision} row={editEvent} disabled={locked||staleEvent} cancel={()=>setEditEvent(null)} save={title=>void run(()=>app.executeFromView({type:'calendar.edit',id:editEvent.id,baseRevision:editEvent.revision,title,start:editEvent.start,end:editEvent.end,archived:editEvent.archived},data.viewVersion),()=>setEditEvent(null))}/>{staleEvent&&<p role="alert">事件已变化，请取消并重新选择；原草稿未覆盖。</p>}</>}
+  </>}
+ </section>
+}
