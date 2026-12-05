@@ -1,5 +1,5 @@
 import BackupSelection from './components/BackupSelection.jsx';
-import {workspaceDiff} from './core/professional-workflow.js';
+import {workspaceDiff} from './core/professional-workflow.ts';
 import React,{useState,useRef,useEffect,useMemo} from 'react';
 import {Modal} from './ui.jsx';
 import {createWorkspaceArchive,parseWorkspaceArchive} from './workspace-archive.js';

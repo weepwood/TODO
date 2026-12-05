@@ -6,7 +6,7 @@ import {digest} from '../src/services/cloud-core.js';
 import {historyReducer} from '../src/history.js';
 import {createNativeStore} from '../src/services/native-store.js';
 import {STORAGE_KEY} from '../src/core/domain.js';
-import {applyWorkspaceEdit} from '../src/components/useWorkspaceMutations.js';
+import {applyWorkspaceEdit} from '../src/components/useWorkspaceMutations.ts';
 const now=new Date('2026-11-26T12:00:00'),rid='00000000-0000-4000-8000-000000000200';
 const request=(d,op,i=rid)=>run(d,op,i,now);
 const ver=t=>digest(t);

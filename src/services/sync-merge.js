@@ -1,6 +1,6 @@
 import {blockMinutes} from '../core/plan-block.ts';
 import {canonical,digest} from './cloud-core.js';
-import {mergeActivity} from '../core/task-activity.js';
+import {mergeActivity} from '../core/task-activity.ts';
 import {migrateState} from '../core/domain.js';
 const eq=(a,b)=>canonical(a)===canonical(b);
 const simple=t=>!t||t.repeat==='none'&&!t.seriesId&&!t.previousId&&!t.seriesHold&&!t.parentId&&!(t.dependsOn||[]).length&&!t.deletedAt;

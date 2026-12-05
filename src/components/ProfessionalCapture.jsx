@@ -2,7 +2,7 @@ import React,{useMemo,useState,useEffect} from 'react';
 import {Modal,Field,ActionButton,NumberField} from '../ui.jsx';
 import {SmartSelect,SelectOption} from './SmartSelect.jsx';
 import {DatePicker} from './DatePicker.jsx';
-import {previewCapture,previewBulkProperties,prepareCapture,appendCapture,applyBulkProperties} from '../core/professional-workflow.js';
+import {previewCapture,previewBulkProperties,prepareCapture,appendCapture,applyBulkProperties} from '../core/professional-workflow.ts';
 export function BatchCapture({open=true,onExited,onPresented,data,today,defaultList,onClose,onApply,blocked,defaults}){
  const [text,setText]=useState(''),[listId,setListId]=useState(defaultList||'inbox');
  const result=useMemo(()=>{try{return {rows:previewCapture(text,today),error:''}}catch(e){return {rows:[],error:e.message}}},[text,today]);

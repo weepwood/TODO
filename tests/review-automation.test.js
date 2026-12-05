@@ -5,7 +5,7 @@ import {seriesControl,protectHeldRules} from '../src/core/series-control.ts';
 import {seriesOverview} from '../src/core/task-lifecycle.ts';
 import {buildTaskDelta,applyTaskDelta} from '../src/services/task-delta.js';
 import {mergeTasks} from '../src/services/sync-merge.js';
-import {previewRules,applyRules,readRules,writeRules} from '../src/core/workflow-rules.js';
+import {previewRules,applyRules,readRules,writeRules} from '../src/core/workflow-rules.ts';
 import {reviewTrend,previousComparablePeriod,reviewMetricValues} from '../src/core/review-visual.js';
 import {buildReview} from '../src/core/task-review.js';
 import {saveSnapshot,readSnapshots} from '../src/core/archive-review.js';

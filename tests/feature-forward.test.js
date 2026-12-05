@@ -9,7 +9,7 @@ import {startFocusTimer,settleFocus} from '../src/core/focus-engine.js';
 import {savePeriodGoal,readPeriodGoals} from '../src/core/period-goals.js';
 import {reviewInsights,validInsights,insightsMarkdown} from '../src/core/review-insights.js';
 import {normalizeFilter,smartMatches,validSmartLists,readDeadlineSmartLists,DEADLINE_SMART_KEY} from '../src/core/smart-lists.js';
-import {previewRules,newRule} from '../src/core/workflow-rules.js';
+import {previewRules,newRule} from '../src/core/workflow-rules.ts';
 import {normalizeView,normalizeViewFields} from '../src/core/view-preferences.js';
 import {parseCSV,parseMarkdownTasks,inferMapping,previewExchange,makeImportTasks,appendImportedTasks,exportTasks} from '../src/core/task-exchange.js';
 const date='2026-11-26',base=()=>initialState(),task=(title='任务',id='t',day=date)=>newTask(title,'inbox',day,id);

@@ -3,7 +3,7 @@
 // existing editor/history. No direct SQLite workspace mutation from a CLI process.
 import {dayKey,shiftDay,validDate,validTime,completeTask,reopenTask,seriesPatch,matches,moveTaskToList,migrateState} from './domain.js';
 import {prepareExternalTasks,normalizeExternalTasks} from './external-capture.js';
-import {appendCapture} from './professional-workflow.js';
+import {appendCapture} from './professional-workflow.ts';
 import {scheduleSnapshot,scheduleChanges,reminderBefore} from './task-schedule.ts';
 import {blockPatch,expandPlanBlocks,blockMinutes} from './plan-block.ts';
 import {uniqueWallInstant} from './wall-time.ts';

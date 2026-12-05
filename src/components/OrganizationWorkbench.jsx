@@ -2,7 +2,7 @@ import React,{useMemo,useState,useEffect} from 'react';
 import {Modal,Field,ActionButton} from '../ui.jsx';
 import {CheckInput,SearchField} from '../design-system/Controls.jsx';
 import {SmartSelect,SelectOption} from './SmartSelect.jsx';
-import {previewBulkProperties,applyBulkProperties} from '../core/professional-workflow.js';
+import {previewBulkProperties,applyBulkProperties} from '../core/professional-workflow.ts';
 export default function OrganizationWorkbench({data,blocked,onClose,onApply}){
  const [query,setQuery]=useState(''),[source,setSource]=useState('all'),[ids,setIds]=useState([]),[target,setTarget]=useState('inbox'),[group,setGroup]=useState(''),[review,setReview]=useState(null),[receipt,setReceipt]=useState(null),[message,setMessage]=useState(''),[limit,setLimit]=useState(50);
  const listNames=useMemo(()=>new Map(data.lists.map(l=>[l.id,l.name])),[data.lists]),candidates=useMemo(()=>data.tasks.filter(t=>t.status==='pending'&&!t.deletedAt&&(source==='all'||t.listId===source)&&(t.title+' '+(listNames.get(t.listId)||'')).toLowerCase().includes(query.toLowerCase())),[data.tasks,source,query,listNames]);

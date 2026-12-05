@@ -7,7 +7,7 @@ import {todayExecution} from '../src/core/today-execution.js';
 import {makeQueueRun} from '../src/core/focus-queue.js';
 import {startQueueRun,settleFocus,changeFocusTimer,focusTimerKey} from '../src/core/focus-engine.js';
 import {unsafeHistoryPull} from '../src/services/sync-merge.js';
-import {canUndoRun,undoRun} from '../src/core/workflow-rules.js';
+import {canUndoRun,undoRun} from '../src/core/workflow-rules.ts';
 const date='2026-11-26',at=Date.parse(date+'T09:00:00'),iso=new Date(at).toISOString(),task=(id,fields={})=>({...newTask(id,'inbox',date,id),...fields}),base=(tasks=[])=>({...initialState(),tasks});
 test('时间段编辑拒绝锁定及过期快照，锁定固化估计',()=>{
  const old=[{id:'s',date,time:'09:00',minutes:30}],t=task('a',{planSegments:old}),next=[{...old[0],minutes:45}];

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {initialState,newTask,migrateState,completeTask,reopenTask,reconcile} from '../src/core/domain.js';
 import {historyReducer} from '../src/history.js';
-import {recordTaskChanges,validActivity} from '../src/core/task-activity.js';
+import {recordTaskChanges,validActivity} from '../src/core/task-activity.ts';
 import {acyclicTaskLinks} from '../src/core/advanced.ts';
 const today='2026-12-04',at=today+'T12:00:00Z';
 const task=(id,fields={})=>({...newTask(id,'inbox',today,id),...fields});

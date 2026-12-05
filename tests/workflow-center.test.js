@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {initialState,newTask,completeTask,reconcile,migrateState} from '../src/core/domain.js';
 import {seriesControl,seriesDirectory,recoverSeries,unsafeSeriesPull} from '../src/core/series-control.ts';
-import {previewRules,recordRun,undoRun,eventRules,dueScheduledRules} from '../src/core/workflow-rules.js';
+import {previewRules,recordRun,undoRun,eventRules,dueScheduledRules} from '../src/core/workflow-rules.ts';
 import {reviewPeriod,buildReview} from '../src/core/task-review.js';
 import {makeVisual,previousComparablePeriod} from '../src/core/review-visual.js';
 import {automaticSnapshot} from '../src/core/review-schedule.js';
@@ -59,7 +59,7 @@ test('基线暂停保护丢失进入同步冲突；显式恢复或结束兼容',
 });
 
 test('删除定时规则时同步清理已失效回执，避免重新配置后无法读取',async()=>{
- const {readRules,writeRules}=await import('../src/core/workflow-rules.js');
+ const {readRules,writeRules}=await import('../src/core/workflow-rules.ts');
  const store=new Map(),storage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)};
  const receipts=Object.fromEntries(Array.from({length:20},(_,i)=>['old-'+i,today]));
  const next=writeRules(storage,{rules:[rule({id:'new'})],auto:true,lastRun:today,receipts});

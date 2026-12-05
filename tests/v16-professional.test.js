@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {initialState,newTask,migrateState} from '../src/core/domain.js';
 import {planBlockSnapshot,changePlanBlock,expandPlanBlocks} from '../src/core/plan-block.ts';
-import {previewCapture,captureBatch,previewBulkProperties,applyBulkProperties,reorderChecklist,workspaceDiff,readNoteDraft,saveNoteDraft} from '../src/core/professional-workflow.js';
+import {previewCapture,captureBatch,previewBulkProperties,applyBulkProperties,reorderChecklist,workspaceDiff,readNoteDraft,saveNoteDraft} from '../src/core/professional-workflow.ts';
 import {parseMarkdownTasks,previewExchange,inferMapping,exportTasks} from '../src/core/task-exchange.js';
 import {templateTask} from '../src/core/task-workflow.ts';
 import {attachNativeLifecycle} from '../src/services/native-store.js';

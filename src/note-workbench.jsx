@@ -1,4 +1,4 @@
-import {readNoteDraft,saveNoteDraft,noteDraftKey} from './core/professional-workflow.js';
+import {readNoteDraft,saveNoteDraft,noteDraftKey} from './core/professional-workflow.ts';
 import React,{useState,useEffect,lazy,Suspense} from 'react';
 import MDEditor from '@uiw/react-md-editor/nohighlight';
 import * as commands from '@uiw/react-md-editor/commands-cn';

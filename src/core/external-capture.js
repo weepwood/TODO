@@ -1,8 +1,8 @@
 import {validDate,validTime,dayKey,migrateState} from './domain.js';
 import {validDeadline} from './deadline.ts';
 import {taskFromCapture} from './task-defaults.ts';
-import {appendCapture} from './professional-workflow.js';
-import {recordTaskChanges} from './task-activity.js';
+import {appendCapture} from './professional-workflow.ts';
+import {recordTaskChanges} from './task-activity.ts';
 import {assertCloudCapacity} from '../services/sync-durability.js';
 
 export const EXTERNAL_LIMIT=50;

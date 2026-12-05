@@ -1,3 +1,4 @@
+import type {WorkflowRun} from './workflow.types.ts';
 import type {TaskRecord} from './task-record.ts';
 import type {FieldDefinition,StatusConfig} from './task-extensions.types.ts';
 
@@ -48,6 +49,7 @@ export interface WorkspaceBase extends TemplateWorkspace {
  focusConfig:FocusConfigBase;
  reminderFollowUps?:ReminderFollowup[];
  importRuns?:ImportReceipt[];
+ workflowRuns?:WorkflowRun[];
 }
 export interface HabitBase extends NamedEntity {days:string[];weeklyGoal?:number}
 export interface FocusSessionBase {
@@ -68,7 +70,7 @@ export interface TimerBase {
  queueRun?:{items:{id:string}[]};
 }
 export interface NoticeBase {id:string;title:string;at?:string;taskId?:string;habitId?:string;reminderAt?:string}
-export interface CalendarEventBase {id:string;title:string;start:string;end?:string}
+export interface CalendarEventBase {id:string;title:string;start:string;end?:string;allDay?:boolean}
 export interface FocusConfigBase {
  focus:number;break:number;longBreak:number;cycles:number;
  autoContinue:boolean;ignoreShortSessions:boolean;smartPlan:boolean;

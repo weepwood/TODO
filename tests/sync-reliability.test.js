@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {initialState,newTask,migrateState,saveState,readState,STORAGE_KEY,BACKUP_KEY} from '../src/core/domain.js';
 import {startFocusTimer,changeFocusTimer,settleFocus,focusTimerKey,focusSessionId} from '../src/core/focus-engine.js';
 import {mergeTasks,mergeFocusSessions,unsafeHistoryPull,loadBaseline,saveBaseline} from '../src/services/sync-merge.js';
-import {recordTaskChanges,mergeActivity,ACTIVITY_LIMIT} from '../src/core/task-activity.js';
+import {recordTaskChanges,mergeActivity,ACTIVITY_LIMIT} from '../src/core/task-activity.ts';
 import {createNativeStore} from '../src/services/native-store.js';
 import {digest} from '../src/services/cloud-core.js';
 const now=Date.UTC(2026,10,26),base=()=>({...initialState(),tasks:[newTask('甲','inbox','','a'),newTask('乙','inbox','','b')]});

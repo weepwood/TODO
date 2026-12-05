@@ -5,7 +5,7 @@ import {SmartSelect,SelectOption} from './SmartSelect.jsx';
 import {TimeControl} from './TimeControl.jsx';
 import {ChevronDown,ChevronRight,Workflow,Clock,Filter,ArrowRight,AlertCircle} from 'lucide-react';
 import {CheckInput,Segmented,SearchField} from '../design-system/Controls.jsx';
-import {newRule,validRule,previewRules,canUndoRun,ruleConflicts} from '../core/workflow-rules.js';
+import {newRule,validRule,previewRules,canUndoRun,ruleConflicts} from '../core/workflow-rules.ts';
 export function WorkflowRules({state,data,today,localOnly,onSave,onRun,onUndo,onClose,blocked,error,page=false,onDirtyChange}){
  const [draft,setDraft]=useState(state.rules),[auto,setAuto]=useState(state.auto),[message,setMessage]=useState(''),[snapshot,setSnapshot]=useState(state.snapshot||'none'),[snapshotAt,setSnapshotAt]=useState(state.snapshotAt||'21:00');
  const [tab,setTab]=useState('rules');

@@ -5,7 +5,7 @@ import {initialState,newTask} from '../src/core/domain.js';
 import {defaultWeek,saveWeek,readWeek,previewWeekReflow,applyWeekReflow,elapsedBudget} from '../src/core/weekly-planner.js';
 import {previewSeriesBatch,applySeriesBatch} from '../src/core/series-control.ts';
 import {saveMode,exportModes,previewModeImport,applyModeImport,readModes} from '../src/core/workspace-modes.js';
-import {saveNoteDraft,noteDraftKey} from '../src/core/professional-workflow.js';
+import {saveNoteDraft,noteDraftKey} from '../src/core/professional-workflow.ts';
 import {listDrafts,removeDraft} from '../src/core/draft-directory.js';
 import {scopedStorage} from '../src/services/cloud-core.js';
 import {backupTaskChanges} from '../src/core/backup-selection.ts';

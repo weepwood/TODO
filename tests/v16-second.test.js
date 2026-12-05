@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {initialState,newTask} from '../src/core/domain.js';
 import {projectedCapacity,previewReflow,applyReflow,readWorkHours,saveWorkHours} from '../src/core/planner-interaction.js';
-import {prepareCapture,appendCapture,previewCapture,previewBulkProperties,applyBulkProperties} from '../src/core/professional-workflow.js';
+import {prepareCapture,appendCapture,previewCapture,previewBulkProperties,applyBulkProperties} from '../src/core/professional-workflow.ts';
 import {templateTask} from '../src/core/task-workflow.ts';
 import {parseMarkdownTasks,previewExchange,inferMapping,makeImportTasks,exportTasks,appendImportedTasks,canUndoImport,prepareImportReceipt,verifyImportUndo} from '../src/core/task-exchange.js';
 import {saveMode,readModes,deleteMode} from '../src/core/workspace-modes.js';

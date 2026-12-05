@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {initialState,newTask,STORAGE_KEY} from '../src/domain.js';
 import {historyReducer} from '../src/history.js';
-import {createWorkspaceEditor,createWorkspacePersister} from '../src/components/useWorkspaceMutations.js';
+import {createWorkspaceEditor,createWorkspacePersister} from '../src/components/useWorkspaceMutations.ts';
 test('隔离编辑回调保持活动语义及30步撤销窗口',()=>{
  const task=newTask('初始','inbox','','closure-task');
  let state={data:{...initialState(),tasks:[task]},past:[],future:[]};

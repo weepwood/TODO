@@ -42,7 +42,7 @@ export function useDirectCapture({uid,storage,data,blocked,edit,onSaved}){
    if(present===ids.length){attempt=req;return}
    if(present){await invoke('native_direct_cancel_pending',{scope,id:req.id});return}
    const {prepareExternalTasks}=await import('../../core/external-capture.js');
-   const {appendCapture}=await import('../../core/professional-workflow.js');
+   const {appendCapture}=await import('../../core/professional-workflow.ts');
    if(disposed||latest.current.blocked||nativeTransitionActive())return;
    const make=d=>appendCapture(d,prepareExternalTasks(d,{id:req.id,tasks:JSON.parse(req.text)},new Date(req.created_at*1000)));
    try{if(make(latest.current.data)===latest.current.data)throw Error('invalid batch')}catch{await invoke('native_direct_cancel_pending',{scope,id:req.id});return}
@@ -79,7 +79,7 @@ export function useCliOperations({uid,storage,data,blocked,apply,editor,onSaved,
     let next=expected,result,userConfirmation=null;
     try{
      const {prepareCliOperation}=await import('../../core/cli-operations.js');
-     const {applyWorkspaceEdit}=await import('../../components/useWorkspaceMutations.js');
+     const {applyWorkspaceEdit}=await import('../../components/useWorkspaceMutations.ts');
      const {operationGroup,...request}=JSON.parse(req.text);
      if(request.op.startsWith('focus-')&&now.getTime()-req.created_at*1000>30000)throw Error('专注指令已过期，请打开应用后重新提交');
      const {HISTORY_OPS,readConsistentHistory}=await import('../../core/operation-history.js');

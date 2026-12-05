@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {initialState,newTask,migrateState,completeTask,reopenTask,moveTaskToList} from '../src/core/domain.js';
 import {validStatusConfig,effectiveStatus,statusOptions,statusSnapshot,changeTaskStatus,saveStatusConfig,reconcileCustomStatuses} from '../src/core/task-status.ts';
 import {assertCloudCapacity} from '../src/services/sync-durability.js';
-import {previewRules} from '../src/core/workflow-rules.js';
+import {previewRules} from '../src/core/workflow-rules.ts';
 const config={rows:[{id:'custom:analysis',name:'需求分析',stage:'todo',color:'#778396'},{id:'custom:review',name:'待审查',stage:'doing',color:'#6784da'}],defaultId:'custom:analysis'};
 const base=()=>{const s=initialState();s.tasks=[newTask('任务','work','2027-01-01','t')];return s};
 const list=s=>s.lists.find(l=>l.id==='work');

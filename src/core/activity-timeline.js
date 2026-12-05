@@ -1,6 +1,6 @@
 import {dayKey,validDate} from './domain.js';
 import {taskActivity} from './productivity.js';
-import {displayActivity} from './task-activity.js';
+import {displayActivity} from './task-activity.ts';
 
 const kinds={'创建任务':'created','完成任务':'completed','移入回收站':'deleted','由上一重复实例生成':'generated'};
 export function activityTimeline(task){

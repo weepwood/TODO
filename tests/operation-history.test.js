@@ -76,7 +76,7 @@ test('invalid selections and later trash lifecycle cannot silently restore earli
 });
 
 test('operation group creation followed by selected field edits can be withdrawn without erasing activity',async()=>{
- const {recordTaskChanges}=await import('../src/core/task-activity.js');
+ const {recordTaskChanges}=await import('../src/core/task-activity.ts');
  const initial=state([]),created=recordTaskChanges(initial,state([task('a')]),{id:'create-request',at:now.toISOString(),source:'device',session:'qa'});
  const edited=recordTaskChanges(created,{...created,tasks:[{...created.tasks[0],priority:3}]},{id:'edit-request',at:now.toISOString(),source:'device',session:'qa'});
  const j=journal(entry(2,[row('a',{priority:field(0,3)})],'cli',{requestId:'edit-request'}),entry(1,[{id:'a',created:true,afterHash:await digest(created.tasks[0])}],'cli',{requestId:'create-request'}));
@@ -105,7 +105,7 @@ test('linked creations can be trashed together, but an excluded or changed depen
 });
 test('compensation merges independent remote fields and preserves real focus history; same-field conflict stays explicit',async()=>{
  const {mergeTasks}=await import('../src/services/sync-merge.js');
- const {recordTaskChanges}=await import('../src/core/task-activity.js');
+ const {recordTaskChanges}=await import('../src/core/task-activity.ts');
  const base=state([task('a',{priority:3}),task('b')]);
  const prior=journal(entry(1,[row('a',{priority:field(0,3)})]));
  const p=await buildHistoryPreview(base,{op:'history-preview',version:1},prior,now);

@@ -10,7 +10,7 @@ import {startQueueRun,settleFocus,changeFocusTimer,focusTimerKey} from '../src/c
 import {habitWeek,habitPlanned} from '../src/core/habit-plan.js';
 import {periodComparison} from '../src/core/period-goals.js';
 import {saveLayoutPreset,normalizeLayoutPresets} from '../src/core/view-preferences.js';
-import {previewRules,ruleConflicts,newRule} from '../src/core/workflow-rules.js';
+import {previewRules,ruleConflicts,newRule} from '../src/core/workflow-rules.ts';
 import {parseMarkdownTasks,parseCSV,inferMapping,exportTasks,previewExchange,makeImportTasks,appendImportedTasks,canUndoImport,undoImport} from '../src/core/task-exchange.js';
 import {historyReducer} from '../src/history.js';
 import {unsafeHistoryPull} from '../src/services/sync-merge.js';

@@ -4,7 +4,7 @@ import {initialState,newTask} from '../src/core/domain.js';
 import {prepareCliOperation as run} from '../src/core/cli-operations.js';
 import {finalizeManagement} from '../src/core/cli-management.js';
 import {digest} from '../src/services/cloud-core.js';
-import {applyWorkspaceEdit} from '../src/components/useWorkspaceMutations.js';
+import {applyWorkspaceEdit} from '../src/components/useWorkspaceMutations.ts';
 import {taskConflicts} from '../src/core/advanced.ts';
 const date='2026-11-27',now=new Date(date+'T08:00:00'),id='00000000-0000-4000-8000-000000000301',id2='00000000-0000-4000-8000-000000000302';
 const mk=(id,fields={})=>({...newTask(id,'inbox','',id),createdAt:'2026-10-01T00:00:00Z',...fields});
