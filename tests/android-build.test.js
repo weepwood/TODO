@@ -10,7 +10,12 @@ test('Android ARM64 APK 构建命令不重复传递单值参数',()=>{
  const args=(script+' '+call[1].split('--config')[0]).split(/\s+/);
  for(const flag of ['--apk','--target','--ci','--debug'])assert.equal(args.filter(a=>a===flag).length,1,flag);
  assert.equal(args[args.indexOf('--target')+1],'aarch64');
- assert.match(read('ANDROID.md'),/npm run android:build -- --debug`/);
+ const release=read('.github/workflows/signed-release.yml').match(/^\s*- run: npm run android:build -- (.+)$/m);
+ assert.ok(release,'missing signed Android build invocation');
+ const signed=(script+' '+release[1]).split(/\s+/);
+ for(const flag of ['--apk','--target','--ci'])assert.equal(signed.filter(a=>a===flag).length,1,flag);
+ assert.equal(signed[signed.indexOf('--target')+1],'aarch64');
+ assert.ok(!signed.includes('--debug'));
 });
 
 test('Tauri 生成的 Gradle Rust 构建任务可使用通用 npm CLI 入口',()=>{

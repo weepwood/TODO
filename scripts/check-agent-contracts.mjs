@@ -1,5 +1,5 @@
 import {parse} from '@babel/parser';
-import {readFileSync,readdirSync,realpathSync} from 'node:fs';
+import {readFileSync,readdirSync} from 'node:fs';
 import {dirname,resolve,relative,sep} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
