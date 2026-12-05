@@ -333,3 +333,58 @@ test('large multi-entity outbox records contain bounded references and retain fu
   assert.equal((await repo.find(tasks[0].id)).status,'pending');
  }finally{store.destroy()}
 });
+
+test('task workspace and detail query one revision, pagination is bound to query and lifecycle',()=>use(async(repo)=>{
+ const page=await repo.taskWorkspace(null,1);
+ assert.equal(page.selectedList.id,list.id);assert.equal(page.page.rows[0].id,task.id);assert.equal(page.pendingCount,0);
+ const detail=await repo.taskDetail(task.id);
+ assert.equal(detail.viewVersion,page.viewVersion);assert.equal(detail.list.id,list.id);
+ await repo.execute(op(3),{type:'task.create',id:id(3),listId:list.id,title:'second',notes:'',priority:0},at);
+ const p=await repo.taskWorkspace(null,1);
+ await assert.rejects(repo.taskPage({kind:'trash'},1,p.page.next),/invalid page token/);
+ await repo.execute(op(4),{type:'task.delete',id:task.id,baseRevision:'1'},at);
+ const trash=await repo.taskWorkspace({kind:'trash'},1);
+ assert.equal(trash.page.rows[0].id,task.id);assert.equal(trash.pendingCount,2);
+ assert.equal((await repo.taskDetail(task.id)).task.status,'deleted');
+}));
+test('application disposal fences stale callbacks and waits for in-flight durable actions',()=>use(async(repo,store)=>{
+ const transport={bootstrap(){throw Error('unexpected')},push(){throw Error('offline')},pull(){throw Error('offline')},ack(){throw Error('offline')}};
+ const app=await openV3Application(store,scope,transport,()=>at);
+ let called=0;app.subscribe(()=>called++);
+ const pending=app.execute({type:'task.edit',id:task.id,baseRevision:'1',patch:{title:'last edit'}},op(1));
+ const closed=app.dispose();await assert.rejects(app.execute({type:'task.delete',id:task.id,baseRevision:'2'},op(2)),/closed/);
+ await Promise.all([pending,closed]);assert.equal(called,0);assert.equal((await repo.find(task.id)).title,'last edit');assert.equal((await repo.status()).pending.length,1);
+ await assert.rejects(app.taskDetail(task.id),/closed/);
+}));
+test('V3 UI intents preserve unrelated relationships and time semantics',async()=>{
+ const {editTask,moveTask,scheduleTask,taskTiming,taskFields}=await import('../../src/features/tasks/v3/task-intents.ts');
+ const row={...task,tagIds:[id(3)],dependsOn:[id(4)],parentId:id(5),sectionId:id(6),start:{kind:'zoned',dateTime:'2026-12-05T09:00',timeZone:'Asia/Tokyo',timestamp:'2026-12-05T00:00:00.000Z'}};
+ assert.equal(editTask(row,taskFields(row)),null);
+ assert.deepEqual(editTask(row,{...taskFields(row),notes:'changed'}).patch,{notes:'changed'});
+ const move=moveTask(row,id(7));assert.deepEqual(move.tagIds,row.tagIds);assert.deepEqual(move.dependsOn,row.dependsOn);assert.equal(move.parentId,row.parentId);assert.equal(move.sectionId,null);
+ assert.deepEqual(scheduleTask(row,{...taskTiming(row),durationMinutes:45}).start,row.start);
+});
+test('workspace summary reads only the queue head and preserves count atomically across failure and recovery',async()=>{
+ const store=sqliteFixture();const scans=[];
+ try{
+  const instrument={transact:(s,m,fn)=>store.transact(s,m,tx=>fn({...tx,scan:(prefix,limit,after)=>{scans.push([prefix,limit]);return tx.scan(prefix,limit,after)}}))};
+  const repo=createV3Repository(instrument,scope);await repo.bootstrap(initial);
+  for(let n=10;n<40;n++)await repo.execute(op(n),{type:'task.create',id:id(n),listId:list.id,title:'queued '+n,notes:'',priority:0},at);
+  scans.length=0;
+  assert.equal((await repo.taskWorkspace(null,2)).pendingCount,30);
+  assert.deepEqual(scans.filter(([p])=>p==='outbox:'),[['outbox:',1]]);
+  scans.length=0;assert.equal((await repo.syncState()).pendingCount,30);assert.deepEqual(scans,[['outbox:',1]]);
+  const first=await repo.nextPush(),row=await repo.find(id(10));await repo.receiveReceipt(ack(first,'1','1'));
+  store.failNext();await assert.rejects(repo.receiveCommit({workspaceId:w,from:'0',to:'1',changes:[row]}),/injected/);
+  assert.equal((await repo.taskWorkspace(null,2)).pendingCount,30);
+  await repo.receiveCommit({workspaceId:w,from:'0',to:'1',changes:[row]});
+  assert.equal((await repo.taskWorkspace(null,2)).pendingCount,29);
+  store.close();store.reopen();assert.equal((await repo.status()).pending.length,29);
+  const second=await repo.nextPush();await repo.receiveReceipt({...ack(second,'1','1'),status:'conflict',entityRevision:null,reason:'revision-conflict'});
+  await repo.discardRejected();assert.equal((await repo.taskWorkspace(null,2)).pendingCount,0);
+  // Corruption is detected, not repaired by dropping pending work.
+  await store.transact(canonical([w,d,'1']),'readwrite',async tx=>{const m=JSON.parse(await tx.get('meta'));await tx.put('meta',JSON.stringify({...m,pendingCount:1}))});
+  await assert.rejects(repo.taskWorkspace(null,2),/outbox count mismatch/);
+  await assert.rejects(repo.isInitialized(),/outbox count mismatch/);
+ }finally{store.destroy()}
+});

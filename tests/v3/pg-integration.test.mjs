@@ -479,6 +479,124 @@ test('real PostgreSQL, HTTP transport and five persistent SQLite devices converg
   try{const pageRepo=createV3Repository(pageStore,pageIdentity);await pageRepo.bootstrap(image);assert.equal((await pageRepo.list()).length,104)}finally{pageStore.destroy()}
   console.log('V3_PAGED_BOOTSTRAP_OK pages='+pages+' restarts='+restarts+' rows='+image.rows.length);
   }
+  // Actual React task UI, real HTTP/Postgres authority and persistent browser
+  // records. Separate fixture workspaces; never touch the V2 application data.
+  const uiBundle=await build({entryPoints:[fileURLToPath(new URL('./ui-entry.tsx',import.meta.url))],bundle:true,write:false,outdir:'ui-fixture',format:'iife',globalName:'TodoV3UI',platform:'browser',target:'es2022',jsx:'automatic',define:{'process.env.NODE_ENV':'"production"'},loader:{'.svg':'dataurl'}});
+  const uiJs=uiBundle.outputFiles.find(f=>f.path.endsWith('.js')).text,uiCss=uiBundle.outputFiles.find(f=>f.path.endsWith('.css')).text;
+  for(const [n,engine] of [[90,chromium],[91,webkit]]){
+   const uiSpace='10000000-0000-4000-8000-'+String(n).padStart(12,'0');
+   const register=async deviceId=>handshakeV3(url,{protocolVersion:1,workspaceId:uiSpace,deviceId,createWorkspace:true},async()=>'one');
+   await register(dev(n));await register(dev(n+10));
+   const uiScope=ident(n,uiSpace),remoteScope=ident(n+10,uiSpace);
+   const remote=createV3Transport(url,remoteScope,async()=>'one');
+   const browser=await engine.launch({headless:true});
+   try{
+    const context=await browser.newContext({serviceWorkers:'block',viewport:{width:1280,height:800}});let offline=false;
+    await context.route('**/*',route=>{const u=new URL(route.request().url());return u.origin!==url.origin||offline&&u.pathname.startsWith('/v3/sync/')?route.abort():route.continue()});
+    const page=await context.newPage();page.setDefaultTimeout(10000);
+    const init=async p=>{
+     await p.goto(url.origin+'/');
+     await p.evaluate(()=>{const node=document.createElement('div');node.id='root';document.body.append(node)});
+     await p.addStyleTag({content:uiCss});await p.addScriptTag({content:uiJs});
+    };
+    const mount=p=>p.evaluate(async ({owner,scope})=>{window.ui=await TodoV3UI.mount(owner,scope,'one')},{owner:user(1),scope:uiScope});
+    await init(page);await mount(page);
+    await page.getByRole('button',{name:'Inbox',exact:true}).waitFor();
+    // A second real tab cannot open the same account/device workspace.
+    const second=await context.newPage();await init(second);
+    await assert.rejects(mount(second),/already open/);await second.close();
+    offline=true;
+    await page.getByLabel('新清单名称').fill('UI Project');await page.getByRole('button',{name:'创建清单',exact:true}).click();
+    await page.getByRole('heading',{name:'UI Project',exact:true}).waitFor();
+    await page.getByLabel('新任务名称').fill('Offline original');await page.getByRole('button',{name:'创建任务',exact:true}).click();
+    await page.getByLabel('任务标题').waitFor();await page.getByLabel('任务标题').fill('Offline edited');await page.getByLabel('备注',{exact:true}).fill('Persistent notes');
+    await page.getByLabel('优先级',{exact:true}).selectOption('2');
+    await page.getByRole('button',{name:'保存任务',exact:true}).click();
+    await page.getByRole('button',{name:'Offline edited',exact:true}).waitFor();
+    await page.getByLabel('开始类型').selectOption('date');await page.getByLabel('开始',{exact:true}).fill('2026-12-06');
+    await page.getByRole('button',{name:'保存计划',exact:true}).click();
+    await page.getByLabel('积分',{exact:true}).fill('20');await page.getByRole('button',{name:'保存积分',exact:true}).click();
+    await page.getByLabel('新检查项').fill('Review');await page.getByRole('button',{name:'添加',exact:true}).click();
+    await page.getByLabel('检查项 Review').click();
+    await page.waitForFunction(()=>document.querySelector('input[aria-label="检查项 Review"]')?.checked===true);
+    await page.waitForFunction(()=>document.querySelector('footer')?.textContent.includes('待同步 7 项'));
+    const localId=await page.evaluate(async()=>{const app=window.ui.app;const lists=await app.listCatalog('list');const l=lists.find(l=>l.name==='UI Project');return (await app.listActiveTasks(l.id))[0].id});
+    await page.getByRole('button',{name:'同步',exact:true}).click();
+    await page.getByRole('alert').filter({hasText:'sync network failure'}).waitFor();
+    await page.evaluate(()=>window.ui.close());await init(page);await mount(page);
+    await page.getByRole('button',{name:'UI Project',exact:true}).click();await page.locator('.task-body').filter({hasText:'Offline edited'}).click();
+    assert.equal(await page.getByLabel('备注',{exact:true}).inputValue(),'Persistent notes');
+    assert.equal(await page.getByLabel('开始',{exact:true}).inputValue(),'2026-12-06');
+    assert.equal(await page.getByLabel('积分',{exact:true}).inputValue(),'20');assert.ok(await page.getByLabel('检查项 Review').isChecked());
+    offline=false;
+    await page.getByRole('button',{name:'同步',exact:true}).click();
+    await page.waitForFunction(()=>document.querySelector('footer')?.textContent.includes('待同步 0 项')&&!document.querySelector('footer')?.textContent.includes('正在处理'));
+    let authority=(await remote.bootstrap()).rows.find(r=>r.id===localId);
+    assert.equal(authority.title,'Offline edited');assert.equal(authority.notes,'Persistent notes');assert.equal(authority.points,20);
+    // Keep unsaved editor content while applying a remote commit.
+    await page.getByLabel('任务标题').fill('Unsaved draft');
+    assert.equal((await remote.push({protocolVersion:1,...remoteScope,operationId:op(n*100),predecessor:null,command:{type:'task.edit',id:localId,baseRevision:authority.revision,patch:{title:'Remote title'}}})).status,'accepted');
+    await page.getByRole('button',{name:'同步',exact:true}).click();
+    await page.getByRole('alert').filter({hasText:'任务已更新'}).waitFor();
+    assert.equal(await page.getByLabel('任务标题').inputValue(),'Unsaved draft');
+    assert.ok(await page.getByRole('button',{name:'保存任务',exact:true}).isDisabled());
+    page.once('dialog',d=>d.dismiss());await page.getByRole('button',{name:'关闭详情',exact:true}).click();assert.equal(await page.getByLabel('任务标题').inputValue(),'Unsaved draft');
+    page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'载入新版本',exact:true}).click();
+    assert.equal(await page.getByLabel('任务标题').inputValue(),'Remote title');
+    // Competing confirmed remote edit versus queued same-field local edit.
+    authority=(await remote.bootstrap()).rows.find(r=>r.id===localId);
+    await page.getByLabel('任务标题').fill('Conflict draft');await page.getByRole('button',{name:'保存任务',exact:true}).click();
+    await page.locator('.task-body').filter({hasText:'Conflict draft'}).waitFor();
+    assert.equal((await remote.push({protocolVersion:1,...remoteScope,operationId:op(n*100+1),predecessor:null,command:{type:'task.edit',id:localId,baseRevision:authority.revision,patch:{title:'Authority winner'}}})).status,'accepted');
+    await page.getByRole('button',{name:'同步',exact:true}).click();
+    await page.getByRole('alert').filter({hasText:'同步冲突'}).waitFor();
+    page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'保留冲突并恢复权威数据',exact:true}).click();
+    await page.getByRole('region',{name:'冲突记录'}).waitFor();
+    await page.locator('.task-body').filter({hasText:'Authority winner'}).waitFor();
+    await page.waitForFunction(()=>document.querySelector('input[aria-label="任务标题"]')?.value==='Authority winner');
+    // Movement preserves task identity and points. Move out and back using
+    // real UI commands before the lifecycle test.
+    const lists=await page.evaluate(()=>window.ui.app.listCatalog('list'));
+    const inbox=lists.find(l=>l.name==='Inbox'),project=lists.find(l=>l.name==='UI Project');
+    await page.getByLabel('移动任务').selectOption(inbox.id);
+    await page.waitForFunction(id=>document.querySelector('select[aria-label="移动任务"]')?.value===id,inbox.id);
+    await page.getByRole('button',{name:'Inbox',exact:true}).click();
+    await page.locator('.task-body').filter({hasText:'Authority winner'}).waitFor();
+    await page.getByLabel('移动任务').selectOption(project.id);
+    await page.getByRole('button',{name:'UI Project',exact:true}).click();
+    await page.locator('.task-body').filter({hasText:'Authority winner'}).waitFor();
+    await page.getByRole('button',{name:'关闭详情',exact:true}).click();
+    await page.getByRole('button',{name:'完成 Authority winner',exact:true}).click();
+    await page.getByRole('button',{name:'取消完成 Authority winner',exact:true}).waitFor();
+    await page.getByRole('button',{name:'移入回收站 Authority winner',exact:true}).click();
+    await page.getByRole('button',{name:'回收站',exact:true}).click();
+    await page.getByRole('button',{name:'恢复',exact:true}).click();
+    await page.getByRole('heading',{name:'回收站为空',exact:true}).waitFor();
+    await page.getByRole('button',{name:'同步',exact:true}).click();
+    await page.waitForFunction(()=>document.querySelector('footer')?.textContent.includes('待同步 0 项')&&!document.querySelector('footer')?.textContent.includes('正在处理'));
+    authority=(await remote.bootstrap()).rows.find(r=>r.id===localId);assert.equal(authority.title,'Authority winner');assert.equal(authority.status,'completed');
+    assert.equal(await page.evaluate(()=>window.ui.app.pointsBalance()),20);
+    await page.getByRole('button',{name:'UI Project',exact:true}).click();
+    await page.locator('.task-body').filter({hasText:'Authority winner'}).click();
+    await page.getByLabel('备注',{exact:true}).fill('Temporary note');await page.getByRole('button',{name:'保存任务',exact:true}).click();
+    await page.getByRole('button',{name:'同步',exact:true}).click();
+    await page.waitForFunction(()=>document.querySelector('footer')?.textContent.includes('待同步 0 项')&&!document.querySelector('footer')?.textContent.includes('正在处理'));
+    await page.getByRole('button',{name:'操作历史',exact:true}).click();
+    // Pick the terminal confirmed edit with the intended sequence, not a
+    // visually ordered earlier edit that can no longer be undone.
+    await page.getByRole('region',{name:'操作历史'}).getByRole('button',{name:'撤销编辑',exact:true}).last().click();
+    await page.waitForFunction(()=>document.querySelector('textarea[aria-label="备注"]')?.value==='Persistent notes');
+    await page.getByRole('button',{name:'同步',exact:true}).click();
+    await page.waitForFunction(()=>document.querySelector('footer')?.textContent.includes('待同步 0 项')&&!document.querySelector('footer')?.textContent.includes('正在处理'));
+    assert.equal((await remote.bootstrap()).rows.find(r=>r.id===localId).notes,'Persistent notes');
+
+    // Once the first application closes, another tab can acquire its lease.
+    await page.evaluate(()=>window.ui.close());const replacement=await context.newPage();await init(replacement);await mount(replacement);
+    await replacement.getByRole('button',{name:'UI Project',exact:true}).waitFor();
+    await replacement.evaluate(()=>window.ui.close());await context.close();
+    console.log('V3_REACT_UI_OK '+engine.name()+' offline-reload-draft-conflict-lease');
+   }finally{await browser.close()}
+  }
   const bundle=(await build({entryPoints:[fileURLToPath(new URL('./browser-entry.ts',import.meta.url))],bundle:true,write:false,format:'iife',globalName:'TodoV3',platform:'browser',target:'es2022'})).outputFiles[0].text;
   for(const [n,engine] of [[8,chromium],[9,webkit]]){
    const browser=await engine.launch({headless:true});browsers.push({browser});

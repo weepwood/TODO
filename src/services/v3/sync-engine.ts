@@ -22,13 +22,13 @@ export function createSyncEngine(repo:Repo,transport:Transport,policy:{sleep?:(m
  let running:Promise<void>|null=null;
  const run=async()=>{
   for(let step=0;step<1000;step++){
-   const state=await repo.status();
-   const op=await repo.nextPush();
+   const state=await repo.syncState();
+   const first=state.first,op=first&&!first.receipt&&!first.blocked?first.operation:null;
    if(op){await repo.receiveReceipt(await retry(()=>transport.push(op)));continue}
    const page=await retry(()=>transport.pull(state.cursor,50));
    if(page.status==='reset-required'){const b=await retry(()=>transport.bootstrap());if(BigInt(counter(b.cursor,'cursor'))<BigInt(page.head))throw Error('stale recovery bootstrap');await repo.bootstrap(b);continue}
    if(page.commits.length===0){
-    if(page.head!==state.cursor||state.pending[0]?.receipt?.status==='accepted')throw Error('missing committed changes');
+    if(page.head!==state.cursor||state.first?.receipt?.status==='accepted')throw Error('missing committed changes');
     await retry(()=>transport.ack(state.cursor));return;
    }
    for(const frame of page.commits){

@@ -1,10 +1,10 @@
 import {canonical,counter,exact,nextCounter,uuid,validateCommand,validateCommit,validateOperation,validateRow,instant} from '../../core/v3/contracts.ts';
-import type {Bootstrap,Command,Commit,Cursor,DeviceId,EntityId,EntityRow,Operation,OperationId,Receipt,WorkspaceId,TaskFields} from '../../core/v3/contracts.ts';
+import type {Bootstrap,Command,Commit,Cursor,DeviceId,EntityId,EntityRow,Operation,OperationId,Receipt,WorkspaceId,TaskFields,TaskRow,ListRow,ChecklistRow} from '../../core/v3/contracts.ts';
 import {businessKey,requestedBusinessKey,walletContribution} from '../../core/v3/life-domain.ts';
 import {decide,relationshipError,commandTargets,multiEntityCommand} from '../../core/v3/task-domain.ts';
 import type {RecordStore,RecordTransaction} from './record-store.ts';
-type Meta={format:2;cursor:Cursor;sequence:Cursor;viewVersion:Cursor};
-export type TaskPageToken={viewVersion:Cursor;anchor:EntityId};
+type Meta={format:3;cursor:Cursor;sequence:Cursor;viewVersion:Cursor;pendingCount:number};
+export type TaskPageToken={viewVersion:Cursor;anchor:EntityId;query:TaskPageQuery};
 export type TaskPageQuery={kind:'list';listId:EntityId}|{kind:'trash'};
 type Prediction=Pick<EntityRow,'id'|'kind'|'revision'>;
 type Pending={operation:Operation;at:string;receipt:Receipt|null;blocked:string|null;predicted:Prediction[];beforeEdit:Partial<TaskFields>|null};
@@ -63,7 +63,7 @@ async function removeView(t:RecordTransaction,id:EntityId){
  await t.remove(key('view:',id));
 }
 const meta=async(t:RecordTransaction):Promise<Meta>=>{
- const m=await get<Meta>(t,'meta');if(!m)throw Error('bootstrap required');if(!exact(m,['format','cursor','sequence','viewVersion'])||m.format!==2)throw Error('unsupported V3 local format; preserve existing records');counter(m.cursor,'cursor');counter(m.sequence,'cursor');counter(m.viewVersion,'cursor');return m;
+ const m=await get<Meta>(t,'meta');if(!m)throw Error('bootstrap required');if(!exact(m,['format','cursor','sequence','viewVersion','pendingCount'])||m.format!==3)throw Error('unsupported V3 local format; preserve existing records');counter(m.cursor,'cursor');counter(m.sequence,'cursor');counter(m.viewVersion,'cursor');if(!Number.isSafeInteger(m.pendingCount)||m.pendingCount<0||BigInt(m.pendingCount)>BigInt(m.sequence))throw Error('invalid outbox count');return m;
 };
 const entries=async<T>(t:RecordTransaction,prefix:string)=> (await t.scan(prefix)).map(([k,v])=>[k,JSON.parse(v) as T] as const);
 function checkReceipt(r:unknown,op:Operation):asserts r is Receipt{
@@ -82,9 +82,7 @@ function validateBeforeEdit(operation:Operation,value:unknown):asserts value is 
  validateCommand({type:'task.edit',id:c.id,baseRevision:c.baseRevision,patch:value});
  if(!exact(value,Object.keys(value as Record<string,unknown>))||Object.keys(value as Record<string,unknown>).some(k=>!Object.hasOwn(c.patch,k)||(value as Record<string,unknown>)[k]===c.patch[k as keyof TaskFields]))throw Error('invalid edit history');
 }
-async function checkedPending(t:RecordTransaction,identity:Identity){
- const pending=await entries<Pending>(t,'outbox:');
- for(const [k,p] of pending){
+function checkPending(k:string,p:Pending,identity:Identity){
   if(!/^outbox:[0-9]{19}$/.test(k)||!exact(p,['operation','at','receipt','blocked','predicted','beforeEdit'])||!instant(p.at)||!Array.isArray(p.predicted)||p.blocked!==null&&typeof p.blocked!=='string')throw Error('invalid outbox record');
   validateOperation(p.operation);validateBeforeEdit(p.operation,p.beforeEdit);
   if(p.operation.workspaceId!==identity.workspaceId||p.operation.deviceId!==identity.deviceId||p.operation.generation!==identity.generation)throw Error('outbox scope mismatch');
@@ -96,8 +94,18 @@ async function checkedPending(t:RecordTransaction,identity:Identity){
    uuid(row.id,'entity');counter(row.revision,'revision');
    if(!targets.has(row.id)||seen.has(row.id))throw Error('invalid prediction target');seen.add(row.id);
   }
- }
+}
+async function checkedPending(t:RecordTransaction,identity:Identity,m:Meta){
+ const pending=await entries<Pending>(t,'outbox:');
+ if(pending.length!==m.pendingCount)throw Error('outbox count mismatch');
+ for(const [k,p] of pending)checkPending(k,p,identity);
  return pending;
+}
+async function firstPending(t:RecordTransaction,identity:Identity,m:Meta){
+ const pair=(await t.scan('outbox:',1))[0];
+ if(!pair){if(m.pendingCount!==0)throw Error('outbox count mismatch');return null}
+ if(m.pendingCount===0)throw Error('outbox count mismatch');
+ const [k,raw]=pair,p=JSON.parse(raw) as Pending;checkPending(k,p,identity);return p;
 }
 const predictionKey=(operationId:OperationId,id:EntityId)=>'prediction:'+operationId+':'+id;
 async function readPrediction(t:RecordTransaction,p:Pending,r:Prediction):Promise<EntityRow>{
@@ -148,7 +156,7 @@ async function commandContext(t:RecordTransaction,c:Command,space:WorkspaceId){
  return {found,business,listMembers,balance:c.type==='reward.redeem'?await wallet(t):0};
 }
 async function rebuild(t:RecordTransaction,identity:Identity,m:Meta,changed:EntityId[]=[]){
- const pending=await checkedPending(t,identity);
+ const pending=await checkedPending(t,identity,m);
  // Only the affected entities are reconstructed, not the entire workspace.
  const affected=new Set<EntityId>(changed);
  for(const [,p] of pending)for(const row of p.predicted)affected.add(row.id);
@@ -166,7 +174,7 @@ async function rebuild(t:RecordTransaction,identity:Identity,m:Meta,changed:Enti
    }
    for(const r of p.predicted){await readPrediction(t,p,r);await t.remove(predictionKey(o.operationId,r.id))}
    const tail=await get<Tail>(t,key('tail:',c.id));if(tail?.operationId===o.operationId)await t.remove(key('tail:',c.id));
-   await t.remove(k);await put(t,key('finished:',o.operationId),p.receipt);await put(t,'history:'+k.slice(7),{operation:o,at:p.at,receipt:p.receipt,outcome:'confirmed',reason:null,beforeEdit:p.beforeEdit} satisfies History);continue;
+   await t.remove(k);m.pendingCount--;await put(t,key('finished:',o.operationId),p.receipt);await put(t,'history:'+k.slice(7),{operation:o,at:p.at,receipt:p.receipt,outcome:'confirmed',reason:null,beforeEdit:p.beforeEdit} satisfies History);continue;
   }
   if(p.receipt&&p.receipt.status!=='accepted'||p.blocked!==null||commandTargets(c).some(id=>blocked.has(id))||c.type==='task.create'&&blocked.has(c.listId)){
    p.blocked=p.blocked??p.receipt?.reason??'predecessor-conflict';for(const id of commandTargets(c))blocked.add(id);await put(t,k,p);continue;
@@ -219,7 +227,7 @@ export function createV3Repository(store:RecordStore,identity:Identity){
    for(const prefix of ['view-list:','view-child:','view-kind:','view-checkin:','view-active:','view-trash:','view-business:','confirmed-business:'])for(const [k] of await t.scan(prefix))await t.remove(k);
    await put(t,'wallet:balance',0);
    for(const r of rows.values()){await put(t,key('confirmed:',r.id),r);await updateBusiness(t,'confirmed-business:',undefined,r);await writeView(t,r)}
-   const m:Meta={format:2,cursor,sequence:old?.sequence??counter('0','cursor'),viewVersion:nextCounter(old?.viewVersion??counter('0','cursor'),'cursor')};await rebuild(t,identity,m);await put(t,'meta',m);
+   const m:Meta={format:3,cursor,sequence:old?.sequence??counter('0','cursor'),viewVersion:nextCounter(old?.viewVersion??counter('0','cursor'),'cursor'),pendingCount:old?.pendingCount??0};await rebuild(t,identity,m);await put(t,'meta',m);
   });
  }
  async function execute(operationId:OperationId,command:Command,at:string,source:'application'|'capture'='application'){
@@ -247,7 +255,7 @@ export function createV3Repository(store:RecordStore,identity:Identity){
    const {found,business,balance,listMembers}=await commandContext(t,command,space);
    const d=decide(command,space,id=>found.get(id),at,device,k=>business.get(k),balance,listMembers);
    if(d.status!=='accepted')throw Error(d.reason);
-   m.sequence=nextCounter(m.sequence,'cursor');
+   m.sequence=nextCounter(m.sequence,'cursor');m.pendingCount++;if(!Number.isSafeInteger(m.pendingCount))throw Error('outbox count exhausted');
    const original=found.get(command.id);
    let beforeEdit:Partial<TaskFields>|null=null;
    if(command.type==='task.edit'&&original?.kind==='task'){
@@ -269,16 +277,15 @@ export function createV3Repository(store:RecordStore,identity:Identity){
  }
  async function nextPush(){
   return read(async t=>{
-   await meta(t);const pending=await checkedPending(t,identity);
+   const m=await meta(t),first=await firstPending(t,identity,m);
    // Preserve causal order. A conflict blocks its dependants and subsequent
    // operations until explicitly resolved, rather than silently skipping it.
-   const first=pending[0]?.[1];
    return first&&!first.receipt&&!first.blocked?first.operation:null;
   });
  }
  async function receiveReceipt(receipt:Receipt){
   return write(async t=>{
-   const m=await meta(t),pending=await checkedPending(t,identity);
+   const m=await meta(t),pending=await checkedPending(t,identity,m);
    const pair=pending.find(([,p])=>p.operation.operationId===receipt.operationId);
    if(!pair){const old=await get<Receipt>(t,key('finished:',receipt.operationId));if(old&&canonical(old)===canonical(receipt))return;throw Error('unknown receipt')}
    const [k,p]=pair;
@@ -312,7 +319,7 @@ export function createV3Repository(store:RecordStore,identity:Identity){
    m.cursor=commit.to;await rebuild(t,identity,m,commit.changes.map(r=>r.id));m.viewVersion=nextCounter(m.viewVersion,'cursor');await put(t,'meta',m);
   });
  }
- const isInitialized=()=>read(async t=>{const raw=await t.get('meta');if(raw!==undefined){await meta(t);await wallet(t);return true}await requireEmpty(t);return false});
+ const isInitialized=()=>read(async t=>{const raw=await t.get('meta');if(raw!==undefined){const m=await meta(t);await wallet(t);await firstPending(t,identity,m);return true}await requireEmpty(t);return false});
  const find=(id:EntityId)=>read(async t=>{uuid(id,'entity');const r=await get<EntityRow>(t,key('view:',id));if(r)validateRow(r,space);return r});
  const list=()=>read(async t=>(await entries<EntityRow>(t,'view:')).map(([,r])=>{validateRow(r,space);return r}));
  const listTasks=(listId:EntityId,limit=100,afterId?:EntityId)=>read(async t=>{
@@ -355,8 +362,8 @@ export function createV3Repository(store:RecordStore,identity:Identity){
   if(!Number.isSafeInteger(limit)||limit<1||limit>500)throw Error('invalid query limit');
   let after:string|undefined;
   if(afterId!==undefined){uuid(afterId,'entity');const r=await get<EntityRow>(t,key('view:',afterId));after=r?lifecycleIndex(r)??undefined:undefined;if(!after||!after.startsWith(prefix))throw Error('invalid page anchor')}
-  const rows:EntityRow[]=[];
-  for(const [k,raw] of await t.scan(prefix,limit,after)){const id=uuid(JSON.parse(raw),'entity'),r=await get<EntityRow>(t,key('view:',id));validateRow(r,space);if(lifecycleIndex(r)!==k)throw Error('invalid lifecycle index');rows.push(r)}
+  const rows:TaskRow[]=[];
+  for(const [k,raw] of await t.scan(prefix,limit,after)){const id=uuid(JSON.parse(raw),'entity'),r=await get<EntityRow>(t,key('view:',id));validateRow(r,space);if(r.kind!=='task'||lifecycleIndex(r)!==k)throw Error('invalid lifecycle index');rows.push(r)}
   return rows;
  };
  const lifecyclePage=(prefix:string,limit:number,afterId?:EntityId)=>read(t=>readLifecyclePage(t,prefix,limit,afterId));
@@ -364,18 +371,46 @@ export function createV3Repository(store:RecordStore,identity:Identity){
  const listTrash=(limit=100,afterId?:EntityId)=>lifecyclePage('view-trash:',limit,afterId);
  // A page belongs to a particular local view, not merely the server cursor.
  // Any intervening optimistic edit, pull, discard or bootstrap invalidates it.
- const taskPage=(query:TaskPageQuery,limit=100,token:TaskPageToken|null=null)=>read(async t=>{
+ const readTaskPage=async(t:RecordTransaction,query:TaskPageQuery,limit:number,token:TaskPageToken|null)=>{
   const m=await meta(t);
   if(query.kind==='list'){if(!exact(query,['kind','listId']))throw Error('invalid task query');uuid(query.listId,'entity')}
   else if(!exact(query,['kind'])||query.kind!=='trash')throw Error('invalid task query');
   if(!Number.isSafeInteger(limit)||limit<1||limit>499)throw Error('invalid task page size');
-  if(token!==null){if(!exact(token,['viewVersion','anchor']))throw Error('invalid page token');counter(token.viewVersion,'cursor');uuid(token.anchor,'entity');if(token.viewVersion!==m.viewVersion)return {status:'restart' as const,viewVersion:m.viewVersion}}
+  if(token!==null){if(!exact(token,['viewVersion','anchor','query'])||canonical(token.query)!==canonical(query))throw Error('invalid page token');counter(token.viewVersion,'cursor');uuid(token.anchor,'entity');if(token.viewVersion!==m.viewVersion)return {status:'restart' as const,viewVersion:m.viewVersion}}
   const prefix=query.kind==='list'?'view-active:'+query.listId+':':'view-trash:';
   const rows=await readLifecyclePage(t,prefix,limit+1,token?.anchor);
   const page=rows.slice(0,limit),last=page.at(-1);
-  return {status:'ok' as const,viewVersion:m.viewVersion,cursor:m.cursor,rows:page,next:rows.length>limit&&last?{viewVersion:m.viewVersion,anchor:last.id}:null};
- });
+  return {status:'ok' as const,viewVersion:m.viewVersion,cursor:m.cursor,rows:page,next:rows.length>limit&&last?{viewVersion:m.viewVersion,anchor:last.id,query}:null};
+ };
+ const taskPage=(query:TaskPageQuery,limit=100,token:TaskPageToken|null=null)=>read(t=>readTaskPage(t,query,limit,token));
 
+ // Catalog pagination is also fenced by local viewVersion. Query only the
+ // requested list, not the entire workspace or the legacy snapshot.
+ const taskWorkspace=(query:TaskPageQuery|null,limit=50,token:TaskPageToken|null=null,catalogAfter?:EntityId)=>read(async t=>{
+  const m=await meta(t);
+  const catalog=await queryIndex(t,'view-kind:list:',101,catalogAfter);
+  const lists=catalog.slice(0,100).map(r=>{if(r.kind!=='list')throw Error('invalid list catalog');return r});
+  const selected=query??(lists[0]?{kind:'list' as const,listId:lists[0].id}:null);
+  let selectedList:ListRow|null=null;
+  if(selected?.kind==='list'){
+   const row=await get<EntityRow>(t,key('view:',selected.listId));validateRow(row,space);if(row.kind!=='list')throw Error('invalid selected list');selectedList=row;
+  }
+  if(!selected&&token)throw Error('missing task query');
+  const page=selected?await readTaskPage(t,selected,limit,token):null;
+  const first=await firstPending(t,identity,m);
+  return {viewVersion:m.viewVersion,cursor:m.cursor,lists,nextList:catalog.length>100?lists.at(-1)!.id:null,query:selected,selectedList,page,pendingCount:m.pendingCount,rejection:first?.receipt&&first.receipt.status!=='accepted'?{operationId:first.operation.operationId,reason:first.receipt.reason}:null};
+ });
+ const taskDetail=(id:EntityId,checklistAfter?:EntityId)=>read(async t=>{
+  uuid(id,'entity');const m=await meta(t);
+  const task=await get<EntityRow>(t,key('view:',id));if(task===undefined)return null;
+  validateRow(task,space);if(task.kind!=='task')throw Error('invalid task detail');
+  const list=await get<EntityRow>(t,key('view:',task.listId));validateRow(list,space);if(list.kind!=='list')throw Error('invalid task list');
+  const all=await queryIndex(t,'view-child:'+id+':checklist:',101,checklistAfter);
+  const checklist:ChecklistRow[]=all.slice(0,100).map(r=>{if(r.kind!=='checklist')throw Error('invalid checklist');return r});
+  const blockers:EntityId[]=[];
+  for(const id of task.dependsOn){const r=await get<EntityRow>(t,key('view:',id));validateRow(r,space);if(r.kind!=='task')throw Error('invalid dependency');if(r.status!=='completed')blockers.push(id)}
+  return {viewVersion:m.viewVersion,task,list,checklist,nextChecklist:all.length>100?checklist.at(-1)!.id:null,blockers};
+ });
  function readHistory(raw:string):History{
   const h=JSON.parse(raw) as History;
   if(!exact(h,['operation','at','receipt','outcome','reason','beforeEdit'])||!instant(h.at)||!['confirmed','conflict'].includes(h.outcome))throw Error('invalid history');
@@ -423,10 +458,12 @@ export function createV3Repository(store:RecordStore,identity:Identity){
   if(!finished)throw Error('operation evidence missing');checkReceipt(finished,entry.operation);
   return {phase:finished.status==='accepted'?'confirmed':'conflict',receipt:finished};
  });
- const status=()=>read(async t=>({cursor:(await meta(t)).cursor,pending:(await checkedPending(t,identity)).map(([,p])=>p)}));
+ const status=()=>read(async t=>{const m=await meta(t);return {cursor:m.cursor,pending:(await checkedPending(t,identity,m)).map(([,p])=>p)}});
+ const syncState=()=>read(async t=>{const m=await meta(t),first=await firstPending(t,identity,m);return {cursor:m.cursor,pendingCount:m.pendingCount,first}});
+
  async function discardRejected(){
   return write(async t=>{
-   const m=await meta(t),pending=await checkedPending(t,identity),first=pending[0];
+   const m=await meta(t),pending=await checkedPending(t,identity,m),first=pending[0];
    if(!first?.[1].receipt||first[1].receipt.status==='accepted')throw Error('terminal rejection required');
    // All subsequent requests may depend on the rejected operation. Preserve
    // them as recoverable conflicts, never transmit them with an altered base.
@@ -440,7 +477,7 @@ export function createV3Repository(store:RecordStore,identity:Identity){
    }
    for(const id of affected)await removeView(t,id);
    for(const id of affected){const r=await get<EntityRow>(t,key('confirmed:',id));if(r)await writeView(t,r)}
-   m.viewVersion=nextCounter(m.viewVersion,'cursor');await put(t,'meta',m);
+   m.pendingCount=0;m.viewVersion=nextCounter(m.viewVersion,'cursor');await put(t,'meta',m);
   });
  }
  const conflicts=()=>read(async t=>{
@@ -453,5 +490,5 @@ export function createV3Repository(store:RecordStore,identity:Identity){
   }
   return result;
  });
- return {isInitialized,bootstrap,execute,nextPush,receiveReceipt,receiveCommit,find,list,listTasks,listCatalog,listChildren,listCheckins,listActiveTasks,listTrash,taskPage,history,prepareUndoEdit,pointsBalance,captureStatus,status,discardRejected,conflicts};
+ return {isInitialized,bootstrap,execute,nextPush,receiveReceipt,receiveCommit,find,list,listTasks,listCatalog,listChildren,listCheckins,listActiveTasks,listTrash,taskPage,taskWorkspace,taskDetail,history,prepareUndoEdit,pointsBalance,captureStatus,status,syncState,discardRejected,conflicts};
 }

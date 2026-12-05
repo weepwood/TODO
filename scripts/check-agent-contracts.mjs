@@ -4,6 +4,10 @@ import {dirname,resolve,relative,sep} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const core=resolve(root,'src/core');
+const v3UI=resolve(root,'src/features/tasks/v3');
+const v3Core=resolve(core,'v3');
+const v3Services=resolve(root,'src/services/v3');
+const sharedV3UI=new Set(['src/ui.jsx','src/design-system/Controls.jsx'].map(p=>resolve(root,p)));
 const approvedPureServices=new Set(['src/services/cloud-core.js','src/services/sync-durability.js'].map(p=>resolve(root,p)));
 const inside=(dir,path)=>path.startsWith(dir+sep);
 function walk(node,fn){
@@ -32,15 +36,43 @@ export function inspectCoreImports(source,file){
  });
  return violations;
 }
+// The V3 task UI is a consumer of the application port, not a second
+// persistence adapter. This is a static architecture guard, not a sandbox.
+export function inspectV3UIImports(source,file){
+ const failures=[];
+ const fail=(node,reason)=>failures.push({file:relative(root,file),line:node.loc?.start.line??1,reason});
+ const ast=parse(source,{sourceType:'module',plugins:['typescript','jsx'],createImportExpressions:true});
+ const check=(node,spec)=>{
+  if(spec?.type!=='StringLiteral'){fail(node,'nonliteral V3 UI dependency');return}
+  const value=spec.value;
+  if(!value.startsWith('.')){
+   if(!['react','react-dom','react-dom/client','lucide-react'].includes(value))fail(node,'unapproved V3 UI dependency: '+value);
+   return;
+  }
+  const target=resolve(dirname(file),value);
+  if(inside(v3UI,target)||inside(v3Core,target)||sharedV3UI.has(target))return;
+  if(inside(v3Services,target)&&(node.importKind==='type'||node.exportKind==='type'||node.type==='TSImportType'))return;
+  fail(node,'V3 UI must use the injected application port, not persistence or legacy data: '+value);
+ };
+ walk(ast,node=>{
+  if(['ImportDeclaration','ExportNamedDeclaration','ExportAllDeclaration'].includes(node.type)&&node.source)check(node,node.source);
+  if(node.type==='ImportExpression')check(node,node.source);
+  if(node.type==='TSImportType')check(node,node.argument??node.source);
+  if(node.type==='TSImportEqualsDeclaration'&&node.moduleReference.type==='TSExternalModuleReference')check(node,node.moduleReference.expression);
+  if(node.type==='CallExpression'&&(node.callee.type==='Import'||node.callee.type==='Identifier'&&node.callee.name==='require'))check(node,node.arguments[0]);
+  if(node.type==='Identifier'&&['localStorage','sessionStorage','indexedDB','fetch','invoke','setData','rawEdit','setSystemData'].includes(node.name))fail(node,'direct V3 UI storage or legacy write path: '+node.name);
+ });
+ return failures;
+}
 export function checkAgentContracts(){
  const violations=[];
- const scan=dir=>{for(const ent of readdirSync(dir,{withFileTypes:true})){
+ const scan=(dir,inspect)=>{for(const ent of readdirSync(dir,{withFileTypes:true})){
   const path=resolve(dir,ent.name);
   if(ent.isSymbolicLink()){violations.push({file:relative(root,path),line:1,reason:'symlink not allowed in core'});continue}
-  if(ent.isDirectory())scan(path);
-  else if(/\.[cm]?[jt]sx?$/.test(ent.name)){violations.push(...inspectCoreImports(readFileSync(path,'utf8'),path))}
+  if(ent.isDirectory())scan(path,inspect);
+  else if(/\.[cm]?[jt]sx?$/.test(ent.name)){violations.push(...inspect(readFileSync(path,'utf8'),path))}
  }};
- scan(core);
+ scan(core,inspectCoreImports);scan(v3UI,inspectV3UIImports);
  return violations;
 }
 if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url){
